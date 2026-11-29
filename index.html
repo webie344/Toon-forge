@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Toonforge — idea to animated cartoon</title>
-  <meta name="description" content="Type an idea. Toonforge writes the script, directs 3D cartoon characters, voices them and records the video.">
+  <meta name="description" content="Type an idea. Toonforge writes the script, directs cartoon characters at a whiteboard or on location, voices them and records the video.">
   <meta name="theme-color" content="#0b0d12">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,17 +12,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-    }
-  }
-  </script>
 </head>
 <body>
 
+<!-- Icon sprite -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
     <symbol id="i-spark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9z"/></symbol>
@@ -42,6 +35,7 @@
 
 <div class="bg-glow" aria-hidden="true"></div>
 
+<!-- Splash while auth state resolves -->
 <div id="splash" class="splash"><div class="spinner"></div></div>
 
 <header class="topbar" id="topbar" hidden>
@@ -68,10 +62,10 @@
     <div class="auth-hero">
       <div class="brand big"><span class="logo"><svg width="20" height="20"><use href="#i-play"/></svg></span><span>Toonforge</span></div>
       <h1>Type an idea.<br><em>Get a cartoon.</em></h1>
-      <p class="lead">An AI director writes the scenes and dialogue. Rigged 3D characters act them out, voices are added, and the finished video is recorded right in your browser.</p>
+      <p class="lead">An AI director writes the scenes and dialogue. Stickmen and cartoon characters act them out, point at boards, voices are added, and the finished video is recorded right in your browser.</p>
       <ul class="points">
         <li><span>01</span> AI-written script, shot list and a prompt you can download</li>
-        <li><span>02</span> Characters that run, fight, wave and talk</li>
+        <li><span>02</span> Explainer boards, icons, your own images, farms, classrooms and more</li>
         <li><span>03</span> One click to a voiced video, saved to your library</li>
       </ul>
     </div>
@@ -114,12 +108,13 @@
         <div class="chips" id="exampleChips"></div>
 
         <div class="field-group">
-          <span class="label">Genre</span>
+          <span class="label">Style</span>
           <div class="segmented" data-seg="genre">
-            <button type="button" data-value="action" class="on">Action</button>
+            <button type="button" data-value="auto" class="on">Auto</button>
+            <button type="button" data-value="explainer">Explainer</button>
+            <button type="button" data-value="story">Story</button>
             <button type="button" data-value="comedy">Comedy</button>
-            <button type="button" data-value="drama">Drama</button>
-            <button type="button" data-value="adventure">Adventure</button>
+            <button type="button" data-value="promo">Promo</button>
           </div>
         </div>
 
@@ -133,9 +128,25 @@
         </div>
 
         <div class="field-group">
-          <span class="label">Cast <span class="muted">pick 1–3</span></span>
+          <span class="label">Cast <span class="muted">pick 1–5</span></span>
           <div class="cast" id="castGrid"></div>
         </div>
+
+        <div class="field-group">
+          <span class="label">Your images <span class="muted">optional, up to 4</span></span>
+          <div class="imgs" id="imgGrid"></div>
+          <label class="btn soft wide upload"><input type="file" id="imgInput" accept="image/*" multiple hidden>+ Add images</label>
+          <p class="hint">Logos, photos or screenshots. The AI can show them on the board or use one as a background.</p>
+        </div>
+
+        <details class="limits">
+          <summary>What this can and can't do</summary>
+          <ul>
+            <li><b>Does well:</b> explainers with a board, icons and a pointer; stories and dialogue on a farm, in a classroom, office, kitchen, market, pitch and more; comedy and promos.</li>
+            <li><b>Limits:</b> flat 2D characters, no lip-sync to words, no facial close-ups, no custom characters or crowds.</li>
+            <li><b>Voices:</b> six AI voices; two characters may share one.</li>
+          </ul>
+        </details>
 
         <div class="actions">
           <button class="btn ghost" id="btnPrompt" type="button"><svg><use href="#i-spark"/></svg> Generate prompt</button>
@@ -147,7 +158,7 @@
       <div class="stagecol">
         <div class="stage-wrap">
           <canvas id="stage" width="1280" height="720"></canvas>
-          <div class="stage-overlay" id="stageLoading"><div class="spinner"></div><span>Loading characters…</span></div>
+          <div class="stage-overlay" id="stageLoading"><div class="spinner"></div><span>Loading…</span></div>
           <div class="stage-overlay empty" id="stageEmpty" hidden>
             <svg width="40" height="40"><use href="#i-film"/></svg>
             <span>Your cartoon plays here</span>
@@ -161,6 +172,8 @@
           <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
           <a class="btn soft" id="btnDownloadVideo" hidden download><svg><use href="#i-download"/></svg> Video</a>
         </div>
+
+        <p class="voice-status" id="voiceStatus" hidden></p>
 
         <div class="panel output" id="output" hidden>
           <div class="output-head">
@@ -212,13 +225,10 @@
     <form class="panel settings-form" id="settingsForm" autocomplete="off">
       <h2>Groq (AI)</h2>
       <label class="field"><span>Groq API key</span><input id="setGroqKey" type="password" placeholder="gsk_…" autocomplete="off"></label>
-
+      <label class="field"><span>Proxy URL <em class="muted">(optional)</em></span><input id="setGroqBase" type="url" placeholder="https://toonforge-proxy.your-name.workers.dev" autocomplete="off"></label>
+      <p class="hint">Leave empty to talk to Groq directly. If voices fail with a "network or CORS" message, deploy <code>worker.js</code> (steps are at the top of that file) and paste its address here. The key then stays on the server.</p>
       <div class="two">
-        <label class="field">
-          <span>Script model</span>
-          <select id="setChatModel"></select>
-          <small class="hint">Free models on Groq. Pick one, then use “Test Groq key” to confirm it's available.</small>
-        </label>
+        <label class="field"><span>Script model</span><input id="setChatModel" type="text"></label>
         <label class="field">
           <span>Voices</span>
           <select id="setTtsProvider">
@@ -227,13 +237,7 @@
           </select>
         </label>
       </div>
-
-      <label class="field">
-        <span>Groq TTS model</span>
-        <input id="setTtsModel" type="text" placeholder="Click Detect TTS model below">
-        <small class="hint">Groq retires TTS models often. Click <b>Detect TTS model</b> to find one your key can use right now.</small>
-      </label>
-
+      <label class="field"><span>Groq TTS model</span><input id="setTtsModel" type="text"></label>
       <p class="hint">Your Groq key lives in the browser, so anyone using this device can read it. Fine for building and testing. Before public launch, move the Groq calls behind a small serverless function.</p>
 
       <h2>Cloudinary (video storage)</h2>
@@ -245,9 +249,9 @@
       <div class="actions left">
         <button class="btn primary" type="submit">Save settings</button>
         <button class="btn ghost" type="button" id="btnTestGroq">Test Groq key</button>
-        <button class="btn ghost" type="button" id="btnDetectTTS">Detect TTS model</button>
-        <button class="btn ghost danger" type="button" id="btnResetSettings">Clear settings</button>
+        <button class="btn ghost" type="button" id="btnTestVoice">Test voice</button>
       </div>
+      <p class="hint" id="voiceTestResult" aria-live="polite"></p>
     </form>
   </section>
 </main>

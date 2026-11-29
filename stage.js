@@ -1,0 +1,318 @@
+/* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
+import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, setClock } from './rig.js';
+import { drawIcon } from './icons.js';
+import { drawBoard, boardRect, boardItemCount } from './board.js';
+
+const { abs, min, max } = Math;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const ANIMATED_BG = new Set(['snow', 'arena']);
+export const CHAR_SCALE = 1.4;
+
+export class Stage {
+  /** @param {HTMLCanvasElement} canvas  @param {{getLevel?:()=>number}} hooks */
+  constructor(canvas, hooks = {}) {
+    this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    this.W = canvas.width; this.H = canvas.height;
+    this.getLevel = hooks.getLevel || (() => 0);
+    this.groundY = this.H * GROUND + 36;
+    this.actors = new Map();
+    this.images = new Map();
+    this.bgCache = new Map();
+    this.scene = null; this.board = null; this.boardRect = null;
+    this.shown = 0; this.shownTarget = 0; this.boardIn = 0;
+    this.range = [140, this.W - 140];
+    this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2 }; this.camT = { ...this.cam };
+    this.overlay = { line: null, title: '', titleT: 0, titleDur: 2.2, caption: '', captionT: 0, fade: 0, fadeTarget: 0 };
+    this.level = 0; this.time = 0; this.last = 0;
+    this.active = false; this.aborted = false; this._cancels = new Set();
+    this.loop = this.loop.bind(this);
+    this.scene = { background: 'studio', camera: 'wide', beats: [] };
+    this.frame(0);
+  }
+
+  /* ----- setup ----- */
+  setImages(map) { this.images = map; }
+
+  /** cast: [{id, hat?, held?}] */
+  setCast(cast) {
+    this.actors.clear();
+    cast.forEach((c) => {
+      const ch = CHARACTERS.find((k) => k.id === c.id); if (!ch) return;
+      this.actors.set(c.id, { id: c.id, ch, x: 0, y: this.groundY, flip: false, action: 'idle', t0: 0, hat: c.hat || null, held: c.held || null, move: null, speaking: false });
+    });
+    this.setupScene(this.scene);
+  }
+
+  setupScene(sc) {
+    const W = this.W;
+    this.scene = sc; this.board = sc.board || null;
+    this.shown = 0; this.shownTarget = 0; this.boardIn = 0;
+    let lo = 150, hi = W - 150;
+    if (this.board) {
+      const r = boardRect(this.board, W, this.H); this.boardRect = r;
+      if (r.x > W / 2) { hi = r.x - 90; lo = 110; } else { lo = r.x + r.w + 90; hi = W - 110; }
+    } else this.boardRect = null;
+    this.range = [lo, hi];
+    const list = [...this.actors.values()], n = list.length;
+    const boardLeft = this.boardRect && this.boardRect.x < W / 2;
+    const fr = n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
+    list.forEach((a, i) => { a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
+    list.forEach((a) => { const o = this.nearestOther(a); a.flip = o ? o.x < a.x : !!boardLeft; });
+    this.overlay.line = null;
+    this.setShot('wide', null, true);
+  }
+
+  setAction(a, action) { a.action = action; a.t0 = this.time; }
+  nearestOther(a) {
+    let best = null, d = Infinity;
+    for (const o of this.actors.values()) { if (o === a) continue; const dd = abs(o.x - a.x); if (dd < d) { d = dd; best = o; } }
+    return best;
+  }
+
+  /* ----- camera ----- */
+  setShot(kind, a, snap = false) {
+    const { W, H } = this, xs = [...this.actors.values()].map((x) => x.x);
+    let z = 1, cx = W / 2, cy = H / 2;
+    if (kind === 'medium') { z = 1.3; cx = this.board || !xs.length ? W / 2 : xs.reduce((s, v) => s + v, 0) / xs.length; }
+    else if (kind === 'close' && a) { z = 1.75; cx = a.x; cy = this.groundY - 130; }
+    this.camT = { z, cx, cy };
+    if (snap) this.cam = { ...this.camT };
+  }
+
+  /* ----- frame loop ----- */
+  setActive(on) {
+    if (on && !this.active) { this.active = true; this.last = performance.now(); requestAnimationFrame(this.loop); }
+    else if (!on) this.active = false;
+  }
+  loop(now) {
+    if (!this.active) return;
+    requestAnimationFrame(this.loop);
+    const dt = Math.min((now - this.last) / 1000, 0.1); this.last = now;
+    this.frame(dt);
+  }
+  frame(dt) { this.update(dt); this.draw(); }
+
+  update(dt) {
+    this.time += dt; setClock(this.time * 1000);
+    for (const a of this.actors.values()) {
+      if (a.move) {
+        a.move.t += dt; const k = clamp(a.move.t / a.move.dur, 0, 1);
+        a.x = a.move.from + (a.move.to - a.move.from) * k; if (k >= 1) a.move = null;
+      }
+      const info = ACTION_INFO[a.action] || {};
+      if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
+    }
+    this.level += (this.getLevel() - this.level) * 0.55;
+    this.shown += clamp(this.shownTarget - this.shown, -dt * 3, dt * 3);
+    if (this.board) this.boardIn = min(1, this.boardIn + dt * 2.2);
+    const k = 1 - Math.exp(-dt * 3), c = this.cam, t = this.camT;
+    c.z += (t.z - c.z) * k; c.cx += (t.cx - c.cx) * k; c.cy += (t.cy - c.cy) * k;
+    const o = this.overlay;
+    o.titleT = max(0, o.titleT - dt); o.captionT = max(0, o.captionT - dt);
+    o.fade += clamp(o.fadeTarget - o.fade, -dt * 3.5, dt * 3.5);
+  }
+
+  /* ----- drawing ----- */
+  draw() {
+    const { ctx, W, H } = this, z = this.cam.z;
+    const cx = clamp(this.cam.cx, W / (2 * z), W - W / (2 * z)), cy = clamp(this.cam.cy, H / (2 * z), H - H / (2 * z));
+    ctx.save();
+    ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    this.drawWorld();
+    ctx.restore();
+    this.drawOverlay();
+  }
+
+  background(name) {
+    if (ANIMATED_BG.has(name)) { drawBackground(this.ctx, name, this.W, this.H, this.time); return; }
+    let c = this.bgCache.get(name);
+    if (!c) { c = document.createElement('canvas'); c.width = this.W; c.height = this.H; drawBackground(c.getContext('2d'), name, this.W, this.H, 0); this.bgCache.set(name, c); }
+    this.ctx.drawImage(c, 0, 0);
+  }
+
+  drawWorld() {
+    const { ctx, W, H } = this, sc = this.scene, bg = sc?.background || 'studio';
+    const img = this.images.get(bg);
+    if (img && img.complete && img.naturalWidth) {
+      const r = max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
+      ctx.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
+      const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else this.background(bg);
+
+    // props standing on the ground
+    (sc?.props || []).forEach((p) => {
+      const f = { far_left: 0.07, left: 0.2, center: 0.5, right: 0.8, far_right: 0.93 }[p.at] ?? 0.5;
+      const px = this.range[0] + (this.range[1] - this.range[0]) * f;
+      ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(px, this.groundY + 6, 54, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      drawIcon(ctx, p.icon, px, this.groundY - 54, 120);
+    });
+
+    if (this.board && this.boardIn > 0) {
+      const r = this.boardRect, e = ease(this.boardIn), slide = (1 - e) * (r.x > W / 2 ? 180 : -180);
+      ctx.save(); ctx.globalAlpha = e; ctx.translate(slide, 0);
+      drawBoard(ctx, this.board, r.x, r.y, r.w, r.h, this.shown, this.images);
+      ctx.restore();
+    }
+
+    for (const a of this.actors.values()) {
+      drawCharacter(ctx, a.ch, a.action, this.time - a.t0, {
+        x: a.x, y: a.y, scale: CHAR_SCALE, flip: a.flip, held: a.held, hat: a.hat,
+        mouth: a.speaking ? this.level : null,
+      });
+    }
+  }
+
+  drawOverlay() {
+    const { ctx, W, H, overlay: o } = this;
+
+    if (o.captionT > 0 && o.caption) {
+      const a = clamp(min(o.captionT, 0.5) * 2 * min(1, (this.overlay.captionDur - o.captionT) * 3 + 0.01), 0, 1);
+      ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.font = '700 30px "DM Sans", system-ui, sans-serif';
+      const tw = ctx.measureText(o.caption).width, w = tw + 100, x = (W - w) / 2, y = 38;
+      ctx.fillStyle = 'rgba(8,10,16,.8)'; this.roundRect(x, y, w, 62, 31); ctx.fill();
+      drawIcon(ctx, 'pin', x + 38, y + 31, 34);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(o.caption, x + 66, y + 33); ctx.restore();
+    }
+
+    if (o.titleT > 0 && o.title) {
+      const a = clamp(min(o.titleT, o.titleDur - o.titleT) * 2.2, 0, 1);
+      ctx.save(); ctx.globalAlpha = a;
+      const g = ctx.createLinearGradient(0, H * 0.28, 0, H * 0.72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = g; ctx.fillRect(0, H * 0.28, W, H * 0.44);
+      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = '800 74px "Bricolage Grotesque", "DM Sans", sans-serif'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18;
+      ctx.fillText(o.title, W / 2, H / 2, W - 140); ctx.restore();
+    }
+
+    if (o.line) {
+      const { name, text, color } = o.line;
+      ctx.save(); ctx.font = '600 33px "DM Sans", system-ui, sans-serif';
+      const maxW = W - 240, lines = this.wrap(text, maxW), lh = 44, padX = 30, padY = 20;
+      const boxW = min(maxW, max(...lines.map((l) => ctx.measureText(l).width))) + padX * 2, boxH = lines.length * lh + padY * 2;
+      const x = (W - boxW) / 2, y = H - 40 - boxH;
+      ctx.fillStyle = 'rgba(8,10,16,.82)'; this.roundRect(x, y, boxW, boxH, 20); ctx.fill();
+      ctx.font = '800 20px "DM Sans", system-ui, sans-serif';
+      const tw = ctx.measureText(name).width + 30;
+      ctx.fillStyle = color; this.roundRect(x + 18, y - 17, tw, 34, 17); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(name, x + 33, y + 1);
+      ctx.font = '600 33px "DM Sans", system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
+      lines.forEach((l, i) => ctx.fillText(l, x + padX, y + padY + 30 + i * lh + 4));
+      ctx.restore();
+    }
+
+    if (o.fade > 0.003) { ctx.fillStyle = `rgba(0,0,0,${o.fade})`; ctx.fillRect(0, 0, W, H); }
+  }
+  wrap(text, maxW) {
+    const words = text.split(' '), lines = []; let cur = '';
+    for (const w of words) { const t = cur ? `${cur} ${w}` : w; if (this.ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+    if (cur) lines.push(cur); return lines;
+  }
+  roundRect(x, y, w, h, r) {
+    const c = this.ctx; c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
+  }
+
+  /* ----- playback ----- */
+  sleep(sec) {
+    return new Promise((res) => {
+      const self = this; let t;
+      function done() { clearTimeout(t); self._cancels.delete(done); res(); }
+      t = setTimeout(done, sec * 1000); this._cancels.add(done);
+    });
+  }
+  abort() { this.aborted = true; [...this._cancels].forEach((c) => c()); }
+
+  destFor(a, move, target) {
+    const [lo, hi] = this.range;
+    const f = { far_left: 0, left: 0.12, center: 0.5, right: 0.88, far_right: 1 }[move];
+    if (f !== undefined) return lo + (hi - lo) * f;
+    if (!target) return (lo + hi) / 2;
+    const dir = a.x >= target.x ? 1 : -1;
+    if (move === 'toward') return clamp(target.x + dir * 150, lo - 40, hi + 40);
+    return clamp(a.x + dir * 320, lo, hi);
+  }
+
+  /** voice: { buffers:Map, play(buffer)->sec, fallback(text,charId)->sec, silent:number } */
+  async runBeat(beat, key, voice) {
+    const a = this.actors.get(beat.character); if (!a) return;
+    let action = beat.action;
+    if (beat.line && action === 'idle') action = 'talk';
+    const target = this.actors.get(beat.target) || this.nearestOther(a);
+    this.setShot(beat.camera || this.scene.camera, a);
+
+    let moveTime = 0;
+    const faceBoard = !!this.boardRect && action === 'point';
+    if (beat.move) {
+      const dest = this.destFor(a, beat.move, target), dist = abs(dest - a.x);
+      if (dist > 24) {
+        const act = ACTION_INFO[action]?.move ? action : 'walk';
+        moveTime = max(0.7, dist / ACTION_INFO[act].speed);
+        a.move = { from: a.x, to: dest, t: 0, dur: moveTime }; action = act; a.flip = dest < a.x;
+      } else if (target) a.flip = target.x < a.x;
+    } else if (faceBoard) a.flip = this.boardRect.x < this.W / 2;
+    else if (target) a.flip = target.x < a.x;
+    else if (this.boardRect) a.flip = this.boardRect.x < this.W / 2;
+    this.setAction(a, action);
+
+    let speech = 0;
+    if (beat.line) {
+      this.overlay.line = { name: a.ch.name, text: beat.line, color: a.ch.color };
+      const buf = voice.buffers.get(key);
+      if (buf) { speech = voice.play(buf); a.speaking = true; }
+      else { speech = voice.fallback(beat.line, a.id); voice.silent++; a.speaking = false; }
+    }
+
+    if (beat.reaction) {
+      this.sleep(0.34).then(() => {
+        if (this.aborted) return;
+        const r = this.actors.get(beat.reaction.character); if (!r) return;
+        r.flip = a.x < r.x; this.setAction(r, beat.reaction.action);
+      });
+    }
+
+    if (this.board) {
+      const total = boardItemCount(this.board);
+      if (beat.reveal != null) this.shownTarget = min(total, beat.reveal);
+      else if (beat.line) this.shownTarget = min(total, this.shownTarget + 1);
+    }
+
+    const info = ACTION_INFO[action] || {};
+    let dur;
+    if (beat.line) dur = max(speech + 0.35, moveTime);
+    else if (moveTime) dur = moveTime;
+    else if (info.loop) dur = beat.duration;
+    else dur = (info.dur || 0.8) + (info.hold ? 0.9 : 0.15);
+    if (beat.reaction) dur = max(dur, 1.05);
+
+    await this.sleep(dur);
+    this.overlay.line = null; a.speaking = false;
+    if (!this.aborted && info.move) this.setAction(a, 'idle');
+  }
+
+  async run(script, voice, onProgress) {
+    this.aborted = false;
+    const total = script.scenes.reduce((n, s) => n + s.beats.length, 0) + 1; let done = 0;
+    this.overlay.fade = 1; this.overlay.fadeTarget = 0;
+    this.setupScene(script.scenes[0]);
+    this.overlay.title = script.title; this.overlay.titleDur = this.overlay.titleT = 2.2;
+    await this.sleep(2.2); onProgress?.(++done / total);
+
+    for (let si = 0; si < script.scenes.length; si++) {
+      if (this.aborted) return false;
+      const sc = script.scenes[si];
+      if (si > 0) { this.overlay.fadeTarget = 1; await this.sleep(0.35); this.setupScene(sc); this.overlay.fadeTarget = 0; }
+      if (sc.caption) { this.overlay.caption = sc.caption; this.overlay.captionDur = this.overlay.captionT = 2.2; }
+      await this.sleep(sc.caption ? 1.4 : 0.5);
+      for (let bi = 0; bi < sc.beats.length; bi++) {
+        if (this.aborted) return false;
+        await this.runBeat(sc.beats[bi], `${si}:${bi}`, voice);
+        onProgress?.(++done / total);
+      }
+      await this.sleep(0.3);
+    }
+    this.overlay.fadeTarget = 1; await this.sleep(0.6); this.overlay.fadeTarget = 0;
+    return !this.aborted;
+  }
+}

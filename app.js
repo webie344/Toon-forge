@@ -1,13 +1,12 @@
 /* =====================================================================
-   Toonforge — main app. Imports avatars.js and objects.js.
+   Toonforge — idea → script → 2D cartoon (stickmen, boards, icons, your images), recorded in the browser.
 
    SETUP
-   1. Paste your Firebase config and Cloudinary details into CONFIG.
-   2. Serve this folder over http (npx serve or VS Code Live Server).
-   3. Add your Groq key in Settings.
-
-   Files needed in the same folder:
-     index.html, style.css, app.js, avatars.js, objects.js
+   1. Paste your Firebase web config and Cloudinary details into CONFIG below.
+   2. Serve this folder over http (e.g. `npx serve` or VS Code Live Server).
+      Opening index.html straight from disk blocks the JS modules.
+   3. Add your Groq key in the app under Settings.
+   Files: index.html, style.css, app.js, rig.js, icons.js, board.js, stage.js
 
    Firestore rules (Firebase console → Firestore → Rules):
      rules_version = '2';
@@ -20,50 +19,43 @@
      }
    ===================================================================== */
 
-import * as THREE from 'three';
-import { makeAvatar, applyPose, CLIPS, resolveClip, CLIP_NAMES } from './avatars.js';
-import { buildObject, resolveObject, OBJECT_NAMES } from './objects.js';
+import { CHARACTERS, ACTION_INFO, ACTION_NAMES, BACKGROUND_NAMES, HELD_NAMES, HAT_NAMES } from './rig.js';
+import { ICON_NAMES } from './icons.js';
+import { BOARD_TYPES } from './board.js';
+import { Stage } from './stage.js';
+
 
 /* ---------------------------------------------------------------------
    CONFIG
    --------------------------------------------------------------------- */
 const CONFIG = {
   firebase: {
-    apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
+  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
     authDomain: "crypto-6517d.firebaseapp.com",
     projectId: "crypto-6517d",
     storageBucket: "crypto-6517d.firebasestorage.app",
     messagingSenderId: "60263975159",
     appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-  },
+},
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures',
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
+    
   },
   groq: {
-    chatModel: 'meta-llama/llama-4-scout-17b-16e-instruct',
-    ttsModel: '',
+    chatModel: 'openai/gpt-oss-120b', // llama-3.3-70b-versatile was retired by Groq on 2026-08-16
+    ttsModel: 'canopylabs/orpheus-v1-english', // check Groq's current TTS models; change in Settings
   },
 };
 
-const GROQ_CHAT_MODELS = [
-  { id: 'meta-llama/llama-4-scout-17b-16e-instruct',    label: 'Llama 4 Scout 17B (fast, recommended)' },
-  { id: 'meta-llama/llama-4-maverick-17b-128e-instruct',label: 'Llama 4 Maverick 17B (smarter)' },
-  { id: 'openai/gpt-oss-120b',                          label: 'GPT-OSS 120B (strong reasoning)' },
-  { id: 'openai/gpt-oss-20b',                           label: 'GPT-OSS 20B (balanced)' },
-  { id: 'qwen/qwen3-32b',                               label: 'Qwen3 32B' },
-  { id: 'llama-3.1-8b-instant',                         label: 'Llama 3.1 8B Instant (cheapest)' },
-];
-
 /* ---------------------------------------------------------------------
-   Helpers
+   Small helpers
    --------------------------------------------------------------------- */
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isPlaceholder = (v) => !v || /^YOUR_/i.test(v);
-const lerp = (a, b, t) => a + (b - a) * t;
 
 function toast(msg, kind = 'info', ms = 4500) {
   const t = document.createElement('div');
@@ -72,6 +64,7 @@ function toast(msg, kind = 'info', ms = 4500) {
   $('#toasts').appendChild(t);
   setTimeout(() => { t.classList.add('leave'); setTimeout(() => t.remove(), 300); }, ms);
 }
+
 function downloadBlob(name, data, type) {
   const blob = data instanceof Blob ? data : new Blob([data], { type });
   const url = URL.createObjectURL(blob);
@@ -79,88 +72,336 @@ function downloadBlob(name, data, type) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
+
 const slug = (s) => (s || 'toon').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'toon';
 
 /* ---------------------------------------------------------------------
-   Settings
+   Settings (browser only)
    --------------------------------------------------------------------- */
-const SETTINGS_KEY = 'toonforge.settings.v3';
+const SETTINGS_KEY = 'toonforge.settings.v1';
 const settingsDefaults = () => ({
   groqKey: '',
+  groqBase: '',
   chatModel: CONFIG.groq.chatModel,
   ttsProvider: 'groq',
   ttsModel: CONFIG.groq.ttsModel,
   cloudName: isPlaceholder(CONFIG.cloudinary.cloudName) ? '' : CONFIG.cloudinary.cloudName,
   uploadPreset: isPlaceholder(CONFIG.cloudinary.uploadPreset) ? '' : CONFIG.cloudinary.uploadPreset,
 });
+const RETIRED_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'qwen/qwen3-32b', 'meta-llama/llama-4-scout-17b-16e-instruct'];
 function loadSettings() {
-  try { return { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') }; }
-  catch { return settingsDefaults(); }
+  try {
+    const s = { ...settingsDefaults(), ...JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}') };
+    if (RETIRED_MODELS.includes(s.chatModel)) s.chatModel = CONFIG.groq.chatModel; // migrate old saved choice
+    return s;
+  } catch { return settingsDefaults(); }
 }
-function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* */ } }
+function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* storage blocked */ } }
+
 
 /* ---------------------------------------------------------------------
-   Domain data
+   Domain data: cast, actions, normalisation
    --------------------------------------------------------------------- */
-const BACKGROUNDS = ['city', 'forest', 'desert', 'snow', 'arena', 'rooftop', 'beach', 'space', 'cave', 'classroom', 'dojo', 'office'];
-const CAMERAS = ['wide', 'medium', 'close', 'low', 'side'];
-const MOVES = ['left', 'center', 'right', 'toward', 'away'];
-
-const CAST = [
-  { id: 'rex',   gender: 'male',   name: 'Sgt. Rex', role: 'Gruff, by-the-book leader',    color: '#4f7a3a', skin: '#c68a5e', hair: '#2b1d14', voice: 'fahad',   pitch: 0.7,  rate: 0.95, height: 2.00 },
-  { id: 'nova',  gender: 'female', name: 'Nova',     role: 'Quick-witted ace',              color: '#2f6fd0', skin: '#8d5a3b', hair: '#111111', voice: 'noura',   pitch: 1.3,  rate: 1.05, height: 1.85 },
-  { id: 'viper', gender: 'female', name: 'Viper',    role: 'Cool, sarcastic rival',         color: '#7d3fa8', skin: '#f0c29b', hair: '#d8b45a', voice: 'lulwa',   pitch: 0.9,  rate: 1.0,  height: 1.90 },
-  { id: 'blaze', gender: 'male',   name: 'Blaze',    role: 'Hot-headed rookie',             color: '#d4561f', skin: '#e0a77d', hair: '#7a2f12', voice: 'sultan',  pitch: 1.1,  rate: 1.12, height: 1.90 },
-  { id: 'frost', gender: 'female', name: 'Frost',    role: 'Calm, dry-witted medic',        color: '#1b8a9c', skin: '#f3d2b3', hair: '#e8e8ec', voice: 'aisha',   pitch: 1.15, rate: 0.95, height: 1.85 },
-  { id: 'ash',   gender: 'male',   name: 'Ash',      role: 'Silent type, sharp one-liners', color: '#5b5f6b', skin: '#a86f4a', hair: '#3a2a1a', voice: 'abdullah',pitch: 1.0,  rate: 0.9,  height: 2.00 },
-];
+const VOICES = { stick: 'daniel', bean: 'austin', bolt: 'autumn', cap: 'troy', kit: 'hannah' };
+const PITCH = { stick: [1, 1], bean: [1.2, 1.1], bolt: [0.8, 0.95], cap: [0.75, 0.95], kit: [1.4, 1.05] };
+const CAST = CHARACTERS.map((c) => ({
+  id: c.id, name: c.name, role: c.role, voice: VOICES[c.id] || 'austin',
+  color: c.id === 'stick' ? '#5b6389' : c.id === 'cap' ? '#d63a3a' : c.color,
+  pitch: (PITCH[c.id] || [1, 1])[0], rate: (PITCH[c.id] || [1, 1])[1],
+}));
 const castById = (id) => CAST.find((c) => c.id === id);
 
+const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
+const CAMERAS = ['wide', 'medium', 'close'];
+const PROP_POS = ['far_left', 'left', 'center', 'right', 'far_right'];
+const ACTION_DESC = {
+  idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
+  point: 'point at the board or at something (use when presenting)', laugh: 'laugh', sad: 'look sad', angry: 'get angry', dance: 'dance / celebrate',
+  surprised: 'look shocked', jump: 'jump (excited)', punch: 'throw a punch (target must be close)', kick: 'throw a kick (target must be close)',
+  hit: 'flinch from being hit', fall: "fall down and stay down (a character's very last beat only)",
+};
+const ACTION_ALIASES = {
+  walking: 'walk', running: 'run', sprint: 'run', dash: 'run', jog: 'run', flying: 'jump', fly: 'jump', fight: 'punch', punching: 'punch', kicking: 'kick',
+  die: 'fall', death: 'fall', dead: 'fall', collapse: 'fall', dodge: 'jump', roll: 'jump', aim: 'point', pointing: 'point', present: 'point', presenting: 'point',
+  explain: 'talk', speak: 'talk', talking: 'talk', gesture: 'talk', stand: 'idle', greet: 'wave', hurt: 'hit', react: 'hit', cry: 'sad', cheer: 'jump',
+  laughing: 'laugh', shocked: 'surprised', mad: 'angry', dancing: 'dance', celebrate: 'dance', slash: 'punch', shoot: 'point',
+};
+const actionKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const resolveAction = (s) => { const k = actionKey(s); return ACTION_INFO[k] ? k : ACTION_ALIASES[k] || null; };
+const ATTACKS = ['punch', 'kick'];
+
 const EXAMPLES = [
-  'Two rival sergeants fight over the last slice of pizza in the barracks',
-  'A rookie tries to impress the squad and trips into a surprise sparring match',
-  'Two soldiers race a canoe across a lake to grab a floating pizza',
-  'A shy soldier finally waves hello to the new recruit and it goes wildly wrong',
+  'Explain the advantages of exercising every day',
+  'Two farmers argue over a stolen goat, then make peace',
+  'How compound interest works, step by step',
+  'A promo for my new coffee shop, Brew & Co.',
 ];
+
+const STYLE_NOTES = {
+  auto: 'Pick the format that suits the idea: an EXPLAINER (one presenter beside a board) for teaching, "how/why/advantages" and facts; otherwise a STORY with two or more characters talking and acting.',
+  explainer: 'Make an EXPLAINER: one main presenter (a second character may ask questions) beside a board on every scene that teaches something.',
+  story: 'Make a STORY with a clear beginning, problem and ending. Characters talk to each other and act things out. Boards only if the story needs one.',
+  comedy: 'Make a COMEDY with punchy dialogue, exaggerated reactions, a jump, a fall or a funny slip.',
+  promo: 'Make a PROMO (a short advert) for the product or business in the idea: hook, benefits shown on a board, a call to action.',
+};
+
+function buildSystemPrompt(castIds, genre, length, images) {
+  const sceneCount = { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
+  const castList = castIds.map((id) => `- "${id}": ${castById(id).name}, ${castById(id).role}`).join('\n');
+  const actions = ACTION_NAMES.map((k) => `- ${k}: ${ACTION_DESC[k] || ''}`).join('\n');
+  const imgList = images.length
+    ? `\nUSER IMAGES (use these exact ids):\n${images.map((i) => `- ${i.id}: "${i.label}"`).join('\n')}\nShow an image on the board with {"type":"image","image":"<id>","label":"caption"}, or use its id as a scene "background". Use each image at least once.\n`
+    : '';
+  return `You are the director of a short 2D cartoon. ${STYLE_NOTES[genre] || STYLE_NOTES.auto}
+A flat 2D engine acts out your script, so use ONLY the characters, actions, backgrounds, icons and board types listed here.
+
+CAST (use these ids):
+${castList}
+
+ACTIONS:
+${actions}
+
+BACKGROUNDS: ${BACKGROUND_NAMES.join(', ')}
+CAMERAS: ${CAMERAS.join(', ')}
+MOVES (optional, a character travels while doing walk or run): ${MOVES.join(', ')} ("toward"/"away" go up to or away from "target")
+HATS: ${HAT_NAMES.join(', ')}.  HELD ITEMS: ${HELD_NAMES.join(', ')}.
+ICONS (for boards and props): ${ICON_NAMES.join(', ')}
+${imgList}
+Return ONLY a JSON object, no markdown, in exactly this shape:
+{
+  "title": "catchy title, max 6 words",
+  "logline": "one sentence summary",
+  "master_prompt": "one rich paragraph (80-140 words) describing the whole video visually, usable in any text-to-video tool",
+  "outfits": { "<cast id>": { "hat": "a hat or none", "held": "a held item or none" } },
+  "scenes": [
+    {
+      "background": "one of the backgrounds${images.length ? ' or a user image id' : ''}",
+      "camera": "wide|medium|close",
+      "caption": "optional short label such as 'On the farm' or empty",
+      "props": [ { "icon": "an icon name", "at": "far_left|left|center|right|far_right" } ],
+      "board": null,
+      "beats": [
+        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "duration": 1.5, "reaction": null }
+      ]
+    }
+  ]
+}
+
+BOARD (optional per scene, one of these shapes; items appear one by one as characters speak):
+- {"type":"list","title":"…","side":"left|right","items":[{"text":"short point","icon":"icon name"}]}   3-5 items
+- {"type":"steps","title":"…","items":[{"text":"…"}]}   numbered steps, 3-5
+- {"type":"compare","title":"…","left":{"title":"Pros","items":[{"text":"…"}]},"right":{"title":"Cons","items":[{"text":"…"}]}}   2-3 items per side
+- {"type":"timeline","title":"…","items":[{"text":"1990 — what happened"}]}   3-5, use "label — description"
+- {"type":"stat","title":"…","value":"73%","label":"what the number means"}
+- {"type":"quote","title":"…","items":[{"text":"the quote"}],"label":"who said it"}
+- {"type":"image","title":"…","image":"<user image id>","label":"caption"}
+Board item text: at most 8 words, no sentences.
+
+RULES
+- ${sceneCount} scenes, 3 to 8 beats each.
+- Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
+- Explainers: give the presenter hat "graduation" or similar and held "pointer", use "point" while explaining the board, and speak about one board item per line so items reveal in order (a scene with N items needs at least N lines).
+- Stories: choose a fitting background (farm, market, classroom, office, kitchen, pitch, city, forest, desert, snow, arena, studio). Props add atmosphere (tree, house, sun, cloud, car, flag, pot, wheat…). Outfits suit the roles (farmers: straw hat + hoe or cutlass).
+- Fights are cartoonish and non-graphic: first a beat with action "run", move "toward", target; then "punch" or "kick" with the victim reacting {"character":"id","action":"hit"}. "fall" only as a character's last beat.
+- "duration" (1-4 s) only matters for beats with no dialogue.
+- Output valid JSON only.`;
+}
+
+function normBoard(b, imageIds) {
+  if (!b || typeof b !== 'object') return null;
+  const type = BOARD_TYPES.includes(String(b.type).toLowerCase()) ? String(b.type).toLowerCase() : 'list';
+  const items = (arr, n) => (Array.isArray(arr) ? arr : []).slice(0, n)
+    .map((it) => (typeof it === 'string' ? { text: it } : { text: String(it?.text || '').trim(), icon: ICON_NAMES.includes(it?.icon) ? it.icon : undefined }))
+    .map((it) => ({ ...it, text: it.text.replace(/\s+/g, ' ').slice(0, 90) })).filter((it) => it.text);
+  const out = { type, title: String(b.title || '').slice(0, 50), side: b.side === 'left' ? 'left' : 'right' };
+  if (type === 'list' || type === 'steps') { out.items = items(b.items, 6); return out.items.length ? out : null; }
+  if (type === 'timeline') { out.items = items(b.items, 5); return out.items.length ? out : null; }
+  if (type === 'compare') {
+    out.left = { title: String(b.left?.title || '').slice(0, 24), items: items(b.left?.items, 4) };
+    out.right = { title: String(b.right?.title || '').slice(0, 24), items: items(b.right?.items, 4) };
+    return out.left.items.length && out.right.items.length ? out : null;
+  }
+  if (type === 'stat') {
+    out.value = String(b.value ?? '').slice(0, 12); out.label = String(b.label || '').slice(0, 80);
+    out.items = items(b.items, 2); return out.value ? out : null;
+  }
+  if (type === 'quote') {
+    out.items = items(b.items?.length ? b.items : [{ text: b.text }], 1); out.label = String(b.label || '').slice(0, 40);
+    return out.items.length ? out : null;
+  }
+  if (type === 'image') {
+    if (!imageIds.includes(b.image)) return null;
+    out.image = b.image; out.label = String(b.label || '').slice(0, 60); return out;
+  }
+  return null;
+}
+
+function normalizeScript(raw, castIds, idea = '', imageIds = []) {
+  const cast = (castIds || []).filter(castById);
+  if (!cast.length) cast.push('stick');
+  const pickChar = (id) => { const v = String(id || '').toLowerCase(); return cast.includes(v) ? v : null; };
+  const outfits = {};
+  cast.forEach((id) => {
+    const o = raw?.outfits?.[id] || {};
+    const hat = HAT_NAMES.includes(o.hat) ? o.hat : null, held = HELD_NAMES.includes(o.held) ? o.held : null;
+    if (hat || held) outfits[id] = { hat, held };
+  });
+
+  const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 6).map((sc) => {
+    let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 10).map((b) => {
+      const character = pickChar(b?.character) || cast[0];
+      const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+      let action = resolveAction(b?.action) || (line ? 'talk' : 'idle');
+      let move = MOVES.includes(String(b?.move || '').toLowerCase()) ? String(b.move).toLowerCase() : null;
+      if (move && ATTACKS.includes(action)) move = null;
+      if (move && !ACTION_INFO[action].move) action = 'walk';
+      // speaking: stand and talk, never punch/jump/fall while speaking
+      if (line && !move && !ACTION_INFO[action].loop) action = 'talk';
+      if (line && !move && ['idle', 'walk', 'run'].includes(action)) action = 'talk';
+      const t = pickChar(b?.target);
+      const target = t && t !== character ? t : '';
+      if ((move === 'toward' || move === 'away') && !target && cast.length < 2) move = null;
+      const camera = CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
+      const duration = clamp(Number(b?.duration) || 1.6, 0.8, 5);
+      let reaction = null;
+      if (b?.reaction && typeof b.reaction === 'object') {
+        const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
+        if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
+      }
+      return { character, action, line, move, target, camera, duration, reaction };
+    });
+
+    // attackers step up to their target first
+    const out = [];
+    beats.forEach((b, i) => {
+      if (ATTACKS.includes(b.action) && cast.length > 1) {
+        if (!b.target) b.target = cast.find((c) => c !== b.character) || '';
+        const prev = out[out.length - 1];
+        if (!(prev && prev.character === b.character && prev.move === 'toward')) {
+          out.push({ character: b.character, action: 'run', line: '', move: 'toward', target: b.target, camera: '', duration: 1, reaction: null });
+        }
+      }
+      out.push(b);
+    });
+    beats = out;
+    // a fallen character stays down: later beats for them become reactions
+    const fallen = new Set();
+    beats = beats.filter((b) => {
+      if (fallen.has(b.character)) return false;
+      if (b.action === 'fall') fallen.add(b.character);
+      if (b.reaction?.action === 'fall') fallen.add(b.reaction.character);
+      return true;
+    });
+
+    const bg = String(sc?.background || '').toLowerCase().trim();
+    const bgOk = BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
+    const cam = String(sc?.camera || '').toLowerCase();
+    const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 4)
+      .map((p) => ({ icon: String(p?.icon || '').toLowerCase(), at: PROP_POS.includes(p?.at) ? p.at : 'far_right' })).filter((p) => ICON_NAMES.includes(p.icon));
+    return {
+      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', caption: String(sc?.caption || '').slice(0, 48),
+      props, board: normBoard(sc?.board, imageIds), beats,
+    };
+  }).filter((s) => s.beats.length);
+
+  if (!scenes.length) throw new Error('The AI returned a script with no scenes. Try again.');
+  return {
+    title: String(raw?.title || 'Untitled Toon').slice(0, 80),
+    logline: String(raw?.logline || idea).slice(0, 300),
+    master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
+    cast, outfits, scenes,
+  };
+}
+
+async function generateScript({ idea, genre, length, cast, images }) {
+  const ids = images.map((i) => i.id);
+  if (!hasGroqAccess()) {
+    toast('No Groq key yet, so this is a demo script. Add your key in Settings for real AI scripts.', 'info', 6500);
+    return normalizeScript(demoScript(idea, cast, images), cast, idea, ids);
+  }
+  const text = await groqChat([
+    { role: 'system', content: buildSystemPrompt(cast, genre, length, images) },
+    { role: 'user', content: idea },
+  ]);
+  return normalizeScript(parseJsonLoose(text), cast, idea, ids);
+}
+
+// Works with no API key so the whole pipeline can be tried immediately.
+function demoScript(idea, cast, images) {
+  const [a, b] = cast;
+  const short = idea.length > 90 ? idea.slice(0, 87) + '…' : idea;
+  const beat = (character, action, line = '', extra = {}) => ({ character, action, line, move: null, target: '', camera: '', duration: 1.6, reaction: null, ...extra });
+  const scenes = [{
+    background: 'studio', camera: 'wide', caption: 'Today\'s topic',
+    board: { type: 'list', title: 'The big idea', side: 'right', items: [
+      { text: 'Start with the idea', icon: 'lightbulb' }, { text: 'Make it simple', icon: 'star' }, { text: 'Take the next step', icon: 'check' }] },
+    beats: [
+      beat(a, 'wave', `Hi! Today: ${short}`),
+      beat(a, 'point', 'First, start with the idea itself.', { camera: 'medium' }),
+      beat(a, 'point', 'Second, keep it simple.'),
+      beat(a, 'point', 'Third, take the next step.'),
+    ],
+  }];
+  if (images[0]) scenes.push({ background: 'studio', camera: 'wide', caption: images[0].label, board: { type: 'image', title: images[0].label, side: 'right', image: images[0].id, label: images[0].label },
+    beats: [beat(a, 'point', 'And here is what it looks like.')] });
+  if (b) scenes.push({
+    background: 'farm', camera: 'wide', caption: 'Meanwhile on the farm', props: [{ icon: 'tree', at: 'far_left' }, { icon: 'house', at: 'far_right' }],
+    beats: [
+      beat(a, 'talk', 'Did you hear all of that?', { target: b }),
+      beat(b, 'surprised', 'Not a word. I was thinking about lunch.', { target: a }),
+      beat(a, 'angry', 'Lunch?!', { target: b }),
+      beat(a, 'punch', '', { target: b, reaction: { character: b, action: 'hit' } }),
+      beat(b, 'laugh', 'Okay, okay. Now I am listening.', { target: a }),
+    ],
+  });
+  return {
+    title: 'Demo Toon', logline: short,
+    master_prompt: `A short 2D cartoon. ${short} A friendly presenter explains the idea beside a whiteboard, revealing three points one by one, before a lighthearted scene on a farm with exaggerated reactions and quick comic timing.`,
+    outfits: { [a]: { hat: 'graduation', held: 'pointer' }, ...(b ? { [b]: { hat: 'straw', held: 'hoe' } } : {}) },
+    scenes,
+  };
+}
+
 
 /* ---------------------------------------------------------------------
    App state
    --------------------------------------------------------------------- */
 const state = {
   settings: loadSettings(),
-  user: null,
-  authReady: false,
-  projects: [],
-  projectId: null,
-  cast: ['rex', 'nova'],
-  genre: 'action',
-  length: 'standard',
-  script: null,
-  scriptKey: '',
-  busy: false,
-  videoBlob: null,
-  videoUrl: null,
+  user: null, authReady: false, projects: [], projectId: null,
+  cast: ['stick', 'bean'], genre: 'auto', length: 'standard',
+  images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
 };
 
+
 /* =====================================================================
-   BACKEND
+   BACKEND — Firebase when configured, local-only demo mode otherwise
    ===================================================================== */
 const firebaseReady = !isPlaceholder(CONFIG.firebase.apiKey) && !isPlaceholder(CONFIG.firebase.projectId);
 
 const backend = {
   mode: firebaseReady ? 'firebase' : 'local',
-  _authCb: null, _projCb: null, _unsub: null, fb: null,
+  _authCb: null,
+  _projCb: null,
+  _unsub: null,
+  fb: null,
 
   async init(onAuth) {
     this._authCb = onAuth;
     if (this.mode === 'firebase') {
       try { await this._initFirebase(); return; }
-      catch (e) { console.error(e); toast('Firebase unreachable, using local mode.', 'error', 7000); this.mode = 'local'; }
+      catch (e) {
+        console.error(e);
+        toast('Could not reach Firebase, switching to local demo mode.', 'error', 7000);
+        this.mode = 'local';
+      }
     }
+    // local demo mode
     let u = null;
     try { u = JSON.parse(localStorage.getItem('toonforge.local.user') || 'null'); } catch { /* */ }
     onAuth(u);
   },
+
   async _initFirebase() {
     const v = '10.12.2';
     const base = `https://www.gstatic.com/firebasejs/${v}`;
@@ -175,6 +416,7 @@ const backend = {
       this._authCb(u ? { uid: u.uid, email: u.email, displayName: u.displayName } : null);
     });
   },
+
   async signIn(email, pass) {
     if (this.mode === 'firebase') return this.fb.auth.signInWithEmailAndPassword(this.fb.a, email, pass);
     return this._localUser({ email });
@@ -203,7 +445,10 @@ const backend = {
     try { localStorage.setItem('toonforge.local.user', JSON.stringify(u)); } catch { /* */ }
     this._authCb(u);
   },
+
+  /* ---- projects ---- */
   _unsubscribe() { if (this._unsub) { this._unsub(); this._unsub = null; } },
+
   subscribeProjects(cb) {
     this._unsubscribe();
     this._projCb = cb;
@@ -212,7 +457,7 @@ const backend = {
       const q = fs.query(fs.collection(db, 'users', state.user.uid, 'projects'), fs.orderBy('createdAt', 'desc'));
       this._unsub = fs.onSnapshot(q,
         (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))),
-        (err) => { console.error(err); toast(`Could not load library: ${err.message}`, 'error', 7000); });
+        (err) => { console.error(err); toast(`Could not load your library: ${err.message}`, 'error', 7000); });
     } else {
       cb(this._localList());
     }
@@ -222,9 +467,10 @@ const backend = {
     catch { return []; }
   },
   _localWrite(list) {
-    try { localStorage.setItem('toonforge.local.projects', JSON.stringify(list)); } catch { toast('Browser storage full or blocked.', 'error'); }
+    try { localStorage.setItem('toonforge.local.projects', JSON.stringify(list)); } catch { toast('Browser storage is full or blocked.', 'error'); }
     if (this._projCb) this._projCb(this._localList());
   },
+
   async createProject(data) {
     if (this.mode === 'firebase') {
       const { fs, db } = this.fb;
@@ -252,17 +498,18 @@ const backend = {
 };
 
 /* =====================================================================
-   Cloudinary upload
+   CLOUDINARY upload (unsigned preset, with progress)
    ===================================================================== */
-function uploadToCloudinary(blob, filename, onProgress) {
+function uploadToCloudinary(blob, filename, onProgress, kind = 'video') {
   return new Promise((resolve, reject) => {
     const { cloudName, uploadPreset } = state.settings;
-    if (!cloudName || !uploadPreset) return reject(new Error('Cloudinary not configured.'));
+    if (!cloudName || !uploadPreset) return reject(new Error('Cloudinary is not configured (Settings → Cloudinary).'));
     const fd = new FormData();
     fd.append('file', blob, filename);
     fd.append('upload_preset', uploadPreset);
+    if (CONFIG.cloudinary.folder) fd.append('folder', CONFIG.cloudinary.folder);
     const xhr = new XMLHttpRequest();
-    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/video/upload`);
+    xhr.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/${kind}/upload`);
     xhr.upload.onprogress = (e) => { if (e.lengthComputable) onProgress?.(e.loaded / e.total); };
     xhr.onload = () => {
       let j = {};
@@ -270,7 +517,7 @@ function uploadToCloudinary(blob, filename, onProgress) {
       if (xhr.status >= 200 && xhr.status < 300) resolve(j);
       else reject(new Error(j.error?.message || `Upload failed (${xhr.status})`));
     };
-    xhr.onerror = () => reject(new Error('Network error.'));
+    xhr.onerror = () => reject(new Error('Network error while uploading.'));
     xhr.send(fd);
   });
 }
@@ -278,215 +525,121 @@ const cloudThumb = (url) => url.replace('/upload/', '/upload/so_1,w_640,c_fill,a
 const cloudMp4 = (url) => url.replace('/upload/', '/upload/fl_attachment,f_mp4,q_auto/').replace(/\.\w+$/, '.mp4');
 
 /* =====================================================================
-   GROQ
+   GROQ — script generation + text-to-speech
    ===================================================================== */
-const GROQ = 'https://api.groq.com/openai/v1';
-
-function buildSystemPrompt(castIds, genre, length) {
-  const sceneCount = { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
-  const castList = castIds.map((id) => `- "${id}": ${castById(id).name} — ${castById(id).role}`).join('\n');
-  const clipList = CLIP_NAMES.map((k) => `- ${k}: ${CLIPS[k].desc}`).join('\n');
-  const objectList = OBJECT_NAMES.slice(0, 80).join(', ');
-  return `You are the director of a short, fun ${genre} cartoon. A 3D engine will act out your script, so you may ONLY use the characters, clips, backgrounds, cameras and objects listed below.
-
-CAST (use these ids):
-${castList}
-
-ALLOWED ANIMATION CLIPS (use these exact names):
-${clipList}
-
-BACKGROUNDS: ${BACKGROUNDS.join(', ')}
-CAMERAS: ${CAMERAS.join(', ')}
-MOVES (optional, makes the character travel): left, center, right, toward (walk up to "target"), away (retreat from "target")
-
-OBJECTS: You may put ANY object your story needs into a scene by naming it in the "objects" array. Prefer these known objects: ${objectList}. If you need something not on that list, still name it — the engine will build a stand-in.
-
-Return ONLY a JSON object, no markdown, in exactly this shape:
-{
-  "title": "catchy title, max 6 words",
-  "logline": "one sentence summary",
-  "master_prompt": "one rich paragraph (80-140 words) describing the whole cartoon visually and emotionally",
-  "objects": [ { "id": "canoe", "at": "center", "scale": 1 } ],
-  "scenes": [
-    {
-      "background": "one of the backgrounds",
-      "camera": "opening camera for the scene",
-      "slides": [],
-      "beats": [
-        {
-          "character": "cast id",
-          "clip": "allowed clip name",
-          "line": "spoken dialogue, or empty string",
-          "move": "left|center|right|toward|away or null",
-          "target": "cast id this character faces or approaches, or empty string",
-          "camera": "optional camera change for this beat, or empty string",
-          "duration": 1.5,
-          "object": "optional object id mentioned in the objects array",
-          "objectMove": "optional: appear|disappear|slideRight|slideLeft|spin|bob|throw|scaleUp",
-          "reaction": null
-        }
-      ]
-    }
-  ]
+const GROQ_DIRECT = 'https://api.groq.com/openai/v1';
+const TERMS_URL = 'https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english';
+// With a proxy URL set (see worker.js) the key stays on the server and CORS is handled for you.
+const usingProxy = () => !!state.settings.groqBase;
+const groqBase = () => (state.settings.groqBase || GROQ_DIRECT).replace(/\/+$/, '');
+const hasGroqAccess = () => !!state.settings.groqKey || usingProxy();
+function groqHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  if (state.settings.groqKey) h.Authorization = `Bearer ${state.settings.groqKey}`;
+  return h;
 }
 
-RULES
-- "objects" is a scene-level list. Only include an object if the story needs it. Each object needs an "id" that matches an entry in the list above or any real object name.
-- Only reference an object in a beat's "object" field if that object appears in the scene's parent "objects" array.
-- Use ${sceneCount} scenes with 3 to 6 beats each.
-- Dialogue: short, funny or punchy, at most 18 words per line. Each cast member speaks at least once if there is more than one.
-- Beats with a "line" should use a talking-friendly clip (Idle_Neutral, Idle, Wave, Interact).
-- After an attack, give the other character a HitRecieve reaction.
-- "duration" only matters for looping clips without a line. Use 1 to 4 seconds.
-- Write dialogue in the same language as the user's idea.
-- Output valid JSON only.`;
-}
+const FALLBACK_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 
-function normalizeScript(raw, castIds, idea) {
-  const cast = castIds.slice();
-  const pickChar = (id) => (cast.includes(String(id || '').toLowerCase()) ? String(id).toLowerCase() : null);
-  const objects = (Array.isArray(raw?.objects) ? raw.objects : []).slice(0, 8).map((o, i) => ({
-    id: String(o?.id || o?.name || `obj${i}`).slice(0, 40),
-    at: ['left', 'center', 'right'].includes(o?.at) ? o.at : 'center',
-    scale: clamp(Number(o?.scale) || 1, 0.3, 3),
-  }));
-  const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 6).map((sc) => {
-    const beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 8).map((b) => {
-      const character = pickChar(b?.character) || cast[0];
-      const clip = resolveClip(b?.clip) || 'Idle_Neutral';
-      const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 180);
-      const move = MOVES.includes(String(b?.move || '').toLowerCase()) ? String(b.move).toLowerCase() : null;
-      const target = pickChar(b?.target) && pickChar(b.target) !== character ? pickChar(b.target) : '';
-      const camera = CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
-      const duration = clamp(Number(b?.duration) || 1.6, 0.8, 5);
-      let reaction = null;
-      if (b?.reaction && typeof b.reaction === 'object') {
-        const rc = pickChar(b.reaction.character);
-        const rclip = resolveClip(b.reaction.clip);
-        if (rc && rclip && rc !== character) reaction = { character: rc, clip: rclip };
+// Tries the chosen model, then fallbacks if Groq says it is gone. Also retries without JSON mode if a model rejects it.
+async function groqChat(messages) {
+  const { chatModel } = state.settings;
+  const models = [chatModel, ...FALLBACK_MODELS.filter((m) => m !== chatModel)];
+  let lastErr = '';
+  for (const model of models) {
+    for (const jsonMode of [true, false]) {
+      const body = { model, temperature: 0.85, max_tokens: 6500, messages };
+      if (jsonMode) body.response_format = { type: 'json_object' };
+      if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
+      let res;
+      try {
+        res = await fetch(`${groqBase()}/chat/completions`, { method: 'POST', headers: groqHeaders(), body: JSON.stringify(body) });
+      } catch {
+        throw new Error(networkMessage());
       }
-      const objId = String(b?.object || '').slice(0, 40) || null;
-      const objectMove = ['appear', 'disappear', 'slideRight', 'slideLeft', 'spin', 'bob', 'throw', 'scaleUp'].includes(b?.objectMove) ? b.objectMove : null;
-      return { character, clip, line, move, target, camera, duration, reaction, object: objId, objectMove };
-    });
-    return {
-      background: BACKGROUNDS.includes(String(sc?.background || '').toLowerCase()) ? String(sc.background).toLowerCase() : 'city',
-      camera: CAMERAS.includes(String(sc?.camera || '').toLowerCase()) ? String(sc.camera).toLowerCase() : 'wide',
-      slides: Array.isArray(sc?.slides) ? sc.slides.filter((s) => BACKGROUNDS.includes(s)) : [],
-      beats,
-    };
-  }).filter((s) => s.beats.length);
-  if (!scenes.length) throw new Error('The AI returned no scenes. Try again.');
-  return {
-    title: String(raw?.title || 'Untitled Toon').slice(0, 80),
-    logline: String(raw?.logline || idea).slice(0, 300),
-    master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
-    objects,
-    cast,
-    scenes,
-  };
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content;
+        if (text && text.trim()) {
+          if (model !== chatModel) {
+            toast(`"${chatModel}" is not available on Groq, so ${model} was used instead.`, 'info', 7000);
+            state.settings.chatModel = model; saveSettings(state.settings);
+          }
+          return text;
+        }
+        lastErr = 'The model returned an empty answer.';
+        break;
+      }
+      const msg = await groqError(res, 'Script generation failed');
+      if (res.status === 401 || res.status === 429) throw new Error(msg);
+      lastErr = msg;
+      if (res.status === 400 && jsonMode) continue; // retry this model without JSON mode
+      break; // model problem: try the next one
+    }
+  }
+  throw new Error(lastErr || 'Script generation failed.');
 }
 
-async function generateScript({ idea, genre, length, cast }) {
-  const { groqKey, chatModel } = state.settings;
-  if (!groqKey) { toast('No Groq key — using demo script.', 'info', 6500); return demoScript(idea, cast); }
-  const res = await fetch(`${GROQ}/chat/completions`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      model: chatModel, temperature: 0.85, max_tokens: 3500,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: buildSystemPrompt(cast, genre, length) },
-        { role: 'user', content: idea },
-      ],
-    }),
-  });
-  if (!res.ok) throw new Error(await groqError(res, 'Script generation failed'));
-  const data = await res.json();
-  let parsed;
-  try { parsed = JSON.parse(data.choices?.[0]?.message?.content || '{}'); }
-  catch { throw new Error('AI returned invalid JSON. Try again.'); }
-  return normalizeScript(parsed, cast, idea);
+function parseJsonLoose(text) {
+  try { return JSON.parse(text); } catch { /* fall through */ }
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (m) { try { return JSON.parse(m[0]); } catch { /* fall through */ } }
+  throw new Error('The AI returned something that was not valid JSON. Try again.');
 }
+
+const networkMessage = () => (usingProxy()
+  ? 'Could not reach your proxy URL. Check the address in Settings.'
+  : 'The browser could not reach Groq (network problem or a CORS block). If you are online, set up the proxy from Settings.');
 
 async function groqError(res, prefix) {
-  let msg = `${res.status}`, body = {};
-  try { body = await res.json(); msg = body.error?.message || msg; } catch { /* */ }
-  if (res.status === 401) msg = 'Groq rejected the API key.';
-  if (res.status === 429) msg = 'Groq rate limit. Wait a moment.';
-  if (/model|not exist|no access|decommissioned|not found/i.test(msg)) {
-    msg = `Model "${state.settings.chatModel}" unavailable on Groq. Pick a different one in Settings. (${msg})`;
-  }
+  let msg = `${res.status}`;
+  try { const j = await res.json(); msg = j.error?.message || j.message || msg; } catch { /* */ }
+  if (res.status === 401) msg = 'Groq rejected the API key. Check it in Settings.';
+  else if (res.status === 429) msg = 'Groq rate limit reached. Wait a moment and try again.';
+  else if (/terms/i.test(msg)) msg += ` Accept the model terms here, then try again: ${TERMS_URL}`;
   return `${prefix}: ${msg}`;
 }
 
-function demoScript(idea, cast) {
-  const [a, b] = cast;
-  const short = idea.length > 110 ? idea.slice(0, 107) + '…' : idea;
-  const beat = (character, clip, line = '', extra = {}) => ({ character, clip, line, move: null, target: '', camera: '', duration: 1.6, reaction: null, object: null, objectMove: null, ...extra });
-  const scenes = [
-    { background: 'city', camera: 'wide', slides: [], beats: [
-      beat(a, 'Walk', '', { move: 'center' }),
-      beat(a, 'Idle_Neutral', `Today: ${short}`, { camera: 'medium' }),
-      beat(a, 'Wave', 'Watch this.'),
-    ]},
-  ];
-  if (b) scenes.push({ background: 'arena', camera: 'side', slides: [], beats: [
-    beat(a, 'Punch_Right', '', { target: b, reaction: { character: b, clip: 'HitRecieve' } }),
-    beat(b, 'Kick_Left', 'Nice try!', { target: a, reaction: { character: a, clip: 'HitRecieve_2' } }),
-    beat(a, 'Idle_Neutral', 'Okay, rematch tomorrow?', { target: b }),
-    beat(b, 'Wave', 'Deal.'),
-  ]});
-  return {
-    title: 'Demo Toon', logline: short,
-    master_prompt: `A short, energetic low-poly cartoon. ${short}`,
-    objects: [], cast, scenes,
-  };
-}
 
-/* ---- TTS ---- */
+/* ---- Text-to-speech ---- */
 async function groqTTS(text, member, tries = 2) {
-  const { groqKey, ttsModel } = state.settings;
-  if (!ttsModel) throw new Error('No TTS model selected. Open Settings and click "Detect TTS model".');
-  const res = await fetch(`${GROQ}/audio/speech`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model: ttsModel, input: text, voice: member.voice, response_format: 'wav' }),
-  });
+  let res;
+  try {
+    res = await fetch(`${groqBase()}/audio/speech`, {
+      method: 'POST',
+      headers: groqHeaders(),
+      body: JSON.stringify({ model: state.settings.ttsModel, input: text, voice: member.voice, response_format: 'wav' }),
+    });
+  } catch {
+    throw new Error(networkMessage());
+  }
   if (res.status === 429 && tries > 1) {
     const wait = clamp(Number(res.headers.get('retry-after')) || 2, 1, 15);
     await new Promise((r) => setTimeout(r, wait * 1000));
     return groqTTS(text, member, tries - 1);
   }
-  if (!res.ok) throw new Error(await groqError(res, 'Voice'));
-  return audio.decode(await res.arrayBuffer());
+  if (!res.ok) throw new Error(await groqError(res, 'Voice generation failed'));
+  const data = await res.arrayBuffer();
+  try { return await audio.decode(data); }
+  catch { throw new Error('Groq sent back audio this browser could not decode.'); }
 }
 
-async function detectTTSModel() {
-  const { groqKey } = state.settings;
-  if (!groqKey) throw new Error('Add your Groq key first.');
-  const res = await fetch(`${GROQ}/models`, { headers: { Authorization: `Bearer ${groqKey}` } });
-  if (!res.ok) throw new Error(await groqError(res, 'Model list failed'));
-  const j = await res.json();
-  const ids = (j.data || []).map((m) => m.id);
-  const tts = ids.filter((id) => /tts|orpheus|playai|speech/i.test(id));
-  if (!tts.length) throw new Error('No TTS models found on your Groq key. Check your account.');
-  state.settings.ttsModel = tts[0];
-  saveSettings(state.settings);
-  return tts[0];
-}
-
-/* ---- Audio graph ---- */
+/* ---- Audio graph (what we hear AND what gets recorded) ---- */
 const audio = {
-  ctx: null, out: null, dest: null, sources: new Set(),
+  ctx: null, out: null, dest: null, analyser: null, data: null, sources: new Set(),
   ensure() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.out = this.ctx.createGain();
       this.dest = this.ctx.createMediaStreamDestination();
+      this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
+      this.data = new Uint8Array(this.analyser.fftSize);
+      this.out.connect(this.analyser);
       this.out.connect(this.ctx.destination);
       this.out.connect(this.dest);
+      // a near-silent tone keeps the recorder's audio track alive between lines
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+      g.gain.value = 0.0002; o.connect(g); g.connect(this.dest); o.start();
     }
     if (this.ctx.state === 'suspended') this.ctx.resume();
   },
@@ -497,598 +650,117 @@ const audio = {
     this.sources.add(s); s.onended = () => this.sources.delete(s);
     return buffer.duration;
   },
+  // 0..1 loudness right now; moves the speaker's mouth
+  level() {
+    if (!this.analyser || !this.sources.size) return 0;
+    this.analyser.getByteTimeDomainData(this.data);
+    let s = 0; for (let i = 0; i < this.data.length; i++) { const v = (this.data[i] - 128) / 128; s += v * v; }
+    return clamp(Math.sqrt(s / this.data.length) * 5, 0, 1);
+  },
   stopAll() { this.sources.forEach((s) => { try { s.stop(); } catch { /* */ } }); this.sources.clear(); try { speechSynthesis.cancel(); } catch { /* */ } },
 };
+
 function speakBrowser(text, member) {
   try {
     const u = new SpeechSynthesisUtterance(text);
     u.pitch = member.pitch; u.rate = member.rate;
     speechSynthesis.speak(u);
-  } catch { /* */ }
+  } catch { /* speech not supported */ }
 }
-const estimateSpeech = (text, rate = 1) => Math.max(1.3, (text.trim().split(/\s+/).length * 0.4) / rate);
+const estimateSpeech = (text) => Math.max(1.3, text.trim().split(/\s+/).length * 0.4);
 
+// Pre-generates every line so playback never stalls waiting on the network.
 async function prepareVoices(script, onProgress) {
   const jobs = [];
-  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => {
-    if (b.line) jobs.push({ key: `${si}:${bi}`, text: b.line, member: castById(b.character) });
-  }));
+  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: b.line, member: castById(b.character) }); }));
   const buffers = new Map();
   let failed = 0, done = 0, firstError = '';
-  const useGroq = state.settings.ttsProvider === 'groq' && !!state.settings.groqKey;
+  const useGroq = state.settings.ttsProvider === 'groq' && hasGroqAccess();
   if (useGroq && jobs.length) {
-    if (!state.settings.ttsModel) {
-      try { await detectTTSModel(); } catch (e) { firstError = e.message; failed = jobs.length; }
-    }
-    if (state.settings.ttsModel) {
-      let i = 0;
-      const worker = async () => {
-        while (i < jobs.length) {
-          const job = jobs[i++];
-          try { buffers.set(job.key, await groqTTS(job.text, job.member)); }
-          catch (e) { failed++; firstError ||= e.message; }
-          onProgress?.(++done / jobs.length);
-        }
-      };
-      await Promise.all([worker(), worker(), worker()]);
-    }
-  }
-  return { buffers, failed: useGroq ? failed : jobs.length, firstError, total: jobs.length };
+    let i = 0;
+    const worker = async () => {
+      while (i < jobs.length) {
+        const job = jobs[i++];
+        try { buffers.set(job.key, await groqTTS(job.text, job.member)); }
+        catch (e) { failed++; firstError ||= e.message; }
+        onProgress?.(++done / jobs.length);
+      }
+    };
+    await Promise.all([worker(), worker()]);
+  } else failed = jobs.length;
+  let reason = firstError;
+  if (!useGroq && jobs.length) reason = state.settings.ttsProvider !== 'groq'
+    ? 'Voices are set to browser mode in Settings. Browser voices play live but cannot be recorded into the video.'
+    : 'No Groq key yet (add it in Settings), so there are no recordable voices.';
+  return { buffers, failed, reason, total: jobs.length };
 }
+const makeVoice = (prep) => ({
+  buffers: prep.buffers, silent: 0,
+  play: (buf) => audio.play(buf),
+  fallback: (text, id) => { speakBrowser(text, castById(id) || { pitch: 1, rate: 1 }); return estimateSpeech(text); },
+});
 
 /* =====================================================================
-   AVATAR PREVIEW RENDERER
-   ---------------------------------------------------------------------
-   Renders a portrait of each cast member once, caches it as a data URL,
-   and reuses it every time the cast grid is drawn. This is what makes
-   the picker show a real character instead of a colored circle.
+   USER IMAGES (downscaled in the browser, stored on Cloudinary)
    ===================================================================== */
-const AVATAR_PREVIEWS = new Map();
+const MAX_IMAGES = 4;
+const imageMap = new Map(); // id -> HTMLImageElement, shared with the stage
 
-function getAvatarPreview(member) {
-  if (AVATAR_PREVIEWS.has(member.id)) return AVATAR_PREVIEWS.get(member.id);
-
-  const W = 220, H = 260;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-  renderer.setPixelRatio(1);
-  renderer.setSize(W, H, false);
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-
-  const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(28, W / H, 0.1, 50);
-  camera.position.set(0, 1.35, 3.2);
-  camera.lookAt(0, 1.05, 0);
-
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x404050, 1.2));
-  const key = new THREE.DirectionalLight(0xffffff, 1.4);
-  key.position.set(3, 5, 4);
-  scene.add(key);
-  const fill = new THREE.DirectionalLight(0xa0b0ff, 0.4);
-  fill.position.set(-3, 2, -2);
-  scene.add(fill);
-
-  const gradient = new THREE.DataTexture(new Uint8Array([95, 175, 255]), 3, 1, THREE.RedFormat);
-  gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
-  gradient.needsUpdate = true;
-  const toon = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradient });
-
-  const avatar = makeAvatar(member, toon);
-  const pose = CLIPS.Idle_Neutral.pose(0, 1);
-  applyPose(avatar, pose);
-  scene.add(avatar.root);
-
-  renderer.render(scene, camera);
-  const url = renderer.domElement.toDataURL('image/png');
-  renderer.dispose();
-  AVATAR_PREVIEWS.set(member.id, url);
-  return url;
+function loadImg(src, cors) {
+  return new Promise((res) => {
+    const im = new Image();
+    if (cors) im.crossOrigin = 'anonymous';
+    im.onload = () => res(im); im.onerror = () => res(null);
+    im.src = src;
+  });
+}
+async function shrinkImage(file, max = 1280) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error('Could not read that image.'))), 'image/jpeg', 0.86));
+}
+async function syncImageMap() {
+  imageMap.clear();
+  await Promise.all(state.images.map(async (im) => {
+    const el = await loadImg(im.local || im.url, !im.local);
+    if (el) imageMap.set(im.id, el);
+  }));
+  stage?.setImages(imageMap);
+}
+function renderImages() {
+  $('#imgGrid').innerHTML = state.images.map((im) => `
+    <div class="img-card" data-id="${im.id}">
+      <img src="${esc(im.local || im.url)}" alt="">
+      <span class="id">${im.id}</span>
+      <button type="button" class="rm" aria-label="Remove image"><svg><use href="#i-x"/></svg></button>
+      ${im.busy ? '<span class="up"><i></i></span>' : ''}
+      <input type="text" value="${esc(im.label)}" maxlength="40" placeholder="What is it?" aria-label="Image label">
+    </div>`).join('');
+  $('#imgInput').disabled = state.images.length >= MAX_IMAGES;
+}
+async function addImages(files) {
+  for (const file of files) {
+    if (state.images.length >= MAX_IMAGES) { toast(`Up to ${MAX_IMAGES} images.`); break; }
+    if (!file.type.startsWith('image/')) continue;
+    const id = ['img1', 'img2', 'img3', 'img4'].find((x) => !state.images.some((i) => i.id === x));
+    try {
+      const blob = await shrinkImage(file);
+      const im = { id, label: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 40) || 'image', local: URL.createObjectURL(blob), url: '', busy: false };
+      state.images.push(im); renderImages(); await syncImageMap();
+      const { cloudName, uploadPreset } = state.settings;
+      if (cloudName && uploadPreset) {
+        im.busy = true; renderImages();
+        im.uploading = uploadToCloudinary(blob, `${id}.jpg`, (f) => {
+          const bar = $(`.img-card[data-id="${id}"] .up i`); if (bar) bar.style.width = `${f * 100}%`;
+        }, 'image').then((r) => { im.url = r.secure_url; }).catch((e) => { toast(`Image not saved to the cloud: ${e.message}`, 'error', 6000); })
+          .finally(() => { im.busy = false; renderImages(); });
+      }
+    } catch (e) { toast(e.message || 'Could not add that image.', 'error'); }
+  }
 }
 
-/* =====================================================================
-   STAGE
-   ===================================================================== */
-function mulberry32(a) {
-  return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-}
-
-const THEMES = {
-  city:     { sky: 0x1d2440, fog: [28, 80], ground: 0x2b2f3f, hemi: [0x9db4ff, 0x20222f, 1.0], sun: [0xffd6a0, 1.5] },
-  forest:   { sky: 0xa6dca4, fog: [20, 60], ground: 0x4d8a45, hemi: [0xe6ffd8, 0x35572f, 1.1], sun: [0xfff2c4, 1.6] },
-  desert:   { sky: 0xf4c98e, fog: [26, 80], ground: 0xdcae68, hemi: [0xfff0d0, 0x8a6a3a, 1.1], sun: [0xffe2a8, 1.9] },
-  snow:     { sky: 0xcfe2f4, fog: [18, 60], ground: 0xeef4fb, hemi: [0xffffff, 0x9bb2cc, 1.2], sun: [0xffffff, 1.3] },
-  arena:    { sky: 0x140b26, fog: [22, 60], ground: 0x2b1a4a, hemi: [0x9a7bff, 0x180d2e, 0.9], sun: [0xff9ad1, 1.2] },
-  rooftop:  { sky: 0x2a3050, fog: [25, 70], ground: 0x2c2c34, hemi: [0xb0c0ff, 0x181820, 1.0], sun: [0xffb26b, 1.6] },
-  beach:    { sky: 0x9fd8f5, fog: [30, 90], ground: 0xe6d2a8, hemi: [0xfff3d8, 0x6a8aa0, 1.2], sun: [0xfff0c0, 1.8] },
-  space:    { sky: 0x05060e, fog: [40, 120], ground: 0x101018, hemi: [0x8090ff, 0x101018, 0.6], sun: [0xffffff, 1.0] },
-  cave:     { sky: 0x141018, fog: [12, 40], ground: 0x2b2330, hemi: [0x705080, 0x100810, 0.8], sun: [0xffb070, 0.9] },
-  classroom:{ sky: 0xf4eadb, fog: [30, 90], ground: 0xc9a879, hemi: [0xfff0d8, 0x6a5a4a, 1.2], sun: [0xfff4d0, 1.5] },
-  dojo:     { sky: 0x2a1e12, fog: [22, 70], ground: 0x3a2a1a, hemi: [0xffe0b0, 0x1a1008, 1.0], sun: [0xffd28a, 1.3] },
-  office:   { sky: 0xdfe6ee, fog: [30, 90], ground: 0x8a8f96, hemi: [0xe8eefc, 0x404650, 1.2], sun: [0xffffff, 1.2] },
-};
-
-function buildEnvironment(name, gradient) {
-  const th = THEMES[name] || THEMES.city;
-  const group = new THREE.Group();
-  const rnd = mulberry32(name.length * 9973 + name.charCodeAt(0));
-  const toon = (c, extra = {}) => new THREE.MeshToonMaterial({ color: c, gradientMap: gradient, ...extra });
-  const add = (geo, mat, x, y, z, { cast = true, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1 } = {}) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz);
-    m.castShadow = cast; m.receiveShadow = true;
-    group.add(m); return m;
-  };
-  const ground = add(new THREE.CircleGeometry(80, 48), toon(th.ground), 0, 0, 0, { cast: false, rx: -Math.PI / 2 });
-  ground.receiveShadow = true;
-
-  if (name === 'city') {
-    const pal = [0x39425f, 0x4b3b63, 0x2f4a5c, 0x5a4a4a, 0x3a4f4a];
-    for (let i = 0; i < 26; i++) {
-      const w = 3 + rnd() * 3, h = 6 + rnd() * 18, d = 3 + rnd() * 2;
-      const x = -40 + i * 3.2 + rnd() * 1.2, z = -10 - rnd() * 14;
-      add(new THREE.BoxGeometry(w, h, d), toon(pal[Math.floor(rnd() * pal.length)]), x, h / 2, z);
-      const wm = new THREE.MeshBasicMaterial({ color: 0xffd98a });
-      for (let r = 0; r < Math.floor(h / 2.2); r++) for (let c = 0; c < 3; c++) {
-        if (rnd() < 0.55) add(new THREE.PlaneGeometry(0.6, 0.8), wm, x - w / 3 + c * (w / 3), 1.4 + r * 2.1, z + d / 2 + 0.02, { cast: false });
-      }
-    }
-  } else if (name === 'forest' || name === 'snow') {
-    const snow = name === 'snow';
-    const leaf = snow ? 0xdfeef8 : 0x2f7a3a, leaf2 = snow ? 0xc4dcee : 0x3f9448, trunk = 0x6b4a2f;
-    for (let i = 0; i < 60; i++) {
-      const x = (rnd() - 0.5) * 70, z = -6 - rnd() * 28;
-      if (Math.abs(x) < 3 && z > -10) continue;
-      const s = 0.8 + rnd() * 1.2;
-      add(new THREE.CylinderGeometry(0.2 * s, 0.28 * s, 1.4 * s, 6), toon(trunk), x, 0.7 * s, z);
-      add(new THREE.ConeGeometry(1.5 * s, 2.6 * s, 7), toon(leaf), x, 2.4 * s, z);
-      add(new THREE.ConeGeometry(1.1 * s, 2.2 * s, 7), toon(leaf2), x, 3.7 * s, z);
-    }
-  } else if (name === 'desert') {
-    add(new THREE.CircleGeometry(6, 32), new THREE.MeshBasicMaterial({ color: 0xfff0c0, fog: false }), -18, 22, -55, { cast: false });
-    for (let i = 0; i < 12; i++) add(new THREE.SphereGeometry(7 + rnd() * 8, 18, 12), toon(0xd6a45e), -50 + i * 10 + rnd() * 4, -4, -22 - rnd() * 16, { cast: false });
-    for (let i = 0; i < 6; i++) {
-      const x = -26 + i * 14 + rnd() * 4, z = -26 - rnd() * 8, h = 5 + rnd() * 4;
-      add(new THREE.CylinderGeometry(2 + rnd(), 3 + rnd(), h, 5), toon(0xb9733f), x, h / 2, z);
-    }
-  } else if (name === 'arena') {
-    const neon = new THREE.MeshBasicMaterial({ color: 0xff5cc8 });
-    add(new THREE.TorusGeometry(5, 0.08, 8, 64), neon, 0, 0.05, 0, { cast: false, rx: Math.PI / 2 });
-    add(new THREE.TorusGeometry(9, 0.06, 8, 64), new THREE.MeshBasicMaterial({ color: 0x57d7ff }), 0, 0.05, 0, { cast: false, rx: Math.PI / 2 });
-  } else if (name === 'rooftop') {
-    const bldPal = [0x39425f, 0x2f4a5c, 0x5a4a4a, 0x3a4f4a];
-    for (let i = 0; i < 22; i++) {
-      const w = 4 + rnd() * 4, h = 10 + rnd() * 30, d = 4 + rnd() * 3;
-      add(new THREE.BoxGeometry(w, h, d), toon(bldPal[Math.floor(rnd() * bldPal.length)]), -50 + i * 4.8 + rnd() * 2, h / 2 - 2, -20 - rnd() * 20);
-    }
-  } else if (name === 'beach') {
-    add(new THREE.CircleGeometry(5, 32), new THREE.MeshBasicMaterial({ color: 0xfff6c4, fog: false }), 15, 18, -55, { cast: false });
-    add(new THREE.PlaneGeometry(140, 40), toon(0x4ea3d8), 0, 0.005, -32, { cast: false, rx: -Math.PI / 2 });
-  } else if (name === 'space') {
-    for (let i = 0; i < 200; i++) {
-      const r = 20 + rnd() * 40, a = rnd() * Math.PI * 2, y = rnd() * 40 - 5;
-      add(new THREE.SphereGeometry(0.08 + rnd() * 0.12, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), Math.cos(a) * r, y, Math.sin(a) * r, { cast: false });
-    }
-    add(new THREE.SphereGeometry(6, 24, 16), toon(0x8a5a8a), 20, 12, -40, { cast: false });
-    add(new THREE.SphereGeometry(4, 24, 16), toon(0x3a4a8a), -22, 8, -45, { cast: false });
-  } else if (name === 'cave') {
-    for (let i = 0; i < 30; i++) {
-      const x = (rnd() - 0.5) * 40, z = -4 - rnd() * 16, h = 3 + rnd() * 5;
-      add(new THREE.ConeGeometry(0.8 + rnd() * 0.6, h, 6), toon(0x3a2a40), x, h / 2, z, { ry: rnd() });
-    }
-    for (let i = 0; i < 14; i++) add(new THREE.SphereGeometry(0.3 + rnd() * 0.4, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffb070 }), (rnd() - 0.5) * 30, 1.5 + rnd() * 2, 2 + rnd() * 4, { cast: false });
-  } else if (name === 'classroom') {
-    add(new THREE.BoxGeometry(20, 0.3, 0.3), toon(0x2a3a2a), 0, 3.2, -12);
-    for (let i = 0; i < 8; i++) {
-      const x = -10 + i * 2.8, z = -2 + (i % 2) * 2;
-      add(new THREE.BoxGeometry(1.4, 0.7, 0.8), toon(0x8b5a2b), x, 0.35, z);
-    }
-  } else if (name === 'dojo') {
-    add(new THREE.PlaneGeometry(30, 15), toon(0x8b6a4a), 0, 0.01, -8, { cast: false, rx: -Math.PI / 2 });
-    for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.15, 0.15, 4, 8), toon(0x5a3a1a), -12 + i * 5, 2, -14);
-  } else if (name === 'office') {
-    for (let i = 0; i < 10; i++) {
-      const x = -12 + i * 2.6, z = -6 - rnd() * 6;
-      add(new THREE.BoxGeometry(1.4, 0.1, 0.7), toon(0xf0f0f0), x, 0.75, z);
-      add(new THREE.BoxGeometry(0.08, 0.75, 0.08), toon(0x2a2a30), x - 0.5, 0.375, z);
-      add(new THREE.BoxGeometry(0.08, 0.75, 0.08), toon(0x2a2a30), x + 0.5, 0.375, z);
-    }
-  }
-
-  return { group, theme: th };
-}
-
-class Stage {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d');
-    this.W = canvas.width; this.H = canvas.height;
-
-    this.gl = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
-    this.gl.setPixelRatio(1);
-    this.gl.setSize(this.W, this.H, false);
-    this.gl.shadowMap.enabled = true;
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
-
-    this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(40, this.W / this.H, 0.1, 300);
-    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
-    this.sun = new THREE.DirectionalLight(0xffffff, 1.5);
-    this.sun.position.set(7, 12, 8);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(this.sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
-    this.sun.shadow.bias = -0.0005;
-    this.scene.add(this.hemi, this.sun, this.sun.target);
-
-    this.envGroup = new THREE.Group();
-    this.objGroup = new THREE.Group();
-    this.scene.add(this.envGroup, this.objGroup);
-
-    const grad = new Uint8Array([95, 175, 255]);
-    this.gradient = new THREE.DataTexture(grad, 3, 1, THREE.RedFormat);
-    this.gradient.minFilter = this.gradient.magFilter = THREE.NearestFilter;
-    this.gradient.needsUpdate = true;
-    this.toon = (c) => new THREE.MeshToonMaterial({ color: c, gradientMap: this.gradient });
-
-    this.actors = new Map();
-    this.objects = new Map();
-    this.camPos = new THREE.Vector3(0, 2.4, 8.5); this.camLook = new THREE.Vector3(0, 1.2, 0);
-    this.camPosT = this.camPos.clone(); this.camLookT = this.camLook.clone();
-    this.camEase = 2.4;
-    this.overlay = { line: null, title: '', titleT: 0, titleDur: 2, fade: 0, fadeTarget: 0 };
-    this.clock = new THREE.Clock();
-    this.active = false; this.aborted = false; this._cancels = new Set();
-    this.bgName = null;
-    this.loop = this.loop.bind(this);
-    this.setBackground('city');
-    this.frame(1);
-  }
-
-  setCast(ids) {
-    for (const a of this.actors.values()) this._disposeActor(a);
-    this.actors.clear();
-    const xs = ids.length === 1 ? [0] : ids.length === 2 ? [-2.2, 2.2] : [-3.2, 0, 3.2];
-    ids.forEach((id, i) => {
-      const member = castById(id);
-      const avatar = makeAvatar(member, this.toon);
-      avatar.root.position.set(xs[i] ?? 0, 0, 0);
-      this.scene.add(avatar.root);
-      this.actors.set(id, {
-        id: member.id, name: member.name, color: member.color, member, avatar,
-        pos: new THREE.Vector3(xs[i] ?? 0, 0, 0),
-        home: xs[i] ?? 0, angle: 0, targetAngle: 0, move: null,
-        current: null, clipStart: 0, clipDur: 0, loop: false,
-      });
-    });
-  }
-  _disposeActor(a) { this.scene.remove(a.avatar.root); }
-
-  setObjects(list) {
-    for (const [, g] of this.objects) this.objGroup.remove(g);
-    this.objects.clear();
-    for (const spec of list) {
-      const group = buildObject(spec.id, this.toon);
-      const xs = { left: -2.5, center: 0, right: 2.5 };
-      group.position.set(xs[spec.at] ?? 0, 0, 0.4);
-      group.scale.setScalar(spec.scale);
-      group.visible = true;
-      group.userData.homeX = xs[spec.at] ?? 0;
-      this.objGroup.add(group);
-      this.objects.set(spec.id, group);
-    }
-  }
-
-  setBackground(name) {
-    if (this.bgName === name) return;
-    this.bgName = name;
-    for (const c of [...this.envGroup.children]) {
-      this.envGroup.remove(c);
-      c.traverse((o) => { o.geometry?.dispose?.(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => m.dispose()); });
-    }
-    const { group, theme } = buildEnvironment(name, this.gradient);
-    this.envGroup.add(group);
-    this.scene.background = new THREE.Color(theme.sky);
-    this.scene.fog = new THREE.Fog(theme.sky, theme.fog[0], theme.fog[1]);
-    this.hemi.color.set(theme.hemi[0]); this.hemi.groundColor.set(theme.hemi[1]); this.hemi.intensity = theme.hemi[2];
-    this.sun.color.set(theme.sun[0]); this.sun.intensity = theme.sun[1];
-  }
-
-  shot(kind, actor) {
-    const list = [...this.actors.values()];
-    const mid = list.length
-      ? list.reduce((v, a) => v.add(a.pos), new THREE.Vector3()).multiplyScalar(1 / list.length)
-      : new THREE.Vector3(0, 0, 0);
-    const p = actor ? actor.pos : mid;
-    const maxH = list.reduce((h, a) => Math.max(h, a.member.height), 1.9);
-    const headroom = maxH * 1.3;
-    switch (kind) {
-      case 'close':
-        return { pos: new THREE.Vector3(p.x + Math.sin(actor?.angle || 0) * 1.2, maxH * 1.4, p.z + 2.6), look: new THREE.Vector3(p.x, maxH * 1.05, p.z) };
-      case 'medium':
-        return { pos: new THREE.Vector3(mid.x * 0.8, maxH * 1.4, 5.6), look: new THREE.Vector3(mid.x, maxH * 0.9, 0) };
-      case 'low':
-        return { pos: new THREE.Vector3(mid.x * 0.8, 0.5, 6.2), look: new THREE.Vector3(mid.x, headroom * 0.75, 0) };
-      case 'side':
-        return { pos: new THREE.Vector3(mid.x + 6.5, maxH * 1.2, 3.2), look: new THREE.Vector3(mid.x, maxH * 0.85, 0) };
-      default:
-        return { pos: new THREE.Vector3(mid.x * 0.6, headroom * 1.1, 9.2), look: new THREE.Vector3(mid.x, maxH * 0.9, 0) };
-    }
-  }
-  setShot(kind, actor, snap = false) {
-    const s = this.shot(kind, actor);
-    this.camPosT.copy(s.pos); this.camLookT.copy(s.look);
-    if (snap) { this.camPos.copy(s.pos); this.camLook.copy(s.look); }
-  }
-
-  setActive(on) {
-    if (on && !this.active) { this.active = true; this.clock.getDelta(); requestAnimationFrame(this.loop); }
-    else if (!on) this.active = false;
-  }
-  loop() {
-    if (!this.active) return;
-    requestAnimationFrame(this.loop);
-    this.frame(Math.min(this.clock.getDelta(), 0.1));
-  }
-  frame(dt) {
-    const now = performance.now() / 1000;
-    for (const a of this.actors.values()) {
-      if (a.move) {
-        a.move.t += dt;
-        const k = clamp(a.move.t / a.move.dur, 0, 1);
-        a.pos.lerpVectors(a.move.from, a.move.to, k);
-        if (k >= 1) a.move = null;
-        a.avatar.root.position.set(a.pos.x, 0, a.pos.z);
-      }
-      const d = ((a.targetAngle - a.angle + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
-      a.angle += d * (1 - Math.exp(-dt * 10));
-      a.avatar.root.rotation.y = a.angle;
-
-      if (a.current) {
-        const elapsed = now - a.clipStart;
-        const total = a.loop ? elapsed : Math.min(elapsed, a.clipDur);
-        const pose = CLIPS[a.current].pose(total, a.clipDur);
-        const talking = this.overlay.line && this.overlay.line.name === a.name;
-        if (talking && !pose.mouthOpen) pose.mouthOpen = 0.4 + Math.sin(now * 20) * 0.35;
-        applyPose(a.avatar, pose);
-      }
-    }
-    for (const [, g] of this.objects) {
-      const t = now;
-      if (g.userData.spin) g.rotation.y = t * 2;
-      if (g.userData.bob) g.position.y = Math.sin(t * 2) * 0.2;
-      if (g.userData.move) {
-        const m = g.userData.move;
-        m.t += dt;
-        const k = clamp(m.t / m.dur, 0, 1);
-        g.position.x = lerp(m.from, m.to, k);
-        if (k >= 1) g.userData.move = null;
-      }
-    }
-
-    const k = 1 - Math.exp(-dt * this.camEase);
-    this.camPos.lerp(this.camPosT, k);
-    this.camLook.lerp(this.camLookT, k);
-    this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
-
-    const o = this.overlay;
-    if (o.titleT > 0) o.titleT -= dt;
-    o.fade += clamp(o.fadeTarget - o.fade, -dt * 3.5, dt * 3.5);
-
-    this.gl.render(this.scene, this.camera);
-    this.composite();
-  }
-
-  composite() {
-    const { ctx, W, H, overlay: o } = this;
-    ctx.drawImage(this.gl.domElement, 0, 0, W, H);
-    if (o.titleT > 0 && o.title) {
-      const a = clamp(Math.min(o.titleT, o.titleDur - o.titleT) * 2.2, 0, 1);
-      ctx.save(); ctx.globalAlpha = a;
-      const g = ctx.createLinearGradient(0, H * 0.25, 0, H * 0.75);
-      g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      ctx.fillStyle = g; ctx.fillRect(0, H * 0.25, W, H * 0.5);
-      ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '800 76px "Bricolage Grotesque", "DM Sans", sans-serif';
-      ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18;
-      ctx.fillText(o.title, W / 2, H / 2, W - 120);
-      ctx.restore();
-    }
-    if (o.line) {
-      const { name, text, color } = o.line;
-      ctx.save();
-      ctx.font = '600 33px "DM Sans", system-ui, sans-serif';
-      const maxW = W - 220;
-      const lines = this.wrap(text, maxW);
-      const lh = 44, padX = 30, padY = 20;
-      const boxW = Math.min(maxW, Math.max(...lines.map((l) => ctx.measureText(l).width))) + padX * 2;
-      const boxH = lines.length * lh + padY * 2;
-      const x = (W - boxW) / 2, y = H - 44 - boxH;
-      ctx.fillStyle = 'rgba(8,10,16,.78)';
-      this.roundRect(x, y, boxW, boxH, 20); ctx.fill();
-      ctx.font = '800 20px "DM Sans", system-ui, sans-serif';
-      const tw = ctx.measureText(name).width + 28;
-      ctx.fillStyle = color;
-      this.roundRect(x + 18, y - 17, tw, 34, 17); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-      ctx.fillText(name, x + 32, y + 1);
-      ctx.font = '600 33px "DM Sans", system-ui, sans-serif';
-      ctx.fillStyle = '#fff'; ctx.textBaseline = 'alphabetic';
-      lines.forEach((l, i) => ctx.fillText(l, x + padX, y + padY + 30 + i * lh + 4));
-      ctx.restore();
-    }
-    if (o.fade > 0.003) { ctx.fillStyle = `rgba(0,0,0,${o.fade})`; ctx.fillRect(0, 0, W, H); }
-  }
-  wrap(text, maxW) {
-    const words = text.split(' '), lines = [];
-    let cur = '';
-    for (const w of words) {
-      const t = cur ? `${cur} ${w}` : w;
-      if (this.ctx.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t;
-    }
-    if (cur) lines.push(cur);
-    return lines;
-  }
-  roundRect(x, y, w, h, r) {
-    const c = this.ctx;
-    c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r);
-    c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath();
-  }
-
-  sleep(sec) {
-    return new Promise((res) => {
-      const t = setTimeout(done, sec * 1000);
-      const cancel = () => { clearTimeout(t); done(); };
-      const self = this;
-      function done() { self._cancels.delete(cancel); res(); }
-      this._cancels.add(cancel);
-    });
-  }
-  abort() { this.aborted = true; [...this._cancels].forEach((c) => c()); }
-
-  _startClip(a, name, loopOverride) {
-    const clip = CLIPS[name];
-    if (!clip) return 0;
-    a.current = name;
-    a.clipStart = performance.now() / 1000;
-    a.clipDur = clip.loop ? 100 : 1.6;
-    a.loop = loopOverride ?? !!clip.loop;
-    return a.clipDur;
-  }
-
-  _runObjectMove(objId, move) {
-    const g = this.objects.get(objId);
-    if (!g) return;
-    if (move === 'appear') { g.visible = true; g.scale.setScalar(0.01); g.userData.grow = true; }
-    if (move === 'disappear') { g.userData.shrink = true; }
-    if (move === 'slideRight') g.userData.move = { from: g.position.x, to: g.userData.homeX + 2.5, t: 0, dur: 1.4 };
-    if (move === 'slideLeft') g.userData.move = { from: g.position.x, to: g.userData.homeX - 2.5, t: 0, dur: 1.4 };
-    if (move === 'spin') g.userData.spin = true;
-    if (move === 'bob') g.userData.bob = true;
-    if (move === 'throw') g.userData.move = { from: g.position.x, to: -g.position.x, t: 0, dur: 1.0 };
-    if (move === 'scaleUp') g.userData.grow = true;
-  }
-
-  async runBeat(beat, key, voice) {
-    const a = this.actors.get(beat.character);
-    if (!a) return;
-    const target = this.actors.get(beat.target) || this._nearestOther(a);
-    let clipName = beat.clip;
-    let clipMeta = CLIPS[clipName] || {};
-    this.setShot(beat.camera || this.sceneCamera, a);
-
-    let moveTime = 0;
-    if (beat.move) {
-      const X = { left: -2.8, center: 0, right: 2.8 };
-      let dest;
-      if (beat.move in X) dest = new THREE.Vector3(X[beat.move], 0, 0);
-      else if (target) {
-        const dir = new THREE.Vector3().subVectors(a.pos, target.pos); dir.y = 0;
-        if (dir.lengthSq() < 1e-4) dir.set(1, 0, 0);
-        dir.normalize();
-        dest = beat.move === 'toward' ? target.pos.clone().addScaledVector(dir, 1.4) : a.pos.clone().addScaledVector(dir, 3);
-        dest.x = clamp(dest.x, -6, 6);
-      } else dest = new THREE.Vector3(0, 0, 0);
-      const dist = a.pos.distanceTo(dest);
-      if (dist > 0.2) {
-        if (!clipMeta.move) { clipName = 'Walk'; clipMeta = CLIPS.Walk; }
-        moveTime = Math.max(0.7, dist / clipMeta.speed);
-        a.move = { from: a.pos.clone(), to: dest, t: 0, dur: moveTime };
-        if (clipMeta.fwd) a.targetAngle = Math.atan2(dest.x - a.pos.x, dest.z - a.pos.z);
-        else if (target) a.targetAngle = Math.atan2(target.pos.x - a.pos.x, target.pos.z - a.pos.z);
-      }
-    } else if (target) {
-      a.targetAngle = Math.atan2(target.pos.x - a.pos.x, target.pos.z - a.pos.z);
-    }
-
-    const looping = !!clipMeta.loop || (!!beat.line && !clipMeta.hold);
-    const clipDur = this._startClip(a, clipName, looping ? true : false);
-
-    let speech = 0;
-    if (beat.line) {
-      this.overlay.line = { name: a.name, text: beat.line, color: a.color };
-      const buf = voice.buffers.get(key);
-      if (buf) speech = audio.play(buf);
-      else { speech = estimateSpeech(beat.line, a.member.rate); speakBrowser(beat.line, a.member); voice.silent++; }
-    }
-
-    if (beat.object) this._runObjectMove(beat.object, beat.objectMove);
-
-    if (beat.reaction) {
-      this.sleep(0.32).then(() => {
-        if (this.aborted) return;
-        const r = this.actors.get(beat.reaction.character);
-        if (!r) return;
-        r.targetAngle = Math.atan2(a.pos.x - r.pos.x, a.pos.z - r.pos.z);
-        this._startClip(r, beat.reaction.clip, false);
-      });
-    }
-
-    let dur;
-    if (beat.line) dur = Math.max(speech + 0.35, moveTime);
-    else if (moveTime) dur = moveTime;
-    else if (looping) dur = beat.duration;
-    else dur = clipDur + (clipMeta.hold ? 0.9 : 0.15);
-    if (beat.reaction) dur = Math.max(dur, 0.32 + 0.75);
-
-    await this.sleep(dur);
-    this.overlay.line = null;
-    if (this.aborted) return;
-    if (clipMeta.move) {
-      this._startClip(a, 'Idle_Neutral', true);
-      if (target) a.targetAngle = Math.atan2(target.pos.x - a.pos.x, target.pos.z - a.pos.z);
-    }
-  }
-
-  _nearestOther(a) {
-    let best = null, d = Infinity;
-    for (const o of this.actors.values()) {
-      if (o === a) continue;
-      const dd = a.pos.distanceToSquared(o.pos);
-      if (dd < d) { d = dd; best = o; }
-    }
-    return best;
-  }
-
-  async run(script, voice, onProgress) {
-    this.aborted = false;
-    const total = script.scenes.reduce((n, s) => n + s.beats.length, 0) + 1;
-    let done = 0;
-
-    this.overlay.fade = 1; this.overlay.fadeTarget = 0;
-    this.setBackground(script.scenes[0].background);
-    this.sceneCamera = script.scenes[0].camera;
-    this.setCast(script.cast);
-    this.setObjects(script.objects);
-    this.setShot('wide', null, true);
-    this.overlay.title = script.title; this.overlay.titleDur = 2.2; this.overlay.titleT = 2.2;
-    await this.sleep(2.2);
-    onProgress?.(++done / total);
-
-    for (let si = 0; si < script.scenes.length; si++) {
-      if (this.aborted) return false;
-      const sc = script.scenes[si];
-      if (si > 0) {
-        this.overlay.fadeTarget = 1; await this.sleep(0.35);
-        this.setBackground(sc.background);
-        this.setObjects(script.objects);
-      }
-      this.sceneCamera = sc.camera;
-      this.setShot(sc.camera, null, true);
-      this.overlay.fadeTarget = 0;
-      await this.sleep(0.5);
-      for (let bi = 0; bi < sc.beats.length; bi++) {
-        if (this.aborted) return false;
-        await this.runBeat(sc.beats[bi], `${si}:${bi}`, voice);
-        onProgress?.(++done / total);
-      }
-      await this.sleep(0.3);
-    }
-    this.overlay.fadeTarget = 1;
-    await this.sleep(0.6);
-    this.overlay.fadeTarget = 0;
-    return !this.aborted;
-  }
-}
 
 /* =====================================================================
    RECORDING
@@ -1098,7 +770,7 @@ function pickMime() {
   return list.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 }
 function startRecording(canvas) {
-  if (!window.MediaRecorder) throw new Error('This browser cannot record video.');
+  if (!window.MediaRecorder) throw new Error('This browser cannot record video. Try Chrome, Edge or Firefox.');
   const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...audio.dest.stream.getAudioTracks()]);
   const mime = pickMime();
   const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 5_000_000 });
@@ -1119,6 +791,7 @@ function startRecording(canvas) {
 let stage = null;
 let stageReady = false;
 
+/* ---------- Router ---------- */
 const VIEWS = ['auth', 'studio', 'library', 'settings'];
 function currentRoute() {
   const r = (location.hash.replace(/^#\//, '') || 'studio').split(/[?/]/)[0];
@@ -1126,7 +799,7 @@ function currentRoute() {
 }
 function route() {
   if (!state.authReady) return;
-  const r = currentRoute();
+  let r = currentRoute();
   if (!state.user && r !== 'auth') { location.hash = '#/auth'; return; }
   if (state.user && r === 'auth') { location.hash = '#/studio'; return; }
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== r; });
@@ -1138,6 +811,7 @@ function route() {
 }
 window.addEventListener('hashchange', route);
 
+/* ---------- Auth ---------- */
 let authMode = 'signin';
 function setAuthMode(m) {
   authMode = m;
@@ -1153,16 +827,16 @@ function friendlyAuthError(e) {
     'auth/invalid-credential': 'Wrong email or password.',
     'auth/wrong-password': 'Wrong email or password.',
     'auth/user-not-found': 'No account with that email. Try creating one.',
-    'auth/email-already-in-use': 'That email already has an account.',
+    'auth/email-already-in-use': 'That email already has an account. Try signing in.',
     'auth/weak-password': 'Use a password with at least 6 characters.',
-    'auth/invalid-email': 'That email address looks wrong.',
-    'auth/popup-closed-by-user': 'Google sign-in closed early.',
-    'auth/popup-blocked': 'Your browser blocked the pop-up.',
-    'auth/operation-not-allowed': 'This sign-in method is not enabled in Firebase.',
-    'auth/too-many-requests': 'Too many attempts. Try again later.',
-    'auth/unauthorized-domain': 'This domain is not authorised in Firebase.',
+    'auth/invalid-email': 'That email address does not look right.',
+    'auth/popup-closed-by-user': 'Google sign-in was closed before it finished.',
+    'auth/popup-blocked': 'Your browser blocked the Google sign-in pop-up.',
+    'auth/operation-not-allowed': 'This sign-in method is not enabled in your Firebase console yet.',
+    'auth/too-many-requests': 'Too many attempts. Wait a minute and try again.',
+    'auth/unauthorized-domain': 'This domain is not authorised in Firebase (Authentication → Settings → Authorised domains).',
   };
-  return map[code] || e?.message || 'Something went wrong.';
+  return map[code] || e?.message || 'Something went wrong. Try again.';
 }
 function initAuthUI() {
   $$('.auth-card .tab').forEach((t) => t.addEventListener('click', () => setAuthMode(t.dataset.mode)));
@@ -1182,7 +856,7 @@ function initAuthUI() {
   });
   $('#demoBtn').addEventListener('click', () => backend.google());
   $('#signOutBtn').addEventListener('click', async () => {
-    if (state.busy) return toast('Wait for the current render to finish.');
+    if (state.busy) return toast('Wait for the current render to finish first.');
     await backend.signOut();
   });
   if (backend.mode === 'local') {
@@ -1191,6 +865,7 @@ function initAuthUI() {
     $('#demoBtn').hidden = false;
   }
 }
+
 function onAuthChange(user) {
   state.user = user;
   state.authReady = true;
@@ -1206,19 +881,21 @@ function onAuthChange(user) {
   route();
 }
 
-function scriptKeyNow() { return JSON.stringify([$('#idea').value.trim(), state.genre, state.length, state.cast]); }
+/* ---------- Studio: composer ---------- */
+function scriptKeyNow() { return JSON.stringify([$('#idea').value.trim(), state.genre, state.length, state.cast, state.images.map((i) => [i.id, i.label])]); }
+const castFor = (script) => (script ? script.cast : state.cast).map((id) => ({ id, ...(script?.outfits?.[id] || {}) }));
 
 function renderCast() {
   $('#castGrid').innerHTML = CAST.map((c) => {
     const idx = state.cast.indexOf(c.id);
-    const img = getAvatarPreview(c);
     return `<button type="button" class="cast-card ${idx >= 0 ? 'on' : ''}" data-id="${c.id}" aria-pressed="${idx >= 0}">
-      <img class="swatch" src="${img}" alt="">
+      <span class="swatch" style="background:${c.color}">${esc(c.name[0])}</span>
       <span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>
       <span class="order">${idx + 1}</span>
     </button>`;
   }).join('');
 }
+
 function initComposer() {
   renderCast();
   $('#exampleChips').innerHTML = EXAMPLES.map((e) => `<button type="button" class="chip">${esc(e)}</button>`).join('');
@@ -1230,9 +907,9 @@ function initComposer() {
     const card = e.target.closest('.cast-card'); if (!card || state.busy) return;
     const id = card.dataset.id, i = state.cast.indexOf(id);
     if (i >= 0) { if (state.cast.length === 1) return toast('Keep at least one character.'); state.cast.splice(i, 1); }
-    else { if (state.cast.length >= 3) return toast('Up to 3 characters.'); state.cast.push(id); }
+    else { if (state.cast.length >= 5) return toast('Up to 5 characters per cartoon.'); state.cast.push(id); }
     renderCast();
-    if (stageReady) stage.setCast(state.cast);
+    syncCast();
   });
   $$('.segmented').forEach((seg) => seg.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || state.busy) return;
@@ -1240,10 +917,22 @@ function initComposer() {
     state[seg.dataset.seg] = b.dataset.value;
   }));
   $('#idea').addEventListener('input', updateCount);
+  $('#imgInput').addEventListener('change', async (e) => { const f = [...e.target.files]; e.target.value = ''; await addImages(f); });
+  $('#imgGrid').addEventListener('click', async (e) => {
+    const rm = e.target.closest('.rm'); if (!rm || state.busy) return;
+    const id = rm.closest('.img-card').dataset.id;
+    state.images = state.images.filter((i) => i.id !== id); renderImages(); await syncImageMap();
+  });
+  $('#imgGrid').addEventListener('input', (e) => {
+    if (e.target.tagName !== 'INPUT') return;
+    const im = state.images.find((i) => i.id === e.target.closest('.img-card').dataset.id); if (im) im.label = e.target.value;
+  });
   $('#btnPrompt').addEventListener('click', () => handleGenerate());
   $('#btnCreate').addEventListener('click', () => handleCreate());
   $('#btnPlay').addEventListener('click', () => handlePreview());
   $('#btnStop').addEventListener('click', () => { stage?.abort(); });
+
+  // output tabs + actions
   $$('.output .tab').forEach((t) => t.addEventListener('click', () => {
     $$('.output .tab').forEach((x) => x.classList.toggle('active', x === t));
     $$('.output .pane').forEach((p) => p.classList.toggle('active', p.dataset.pane === t.dataset.tab));
@@ -1251,16 +940,25 @@ function initComposer() {
   $('#btnCopy').addEventListener('click', async () => {
     const tab = $('.output .tab.active').dataset.tab;
     const text = tab === 'json' ? JSON.stringify(state.script, null, 2) : promptText();
-    try { await navigator.clipboard.writeText(text); toast('Copied.', 'ok', 1800); } catch { toast('Could not copy.', 'error'); }
+    try { await navigator.clipboard.writeText(text); toast('Copied.', 'ok', 1800); } catch { toast('Could not copy. Select the text instead.', 'error'); }
   });
   $('#btnDlTxt').addEventListener('click', () => state.script && downloadBlob(`${slug(state.script.title)}-prompt.txt`, promptText(), 'text/plain'));
   $('#btnDlJson').addEventListener('click', () => state.script && downloadBlob(`${slug(state.script.title)}.json`, JSON.stringify(state.script, null, 2), 'application/json'));
+
   $('#modeHint').textContent = backend.mode === 'local'
-    ? 'Local demo mode — projects stay in this browser.'
-    : 'Tip: "Generate prompt" gives the script. "Create video" records the cartoon.';
+    ? 'Local demo mode: projects stay in this browser until Firebase is configured.'
+    : 'Tip: "Generate prompt" gives you the script and a downloadable prompt. "Create video" records the full cartoon.';
 }
 function updateCount() { $('#charCount').textContent = `${$('#idea').value.length} / 600`; }
 
+function boardSummary(b) {
+  if (!b) return '';
+  const it = (x) => (x || []).map((i) => i.text).join('; ');
+  if (b.type === 'compare') return `${b.title} — ${b.left.title}: ${it(b.left.items)} | ${b.right.title}: ${it(b.right.items)}`;
+  if (b.type === 'stat') return `${b.title} — ${b.value} ${b.label}`;
+  if (b.type === 'image') return `${b.title} — image "${(state.images.find((i) => i.id === b.image) || {}).label || b.image}"`;
+  return `${b.title} — ${it(b.items)}`;
+}
 function promptText() {
   const s = state.script; if (!s) return '';
   const names = s.cast.map((id) => castById(id)?.name || id).join(', ');
@@ -1269,26 +967,26 @@ function promptText() {
     s.title.toUpperCase(), '='.repeat(Math.max(8, s.title.length)), '',
     'IDEA', idea, '',
     'LOGLINE', s.logline, '',
-    'MASTER PROMPT', s.master_prompt || '(none)', '',
-    `CAST: ${names}`,
-    s.objects.length ? `OBJECTS: ${s.objects.map((o) => o.id).join(', ')}` : '',
-    '', 'SHOT LIST',
+    'MASTER PROMPT (paste into any AI video tool)', s.master_prompt || '(none)', '',
+    `CAST: ${names}`, '', 'SHOT LIST',
   ];
   s.scenes.forEach((sc, i) => {
-    lines.push(`\nSCENE ${i + 1} — ${sc.background}, ${sc.camera} shot`);
+    lines.push(`\nSCENE ${i + 1} — ${sc.background}, ${sc.camera} shot${sc.caption ? ` ("${sc.caption}")` : ''}`);
+    if (sc.board) lines.push(`  BOARD (${sc.board.type}): ${boardSummary(sc.board)}`);
+    if (sc.props?.length) lines.push(`  PROPS: ${sc.props.map((p) => `${p.icon} (${p.at})`).join(', ')}`);
     sc.beats.forEach((b) => {
       const who = castById(b.character)?.name || b.character;
-      const mv = b.move ? ` (moves ${b.move})` : '';
-      lines.push(`  ${who} [${b.clip}]${mv}${b.line ? ` — "${b.line}"` : ''}${b.object ? ` ⇢ ${b.object}${b.objectMove ? ' (' + b.objectMove + ')' : ''}` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.clip}` : ''}`);
+      const mv = b.move ? ` (moves ${b.move}${b.target ? ' ' + (castById(b.target)?.name || b.target) : ''})` : '';
+      lines.push(`  ${who} [${b.action}]${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}`);
     });
   });
-  return lines.filter(Boolean).join('\n');
+  return lines.join('\n');
 }
 
 function renderOutput() {
   const s = state.script;
   $('#output').hidden = !s;
-  $('#stageEmpty').hidden = !!s || !stageReady;
+  $('#stageEmpty').hidden = true;
   if (!s) return;
   const sp = $('#paneScreenplay');
   sp.innerHTML = `
@@ -1296,15 +994,15 @@ function renderOutput() {
     <div class="sp-logline">${esc(s.logline)}</div>
     ${s.scenes.map((sc, i) => `
       <div class="sp-scene">
-        <h4>Scene ${i + 1} · ${esc(sc.background)} · ${esc(sc.camera)}</h4>
+        <h4>Scene ${i + 1} · ${esc(sc.background)} · ${esc(sc.camera)}${sc.board ? ` · board: ${esc(sc.board.type)}` : ''}</h4>
+        ${sc.board ? `<div class="sp-line" style="margin-bottom:6px">▦ ${esc(boardSummary(sc.board))}</div>` : ''}
         ${sc.beats.map((b) => {
           const c = castById(b.character) || {};
           return `<div class="sp-beat">
             <span class="sp-who" style="color:${c.color || 'inherit'}">${esc(c.name || b.character)}</span>
-            <span class="sp-clip">${esc(b.clip)}</span>
+            <span class="sp-clip">${esc(b.action)}</span>
             ${b.move ? `<span class="sp-move">↦ ${esc(b.move)}</span>` : ''}
             ${b.line ? `<span class="sp-line">“${esc(b.line)}”</span>` : ''}
-            ${b.object ? `<span class="sp-obj">⇢ ${esc(b.object)}</span>` : ''}
           </div>`;
         }).join('')}
       </div>`).join('')}`;
@@ -1312,6 +1010,35 @@ function renderOutput() {
   $('#paneJson').textContent = JSON.stringify(s, null, 2);
 }
 
+/* ---------- Studio: stage loading + voice status ---------- */
+function setStageLoading(html, isError = false) {
+  const el = $('#stageLoading');
+  el.hidden = false;
+  el.innerHTML = isError
+    ? `<span style="max-width:380px;text-align:center;line-height:1.6">${html}</span>`
+    : `<div class="spinner"></div><span>${esc(html)}</span>`;
+}
+const hideStageLoading = () => { $('#stageLoading').hidden = true; };
+
+function syncCast() {
+  if (!stageReady) return;
+  stage.setCast(castFor(null));
+}
+
+const linkify = (escaped) => escaped.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+function setVoiceStatus(kind, html = '') {
+  const el = $('#voiceStatus');
+  el.hidden = !html;
+  el.className = `voice-status ${kind}`;
+  el.innerHTML = html;
+}
+function reportVoices(prep) {
+  if (!prep.total) return setVoiceStatus('');
+  if (!prep.failed) return setVoiceStatus('ok', `Voices ready: ${prep.total} line${prep.total > 1 ? 's' : ''} will be recorded into the video.`);
+  setVoiceStatus('bad', `<b>${prep.failed} of ${prep.total} voice line${prep.total > 1 ? 's' : ''} failed.</b> ${linkify(esc(prep.reason))} <a href="#/settings">Open Settings</a>`);
+}
+
+/* ---------- Studio: busy / status ---------- */
 function setBusy(on, { canStop = false } = {}) {
   state.busy = on;
   ['#btnPrompt', '#btnCreate', '#btnPlay'].forEach((s) => { $(s).disabled = on; });
@@ -1327,37 +1054,44 @@ function setStatus(text, { rec = false } = {}) {
 }
 const setProgress = (f) => { $('#progressBar').style.width = `${clamp(f, 0, 1) * 100}%`; };
 
+/* ---------- Studio: actions ---------- */
 function readIdea() {
   const idea = $('#idea').value.trim();
   if (idea.length < 8) { toast('Describe your idea in a sentence or two first.', 'error'); $('#idea').focus(); return null; }
   return idea;
 }
+
 async function ensureScript({ force = false } = {}) {
   const idea = readIdea(); if (!idea) return null;
   const key = scriptKeyNow();
   if (state.script && state.scriptKey === key && !force) return state.script;
+  setStatus('Preparing images…');
+  await Promise.allSettled(state.images.map((i) => i.uploading));
   setStatus('Writing the script…');
-  const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice() });
+  const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })) });
   state.script = script; state.scriptKey = key; state.projectId = null;
   renderOutput();
   try {
     state.projectId = await backend.createProject({
       idea, genre: state.genre, length: state.length, cast: script.cast,
       title: script.title, logline: script.logline, script,
+      images: state.images.filter((i) => i.url).map((i) => ({ id: i.id, label: i.label, url: i.url })),
     });
-  } catch (e) { console.error(e); toast(`Script ready but couldn't save: ${e.message}`, 'error', 7000); }
+  } catch (e) { console.error(e); toast(`Script is ready but could not be saved: ${e.message}`, 'error', 7000); }
   return script;
 }
+
 async function handleGenerate() {
   if (state.busy) return;
   if (!readIdea()) return;
   setBusy(true);
   try {
     const s = await ensureScript({ force: true });
-    if (s) toast('Prompt ready.', 'ok');
+    if (s) { toast('Prompt ready. Download it from the panel below.', 'ok'); $('#output').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
   } catch (e) { toast(e.message, 'error', 7000); }
   finally { setStatus(''); setBusy(false); }
 }
+
 async function handlePreview() {
   if (state.busy) return;
   if (!state.script && !readIdea()) return;
@@ -1368,31 +1102,44 @@ async function handleCreate() {
   if (!readIdea()) return;
   await produce({ record: true });
 }
+
 async function produce({ record }) {
-  if (!stageReady) return toast('Stage still loading. One moment.', 'error');
+  if (!stageReady) return toast('The stage is still loading. One moment.', 'error');
   audio.ensure();
-  setBusy(true); setProgress(0); clearVideo();
+  setBusy(true);
+  setProgress(0);
+  clearVideo();
+  setVoiceStatus('');
   let recorder = null;
   try {
     const script = await ensureScript();
     if (!script) return;
-    setStatus('Preparing voices…');
+    stage.setCast(castFor(script));
+
+    // voices
+    setStatus('Recording voices…');
     const prep = await prepareVoices(script, (f) => setProgress(f * 0.25));
+    const voice = makeVoice(prep);
+    reportVoices(prep);
     if (record && prep.total && prep.failed) {
-      toast(`Recording cancelled — ${prep.failed}/${prep.total} lines failed TTS. ${prep.firstError || ''} Fix Settings → Groq TTS model.`, 'error', 12000);
-      return;
+      const go = confirm(`The voices failed, so this video would be silent.\n\n${prep.reason}\n\nRecord it anyway?`);
+      if (!go) { toast('Cancelled. Fix the voice problem in Settings (try "Test voice"), then try again.', 'info', 7000); return; }
     }
-    if (!record && prep.total && prep.failed) {
-      toast(`${prep.firstError || 'TTS failed'} — preview will use browser voices (silent in exports).`, 'error', 9000);
-    }
-    const voice = { buffers: prep.buffers, silent: 0 };
+
+    // record
     setBusy(true, { canStop: true });
     if (record) recorder = startRecording($('#stage'));
-    setStatus(record ? 'Recording…' : 'Preview…', { rec: record });
+    setStatus(record ? 'Recording…' : 'Playing preview…', { rec: record });
     const ok = await stage.run(script, voice, (f) => setProgress(0.25 + f * 0.75));
     audio.stopAll();
-    if (!ok) { if (recorder) await recorder.stop(); toast('Stopped.'); return; }
+
+    if (!ok) {
+      if (recorder) await recorder.stop();
+      toast('Stopped.');
+      return;
+    }
     if (!record) { toast('Preview finished.', 'ok', 2500); return; }
+
     setStatus('Finishing video…');
     const blob = await recorder.stop();
     recorder = null;
@@ -1401,33 +1148,42 @@ async function produce({ record }) {
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
     const dl = $('#btnDownloadVideo');
     dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false;
-    toast('Video ready.', 'ok');
+    toast('Your video is ready.', 'ok');
     await uploadVideo(blob, script, ext);
   } catch (e) {
     console.error(e);
     toast(e.message || 'Something went wrong.', 'error', 8000);
     try { await recorder?.stop(); } catch { /* */ }
   } finally {
-    audio.stopAll(); setStatus(''); setProgress(0); setBusy(false);
+    audio.stopAll();
+    setStatus(''); setProgress(0); setBusy(false);
   }
 }
+
 async function uploadVideo(blob, script, ext) {
   if (!state.projectId) return;
   const { cloudName, uploadPreset } = state.settings;
-  if (!cloudName || !uploadPreset) { toast('Video not saved to cloud — add Cloudinary details in Settings.', 'info', 7000); return; }
+  if (!cloudName || !uploadPreset) {
+    toast('Video not saved to the cloud: add your Cloudinary details in Settings. You can still download it.', 'info', 7000);
+    return;
+  }
   try {
-    setStatus('Uploading…');
+    setStatus('Uploading to Cloudinary…');
     const res = await uploadToCloudinary(blob, `${slug(script.title)}.${ext}`, (f) => setProgress(f));
     await backend.updateProject(state.projectId, { videoUrl: res.secure_url, videoId: res.public_id, duration: res.duration || null });
-    toast('Saved to library.', 'ok');
-  } catch (e) { toast(`Upload failed: ${e.message}. Video still downloadable.`, 'error', 8000); }
+    toast('Saved to your library.', 'ok');
+  } catch (e) {
+    toast(`Upload failed: ${e.message}. Your video is still available to download.`, 'error', 8000);
+  }
 }
+
 function clearVideo() {
   if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
   state.videoUrl = null; state.videoBlob = null;
   $('#btnDownloadVideo').hidden = true;
 }
 
+/* ---------- Library ---------- */
 function projectDate(p) {
   const c = p.createdAt;
   const d = c?.toDate ? c.toDate() : c ? new Date(c) : new Date();
@@ -1442,7 +1198,7 @@ function renderLibrary() {
         ${p.videoUrl ? `<img src="${esc(cloudThumb(p.videoUrl))}" alt="" loading="lazy" onerror="this.remove()">` : ''}
         <span class="ph">${esc((p.title || '?')[0])}</span>
         <span class="badge ${p.videoUrl ? 'video' : ''}">${p.videoUrl ? 'Video' : 'Script'}</span>
-        ${p.videoUrl ? `<button class="play" data-act="play" aria-label="Play"><svg><use href="#i-play"/></svg></button>` : ''}
+        ${p.videoUrl ? `<button class="play" data-act="play" aria-label="Play video"><svg><use href="#i-play"/></svg></button>` : ''}
       </div>
       <div class="card-body">
         <h3>${esc(p.title || 'Untitled')}</h3>
@@ -1456,6 +1212,7 @@ function renderLibrary() {
       </div>
     </article>`).join('');
 }
+
 function initLibrary() {
   $('#projectGrid').addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-act]'); if (!btn) return;
@@ -1466,7 +1223,7 @@ function initLibrary() {
     if (act === 'json') downloadBlob(`${slug(p.title)}.json`, JSON.stringify(p.script, null, 2), 'application/json');
     if (act === 'open') openProject(p);
     if (act === 'delete') {
-      if (!confirm(`Delete "${p.title || 'this project'}"?`)) return;
+      if (!confirm(`Delete "${p.title || 'this project'}"? The video file stays in your Cloudinary account.`)) return;
       try { await backend.deleteProject(id); if (state.projectId === id) state.projectId = null; toast('Deleted.', 'ok', 2000); }
       catch (err) { toast(`Could not delete: ${err.message}`, 'error'); }
     }
@@ -1482,111 +1239,104 @@ function openVideo(p) {
   $('#videoDialog').showModal();
 }
 function openProject(p) {
-  if (state.busy) return toast('Wait for the current render.');
+  if (state.busy) return toast('Wait for the current render to finish.');
   $('#idea').value = p.idea || '';
-  state.cast = (p.cast || ['rex']).filter(castById).slice(0, 3);
-  if (!state.cast.length) state.cast = ['rex'];
-  state.genre = p.genre || 'action'; state.length = p.length || 'standard';
+  state.cast = (p.cast || ['stick']).filter(castById).slice(0, 5);
+  if (!state.cast.length) state.cast = ['stick'];
+  state.genre = p.genre || 'auto'; state.length = p.length || 'standard';
   $$('.segmented').forEach((seg) => $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.value === state[seg.dataset.seg])));
   renderCast(); updateCount();
-  state.script = p.script || null;
+  state.images = (p.images || []).slice(0, MAX_IMAGES).map((i) => ({ id: i.id, label: i.label || i.id, url: i.url, local: '' }));
+  renderImages(); syncImageMap();
+  try { state.script = p.script ? normalizeScript(p.script, p.script.cast || state.cast, p.idea, state.images.map((i) => i.id)) : null; } catch { state.script = null; }
   state.scriptKey = scriptKeyNow();
   state.projectId = p.id;
   clearVideo();
   renderOutput();
-  if (stageReady && state.script) stage.setCast(state.script.cast);
+  syncCast();
   location.hash = '#/studio';
 }
 
+/* ---------- Settings ---------- */
+function readSettingsForm() {
+  return {
+    groqKey: $('#setGroqKey').value.trim(),
+    groqBase: $('#setGroqBase').value.trim().replace(/\/+$/, ''),
+    chatModel: $('#setChatModel').value.trim() || CONFIG.groq.chatModel,
+    ttsProvider: $('#setTtsProvider').value,
+    ttsModel: $('#setTtsModel').value.trim() || CONFIG.groq.ttsModel,
+    cloudName: $('#setCloudName').value.trim(),
+    uploadPreset: $('#setUploadPreset').value.trim(),
+  };
+}
 function fillSettings() {
   const s = state.settings;
-  $('#setGroqKey').value = s.groqKey;
-
-  const sel = $('#setChatModel');
-  sel.innerHTML = '';
-  GROQ_CHAT_MODELS.forEach((m) => {
-    const o = document.createElement('option');
-    o.value = m.id; o.textContent = m.label;
-    sel.appendChild(o);
-  });
-  if (s.chatModel && !GROQ_CHAT_MODELS.some((m) => m.id === s.chatModel)) {
-    const o = document.createElement('option');
-    o.value = s.chatModel; o.textContent = `${s.chatModel} (custom)`;
-    sel.appendChild(o);
-  }
-  sel.value = s.chatModel;
-
-  $('#setTtsProvider').value = s.ttsProvider;
-  $('#setTtsModel').value = s.ttsModel;
-  $('#setCloudName').value = s.cloudName;
-  $('#setUploadPreset').value = s.uploadPreset;
+  $('#setGroqKey').value = s.groqKey; $('#setGroqBase').value = s.groqBase || '';
+  $('#setChatModel').value = s.chatModel;
+  $('#setTtsProvider').value = s.ttsProvider; $('#setTtsModel').value = s.ttsModel;
+  $('#setCloudName').value = s.cloudName; $('#setUploadPreset').value = s.uploadPreset;
+}
+// Runs `fn` with the (unsaved) values currently typed into the form.
+async function withFormSettings(fn) {
+  const prev = state.settings;
+  state.settings = { ...prev, ...readSettingsForm() };
+  try { return await fn(); } finally { state.settings = prev; }
 }
 function initSettings() {
   $('#settingsForm').addEventListener('submit', (e) => {
     e.preventDefault();
-    state.settings = {
-      groqKey: $('#setGroqKey').value.trim(),
-      chatModel: $('#setChatModel').value,
-      ttsProvider: $('#setTtsProvider').value,
-      ttsModel: $('#setTtsModel').value.trim(),
-      cloudName: $('#setCloudName').value.trim(),
-      uploadPreset: $('#setUploadPreset').value.trim(),
-    };
+    state.settings = readSettingsForm();
     saveSettings(state.settings);
-    toast(`Saved. Chat model: ${state.settings.chatModel}`, 'ok', 3000);
+    toast('Settings saved.', 'ok', 2500);
   });
-  $('#btnTestGroq').addEventListener('click', async () => {
-    const key = $('#setGroqKey').value.trim();
-    if (!key) return toast('Paste your Groq key first.', 'error');
+  $('#btnTestGroq').addEventListener('click', () => withFormSettings(async () => {
+    if (!hasGroqAccess()) return toast('Paste your Groq key (or a proxy URL) first.', 'error');
     try {
-      const r = await fetch(`${GROQ}/models`, { headers: { Authorization: `Bearer ${key}` } });
+      let r;
+      try { r = await fetch(`${groqBase()}/models`, { headers: groqHeaders() }); } catch { throw new Error(networkMessage()); }
       if (!r.ok) throw new Error(await groqError(r, 'Key check failed'));
-      const j = await r.json();
-      const ids = (j.data || []).map((m) => m.id);
-      const chosen = $('#setChatModel').value;
-      const tts = ids.filter((id) => /tts|orpheus|playai|speech/i.test(id));
-      if (chosen && !ids.includes(chosen)) {
-        toast(`Key works, but "${chosen}" not available. Available: ${ids.slice(0, 5).join(', ')}`, 'error', 10000);
-      } else {
-        toast(`Key works. "${chosen}" available. TTS models: ${tts.length ? tts.slice(0, 3).join(', ') : 'none found'}`, 'ok', 5000);
-      }
-    } catch (e) { toast(e.message, 'error', 6000); }
-  });
-  $('#btnDetectTTS')?.addEventListener('click', async () => {
+      toast('Groq connection works.', 'ok');
+    } catch (e) { toast(e.message, 'error', 7000); }
+  }));
+  $('#btnTestVoice').addEventListener('click', () => withFormSettings(async () => {
+    const out = $('#voiceTestResult');
+    out.className = 'hint'; out.textContent = 'Testing…';
     try {
-      const m = await detectTTSModel();
-      $('#setTtsModel').value = m;
-      toast(`Detected TTS model: ${m}`, 'ok', 4000);
-    } catch (e) { toast(e.message, 'error', 6000); }
-  });
-  $('#btnResetSettings')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    if (!confirm('Clear saved settings?')) return;
-    try { localStorage.removeItem(SETTINGS_KEY); } catch { /* */ }
-    state.settings = loadSettings();
-    fillSettings();
-    toast('Cleared.', 'ok', 1500);
-    setTimeout(() => location.reload(), 800);
-  });
+      if (!hasGroqAccess()) throw new Error('Add your Groq key (or a proxy URL) first.');
+      if (state.settings.ttsProvider !== 'groq') throw new Error('Voices are set to browser mode. Switch to Groq text-to-speech to test the recordable voice.');
+      audio.ensure();
+      const buf = await groqTTS('Hello! This is a voice test from Toonforge.', castById('stick'));
+      audio.play(buf);
+      out.className = 'hint ok';
+      out.textContent = `Voice works (${buf.duration.toFixed(1)} s of audio). You should have just heard it, and videos will include voices.`;
+    } catch (e) {
+      out.className = 'hint bad';
+      out.innerHTML = linkify(esc(e.message));
+    }
+  }));
 }
 
-/* ---- Boot ---- */
+/* ---------- Boot ---------- */
 async function boot() {
   initAuthUI(); initComposer(); initLibrary(); initSettings();
   updateCount();
-
   try {
-    stage = new Stage($('#stage'));
+    await Promise.race([
+      Promise.all([document.fonts.load('800 40px "Bricolage Grotesque"'), document.fonts.load('600 30px "DM Sans"')]),
+      new Promise((r) => setTimeout(r, 1500)),
+    ]);
+  } catch { /* fonts are optional */ }
+  try {
+    stage = new Stage($('#stage'), { getLevel: () => audio.level() });
+    stage.setCast(castFor(null));
     stage.setActive(true);
-    stage.setCast(state.cast);
     stageReady = true;
-    $('#stageLoading').hidden = true;
+    hideStageLoading();
     renderOutput();
   } catch (e) {
     console.error(e);
-    $('#stageLoading').innerHTML = `<span style="max-width:360px;text-align:center">Could not start the 3D stage. Serve over http (not file://). ${esc(e.message)}</span>`;
+    setStageLoading(`<b>Could not start the stage.</b><br>${esc(e.message)}<br>Serve this folder over http (not file://) so the JS modules can load.`, true);
   }
-
   await backend.init(onAuthChange);
   if (!location.hash) location.hash = '#/studio';
   route();
