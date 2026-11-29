@@ -38,8 +38,8 @@ const CONFIG = {
     appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
 },
   cloudinary: {
-    cloudName: 'YOUR_CLOUD_NAME',
-    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
+    cloudName: 'ddtdqrh1b',
+    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
     
   },
   groq: {
