@@ -28,10 +28,13 @@ function strikeEnv(u, a, b) { if (u < a) return -smooth(u / a); if (u < b) retur
 function base() {
   return { lean: 0, tilt: 0, lift: 0, dx: 0, hx: 0, rot: 0, sx: 1, sy: 1,
     aL: [0.09, 0.18], aR: [-0.09, 0.18], lL: [0.04, 0.02], lR: [-0.04, 0.02],
-    eyes: 'open', mood: 'neutral', mouth: 0, extra: null, speed: 0 };
+    eyes: 'open', mood: 'neutral', mouth: 0, extra: null, speed: 0, brow: 0, bt: 0 };
 }
 
-export function getPose(action, t) {
+export const EMOTIONS = ['excited', 'cheerful', 'calm', 'sad', 'angry', 'worried', 'surprised', 'smug', 'curious', 'sarcastic', 'deadpan', 'whisper', 'dramatic', 'proud', 'laugh'];
+const EMO_ALIAS = { sarcastic: 'smug', proud: 'smug', dramatic: 'surprised', whisper: 'calm', laugh: 'cheerful', calm: 'deadpan' };
+
+export function getPose(action, t, fx = {}) {
   const p = base();
   const blink = (t % 3.4) < 0.11;
   switch (action) {
@@ -52,9 +55,14 @@ export function getPose(action, t) {
       p.mood = 'smile'; p.eyes = blink ? 'closed' : 'happy'; p.tilt = sin(t * 3) * 0.05; p.lift = abs(sin(t * 4.5)) * 1.5; break;
     }
     case 'talk': {
-      const g = sin(t * 3.1), g2 = sin(t * 4.3 + 1);
-      p.aR = [0.55 + g * 0.45, 0.9 + g2 * 0.35]; p.aL = [0.2 + g2 * 0.1, 0.7 + g * 0.2];
-      p.tilt = sin(t * 2.2) * 0.07; p.lean = 0.03; p.lift = abs(sin(t * 6)) * 1.2;
+      // a different gesture every ~1.1 s, blended, so talking never looks looped
+      const G = [[[0.55, 0.9], [0.2, 0.7]], [[1.7, 0.5], [0.15, 0.35]], [[1.25, 0.55], [1.25, 0.55]], [[0.95, 1.35], [0.4, 0.95]], [[2.1, 0.35], [0.2, 0.4]], [[0.3, 0.4], [1.6, 0.6]]];
+      const T = 1.1, i = Math.floor(t / T), k = smooth(((t / T) % 1 - 0.5) / 0.5), en = fx.energy || 0;
+      const A = G[(i * 5 + 1) % G.length], B = G[((i + 1) * 5 + 1) % G.length];
+      const mix = (a, b) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k)];
+      p.aR = mix(A[0], B[0]); p.aL = mix(A[1], B[1]);
+      const w = sin(t * 7) * (0.05 + en * 0.12); p.aR[0] += w + en * 0.25; p.aL[0] -= w;
+      p.tilt = sin(t * 2.2) * 0.07; p.lean = 0.03 + en * 0.05; p.lift = abs(sin(t * 6)) * 1.2 + en * 2;
       p.mouth = 0.45 + 0.45 * sin(t * 13); p.eyes = blink ? 'closed' : 'open'; break;
     }
     case 'point': {
@@ -127,7 +135,33 @@ export function getPose(action, t) {
       p.tilt = sin(t * 1.1) * 0.03; p.eyes = blink ? 'closed' : 'open'; p.mood = 'smile';
     }
   }
+  applyEmotion(p, action, t, fx);
   return p;
+}
+
+function applyEmotion(p, action, t, fx) {
+  let e = fx.emotion; if (!e) return;
+  e = EMO_ALIAS[e] || e;
+  if (!['idle', 'talk', 'point', 'wave'].includes(action)) return;
+  const blink = (t % 3.4) < 0.11, talk = action === 'talk';
+  switch (e) {
+    case 'excited': {
+      const b = abs(sin(t * 9));
+      p.mood = 'laugh'; p.eyes = blink ? 'closed' : 'wide'; p.brow = 1; p.lift += b * 5; p.sy *= 1 + b * 0.035; p.sx *= 1 - b * 0.02;
+      if (talk) { const s = sin(t * 6); p.aR = [2.0 + s * 0.4, 0.5]; p.aL = [1.8 - s * 0.4, 0.5]; }
+      break;
+    }
+    case 'cheerful': p.mood = 'smile'; p.eyes = blink ? 'closed' : 'happy'; p.brow = 0.5; p.lift += abs(sin(t * 5)) * 2; p.tilt += sin(t * 2.6) * 0.05; break;
+    case 'sad': p.mood = 'sad'; p.eyes = 'sad'; p.lean += 0.15; p.tilt += 0.25; p.lift -= 2; p.extra = 'tear'; if (talk) { p.aR = [0.1, 0.2]; p.aL = [0.15, 0.2]; } break;
+    case 'angry': { p.mood = 'angry'; p.eyes = 'angry'; p.extra = 'steam'; p.dx += sin(t * 30) * 1.1; if (talk) { p.aR = [0.5, 1.95]; p.aL = [0.35, 2.0]; } break; }
+    case 'worried': p.mood = 'sad'; p.eyes = 'sad'; p.brow = 0.6; p.bt = 1; p.dx += sin(t * 26) * 0.9; p.extra = 'sweat'; if (talk) { p.aR = [0.9, 1.6]; p.aL = [0.8, 1.6]; } break;
+    case 'surprised': p.mood = 'o'; p.eyes = 'wide'; p.brow = 1; p.lean -= 0.08; p.lift += 3; p.extra = 'bang'; break;
+    case 'smug': p.mood = 'smile'; p.eyes = 'happy'; p.tilt -= 0.14; p.lean -= 0.04; p.brow = 0.4; p.bt = -0.3; break;
+    case 'curious': p.tilt += 0.16 + sin(t * 1.5) * 0.03; p.brow = 0.8; p.bt = 0.2; p.eyes = blink ? 'closed' : 'open'; break;
+    case 'deadpan': p.mood = 'neutral'; p.eyes = 'open'; p.lift *= 0.3; break;
+    case 'listen': p.tilt += sin(t * 2.4) * 0.05; p.lean += max(0, sin(t * 1.7)) * 0.04; p.brow = 0.25; break;
+    default: break;
+  }
 }
 
 /* ---------- drawing helpers ---------- */
@@ -194,6 +228,11 @@ function drawFace(ctx, ch, p, hr) {
     if (p.eyes === 'sad') line(ctx, [{ x: x - 7 * s, y: ey - 7 }, { x: x + 6 * s, y: ey - 13 }], 3, ink);
   };
   eye(-ex); eye(ex);
+  if ((p.brow || p.bt) && st !== 'robot' && p.eyes !== 'angry' && p.eyes !== 'sad' && p.eyes !== 'closed' && p.eyes !== 'happy') {
+    for (const x of [-ex, ex]) { const sd = x < 0 ? 1 : -1, y = ey - 14 - p.brow * 8; line(ctx, [{ x: x - 7 * sd, y: y + p.bt * 4 }, { x: x + 7 * sd, y: y - p.bt * 4 }], 3.2, ink); }
+  } else if (p.brow && (p.eyes === 'happy' || p.eyes === 'sad') && st !== 'robot') {
+    for (const x of [-ex, ex]) { const sd = x < 0 ? 1 : -1, y = ey - 15 - p.brow * 6; line(ctx, [{ x: x - 7 * sd, y: y + p.bt * 4 }, { x: x + 7 * sd, y: y - p.bt * 4 }], 3, ink); }
+  }
   // mouth
   const my = hr * 0.42, w = hr * 0.3, m = p.mouth;
   ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
@@ -220,6 +259,7 @@ function drawExtra(ctx, p, head, t, hr) {
     for (let k = 0; k < 10; k++) { const r = k % 2 ? 3.2 : 7; const an = (k / 10) * PI * 2 - PI / 2; ctx.lineTo(x + cos(an) * r, y + sin(an) * r); }
     ctx.closePath(); ctx.fill();
   }
+  if (p.extra === 'sweat') { const k = (t * 1.1) % 1; dot(ctx, head.x + hr * 0.75, head.y - hr * 0.3 + k * 26, 4.5 * (1 - k * 0.3), `rgba(120,190,255,${1 - k * 0.6})`); }
   if (p.extra === 'bang') { ctx.fillStyle = '#e63946'; ctx.font = '800 34px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', head.x + hr + 6, head.y - hr - 4); }
 }
 
@@ -302,9 +342,9 @@ function drawShadow(ctx, p, x, y, scale, flip) {
   const r = 46 - min(18, p.lift / 4); ctx.fillStyle = `rgba(0,0,0,${0.28 - min(0.18, p.lift / 300)})`;
   ctx.beginPath(); ctx.ellipse(p.dx * 0.5, 0, r, r, 0, 0, PI * 2); ctx.fill(); ctx.restore();
 }
-function drawRaw(ctx, ch, action, t, { x = 0, y = 0, scale = 1, flip = false, mouth = null, held = null, hat = null } = {}) {
-  const p = getPose(action, t);
-  if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; }
+function drawRaw(ctx, ch, action, t, { x = 0, y = 0, scale = 1, flip = false, mouth = null, held = null, hat = null, emotion = null, energy = 0 } = {}) {
+  const p = getPose(action, t, { emotion, energy });
+  if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; p.lift += mouth * 2.4; p.tilt += sin(t * 9) * mouth * 0.03; }
   const kH = HEAD_K[ch.style] || 1;
   const S = skeleton(p, kH);
   const st = ch.style, hr = st === 'bean' ? 32 : st === 'robot' ? 28 : 28;
@@ -417,7 +457,7 @@ const mkCanvas = (w, h) => { const c = document.createElement('canvas'); c.width
 /* Draws one actor. Dark-outline characters get a white sticker outline so they read on any background. */
 export function drawCharacter(ctx, ch, action, t, opts = {}) {
   const { x = 0, y = 0, scale = 1, flip = false } = opts;
-  const pose = getPose(action, t);
+  const pose = getPose(action, t, opts);
   drawShadow(ctx, pose, x, y, scale, flip);
   if (!(ch.style === 'stick' || ch.style === 'hero')) return drawRaw(ctx, ch, action, t, opts);
   if (!_off) { _off = mkCanvas(OW, OH); _sil = mkCanvas(OW, OH); }

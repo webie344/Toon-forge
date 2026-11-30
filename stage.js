@@ -1,6 +1,7 @@
 /* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
 import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, setClock } from './rig.js';
 import { drawIcon } from './icons.js';
+import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
 
 const { abs, min, max } = Math;
@@ -24,7 +25,8 @@ export class Stage {
     this.range = [140, this.W - 140];
     this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2 }; this.camT = { ...this.cam };
     this.overlay = { line: null, title: '', titleT: 0, titleDur: 2.2, caption: '', captionT: 0, fade: 0, fadeTarget: 0 };
-    this.level = 0; this.time = 0; this.last = 0;
+    this.level = 0; this.time = 0; this.last = 0; this.shake = 0;
+    this.fx = new Fx();
     this.active = false; this.aborted = false; this._cancels = new Set();
     this.loop = this.loop.bind(this);
     this.scene = { background: 'studio', camera: 'wide', beats: [] };
@@ -39,7 +41,7 @@ export class Stage {
     this.actors.clear();
     cast.forEach((c) => {
       const ch = CHARACTERS.find((k) => k.id === c.id); if (!ch) return;
-      this.actors.set(c.id, { id: c.id, ch, x: 0, y: this.groundY, flip: false, action: 'idle', t0: 0, hat: c.hat || null, held: c.held || null, move: null, speaking: false });
+      this.actors.set(c.id, { id: c.id, ch, x: 0, y: this.groundY, flip: false, action: 'idle', t0: 0, hat: c.hat || null, held: c.held || null, move: null, speaking: false, emotion: null });
     });
     this.setupScene(this.scene);
   }
@@ -59,7 +61,7 @@ export class Stage {
     const fr = n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
     list.forEach((a, i) => { a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
     list.forEach((a) => { const o = this.nearestOther(a); a.flip = o ? o.x < a.x : !!boardLeft; });
-    this.overlay.line = null;
+    this.overlay.line = null; this.fx.clear();
     this.setShot('wide', null, true);
   }
 
@@ -104,6 +106,7 @@ export class Stage {
       if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
     }
     this.level += (this.getLevel() - this.level) * 0.55;
+    this.shake = max(0, this.shake - dt * 2.6);
     this.shown += clamp(this.shownTarget - this.shown, -dt * 3, dt * 3);
     if (this.board) this.boardIn = min(1, this.boardIn + dt * 2.2);
     const k = 1 - Math.exp(-dt * 3), c = this.cam, t = this.camT;
@@ -119,8 +122,11 @@ export class Stage {
     const cx = clamp(this.cam.cx, W / (2 * z), W - W / (2 * z)), cy = clamp(this.cam.cy, H / (2 * z), H - H / (2 * z));
     ctx.save();
     ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    if (this.shake > 0.01) ctx.translate((Math.random() - 0.5) * this.shake * 16, (Math.random() - 0.5) * this.shake * 12);
     this.drawWorld();
     ctx.restore();
+    const free = this.boardRect ? (this.boardRect.x > W / 2 ? [0, this.boardRect.x - 30] : [this.boardRect.x + this.boardRect.w + 30, W]) : [0, W];
+    this.fx.draw(ctx, W, H, this.time, (free[0] + free[1]) / 2, free[1] - free[0] - 40);
     this.drawOverlay();
   }
 
@@ -158,7 +164,7 @@ export class Stage {
     for (const a of this.actors.values()) {
       drawCharacter(ctx, a.ch, a.action, this.time - a.t0, {
         x: a.x, y: a.y, scale: CHAR_SCALE, flip: a.flip, held: a.held, hat: a.hat,
-        mouth: a.speaking ? this.level : null,
+        mouth: a.speaking ? this.level : null, emotion: a.emotion, energy: a.speaking ? this.level : 0,
       });
     }
   }
@@ -256,6 +262,11 @@ export class Stage {
     else if (this.boardRect) a.flip = this.boardRect.x < this.W / 2;
     this.setAction(a, action);
 
+    const emo = beat.emotion || (beat.line ? (/!\s*$/.test(beat.line) ? 'excited' : /\?\s*$/.test(beat.line) ? 'curious' : null) : null);
+    a.emotion = emo;
+    const listeners = [];
+    if (beat.line) for (const o of this.actors.values()) if (o !== a && o.action === 'idle' && !o.emotion) { o.emotion = 'listen'; listeners.push(o); }
+
     let speech = 0;
     if (beat.line) {
       this.overlay.line = { name: a.ch.name, text: beat.line, color: a.ch.color };
@@ -269,6 +280,8 @@ export class Stage {
         if (this.aborted) return;
         const r = this.actors.get(beat.reaction.character); if (!r) return;
         r.flip = a.x < r.x; this.setAction(r, beat.reaction.action);
+        this.shake = 1;
+        if (beat.reaction.action === 'hit' && !beat.fx) this.fx.add({ type: 'word', text: ['POW!', 'BAM!', 'WHACK!', 'BOOM!'][Math.floor(Math.random() * 4)], at: 'center' }, this.time, 1);
       });
     }
 
@@ -285,9 +298,10 @@ export class Stage {
     else if (info.loop) dur = beat.duration;
     else dur = (info.dur || 0.8) + (info.hold ? 0.9 : 0.15);
     if (beat.reaction) dur = max(dur, 1.05);
+    if (beat.fx) { dur = max(dur, this.fx.need(beat.fx)); this.fx.add(beat.fx, this.time, dur); }
 
     await this.sleep(dur);
-    this.overlay.line = null; a.speaking = false;
+    this.overlay.line = null; a.speaking = false; a.emotion = null; listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
     if (!this.aborted && info.move) this.setAction(a, 'idle');
   }
 

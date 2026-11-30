@@ -6,7 +6,7 @@
    2. Serve this folder over http (e.g. `npx serve` or VS Code Live Server).
       Opening index.html straight from disk blocks the JS modules.
    3. Add your Groq key in the app under Settings.
-   Files: index.html, style.css, app.js, rig.js, icons.js, board.js, stage.js
+   Files: index.html, style.css, app.js, rig.js, icons.js, board.js, stage.js, fx.js, music.js
 
    Firestore rules (Firebase console → Firestore → Rules):
      rules_version = '2';
@@ -19,7 +19,9 @@
      }
    ===================================================================== */
 
-import { CHARACTERS, ACTION_INFO, ACTION_NAMES, BACKGROUND_NAMES, HELD_NAMES, HAT_NAMES } from './rig.js';
+import { CHARACTERS, ACTION_INFO, ACTION_NAMES, BACKGROUND_NAMES, HELD_NAMES, HAT_NAMES, EMOTIONS } from './rig.js';
+import { normFx } from './fx.js';
+import { Music, MOODS } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
@@ -40,7 +42,7 @@ const CONFIG = {
   cloudinary: {
     cloudName: 'ddtdqrh1b',
     uploadPreset: 'profile-pictures', // must be an *unsigned* preset
-    
+    folder: 'toonforge',
   },
   groq: {
     chatModel: 'openai/gpt-oss-120b', // llama-3.3-70b-versatile was retired by Groq on 2026-08-16
@@ -145,7 +147,13 @@ const STYLE_NOTES = {
   promo: 'Make a PROMO (a short advert) for the product or business in the idea: hook, benefits shown on a board, a call to action.',
 };
 
-function buildSystemPrompt(castIds, genre, length, images) {
+const ENERGY_NOTES = {
+  calm: 'Delivery is natural and relaxed.',
+  lively: 'Dialogue is lively and expressive: use exclamation marks and interjections (Wow! Oh no! Really?!) where natural.',
+  hyped: 'Dialogue is HIGH ENERGY: short punchy lines, many exclamation marks, enthusiasm and big reactions.',
+};
+
+function buildSystemPrompt(castIds, genre, length, images, energy = 'lively') {
   const sceneCount = { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
   const castList = castIds.map((id) => `- "${id}": ${castById(id).name}, ${castById(id).role}`).join('\n');
   const actions = ACTION_NAMES.map((k) => `- ${k}: ${ACTION_DESC[k] || ''}`).join('\n');
@@ -172,6 +180,7 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
   "title": "catchy title, max 6 words",
   "logline": "one sentence summary",
   "master_prompt": "one rich paragraph (80-140 words) describing the whole video visually, usable in any text-to-video tool",
+  "music": "upbeat|playful|calm|dramatic|none",
   "outfits": { "<cast id>": { "hat": "a hat or none", "held": "a held item or none" } },
   "scenes": [
     {
@@ -181,7 +190,7 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
       "props": [ { "icon": "an icon name", "at": "far_left|left|center|right|far_right" } ],
       "board": null,
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "duration": 1.5, "reaction": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "duration": 1.5, "reaction": null, "fx": null }
       ]
     }
   ]
@@ -196,6 +205,17 @@ BOARD (optional per scene, one of these shapes; items appear one by one as chara
 - {"type":"quote","title":"…","items":[{"text":"the quote"}],"label":"who said it"}
 - {"type":"image","title":"…","image":"<user image id>","label":"caption"}
 Board item text: at most 8 words, no sentences.
+
+EMOTIONS (the "emotion" of a beat drives the face AND the voice; vary them, most spoken lines should have one): ${EMOTIONS.join(', ')}
+${ENERGY_NOTES[energy] || ENERGY_NOTES.lively}
+
+ON-SCREEN ANIMATION: optional "fx" on a beat (at most one per beat; use 2 to 5 in the video wherever a visual helps). It plays while the character speaks, in the free space beside the board:
+- {"type":"morph","steps":[["2","+","3"],["5"]]}  symbols, numbers, short words or icon names that transform step by step (~1.3 s each, max 5 steps, 7 tokens each). Use + − × ÷ = ? → %. Examples: 2 + 3 becomes 5; ["lightbulb","+","check"] becomes ["trophy"]; ["cause","→","effect"]
+- {"type":"pop","items":["star","star","star"]}  items pop in one by one (icons or short words)
+- {"type":"count","from":0,"to":73,"suffix":"%","label":"of people agree"}  a number counting up
+- {"type":"bars","title":"Sales","items":[{"label":"2022","value":30},{"label":"2023","value":55}]}  growing bars (2-5)
+- {"type":"burst","icon":"star"} celebration · {"type":"rain","icon":"money"} falling icons · {"type":"word","text":"WOW!"} comic word · {"type":"grow","icon":"tree","label":"it grows"}
+fx is for ANY topic, not only maths: illustrate whatever is being said. "music" should match the mood.
 
 RULES
 - ${sceneCount} scenes, 3 to 8 beats each.
@@ -250,7 +270,7 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
   const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 6).map((sc) => {
     let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 10).map((b) => {
       const character = pickChar(b?.character) || cast[0];
-      const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 180);
+      const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 175);
       let action = resolveAction(b?.action) || (line ? 'talk' : 'idle');
       let move = MOVES.includes(String(b?.move || '').toLowerCase()) ? String(b.move).toLowerCase() : null;
       if (move && ATTACKS.includes(action)) move = null;
@@ -262,13 +282,15 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
       const target = t && t !== character ? t : '';
       if ((move === 'toward' || move === 'away') && !target && cast.length < 2) move = null;
       const camera = CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
-      const duration = clamp(Number(b?.duration) || 1.6, 0.8, 5);
+      const em = String(b?.emotion || '').toLowerCase(), emotion = EMOTIONS.includes(em) ? em : '';
+      const fx = normFx(b?.fx);
+      const duration = clamp(Number(b?.duration) || 1.6, 0.8, fx ? 6 : 5);
       let reaction = null;
       if (b?.reaction && typeof b.reaction === 'object') {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, duration, reaction };
+      return { character, action, line, move, target, camera, duration, reaction, emotion, fx };
     });
 
     // attackers step up to their target first
@@ -309,18 +331,18 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
     title: String(raw?.title || 'Untitled Toon').slice(0, 80),
     logline: String(raw?.logline || idea).slice(0, 300),
     master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
-    cast, outfits, scenes,
+    cast, outfits, music: MOODS.includes(String(raw?.music).toLowerCase()) ? String(raw.music).toLowerCase() : String(raw?.music).toLowerCase() === 'none' ? 'none' : 'upbeat', scenes,
   };
 }
 
-async function generateScript({ idea, genre, length, cast, images }) {
+async function generateScript({ idea, genre, length, cast, images, energy }) {
   const ids = images.map((i) => i.id);
   if (!hasGroqAccess()) {
     toast('No Groq key yet, so this is a demo script. Add your key in Settings for real AI scripts.', 'info', 6500);
     return normalizeScript(demoScript(idea, cast, images), cast, idea, ids);
   }
   const text = await groqChat([
-    { role: 'system', content: buildSystemPrompt(cast, genre, length, images) },
+    { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy) },
     { role: 'user', content: idea },
   ]);
   return normalizeScript(parseJsonLoose(text), cast, idea, ids);
@@ -336,10 +358,10 @@ function demoScript(idea, cast, images) {
     board: { type: 'list', title: 'The big idea', side: 'right', items: [
       { text: 'Start with the idea', icon: 'lightbulb' }, { text: 'Make it simple', icon: 'star' }, { text: 'Take the next step', icon: 'check' }] },
     beats: [
-      beat(a, 'wave', `Hi! Today: ${short}`),
-      beat(a, 'point', 'First, start with the idea itself.', { camera: 'medium' }),
+      beat(a, 'wave', `Hi! Today: ${short}`, { emotion: 'excited' }),
+      beat(a, 'point', 'First, start with the idea itself. An idea plus action equals success!', { camera: 'medium', emotion: 'excited', fx: { type: 'morph', at: 'center', steps: [['lightbulb', '+', 'check'], ['=', '?'], ['trophy']] } }),
       beat(a, 'point', 'Second, keep it simple.'),
-      beat(a, 'point', 'Third, take the next step.'),
+      beat(a, 'point', 'Third, take the next step. Let us go!', { emotion: 'cheerful', fx: { type: 'burst', icon: 'star' } }),
     ],
   }];
   if (images[0]) scenes.push({ background: 'studio', camera: 'wide', caption: images[0].label, board: { type: 'image', title: images[0].label, side: 'right', image: images[0].id, label: images[0].label },
@@ -357,6 +379,7 @@ function demoScript(idea, cast, images) {
   return {
     title: 'Demo Toon', logline: short,
     master_prompt: `A short 2D cartoon. ${short} A friendly presenter explains the idea beside a whiteboard, revealing three points one by one, before a lighthearted scene on a farm with exaggerated reactions and quick comic timing.`,
+    music: 'upbeat',
     outfits: { [a]: { hat: 'graduation', held: 'pointer' }, ...(b ? { [b]: { hat: 'straw', held: 'hoe' } } : {}) },
     scenes,
   };
@@ -371,7 +394,19 @@ const state = {
   user: null, authReady: false, projects: [], projectId: null,
   cast: ['stick', 'bean'], genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
+  voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5,
 };
+const PREFS_KEY = 'toonforge.prefs.v1';
+try { Object.assign(state, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* */ }
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicVol: state.musicVol })); } catch { /* */ } };
+const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
+const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
+const musicGain = () => 0.08 + state.musicVol * 0.45;
+const EMO_TAG = { excited: 'excited', cheerful: 'cheerful', calm: 'warm', sad: 'sad', angry: 'angry', worried: 'nervous', surprised: 'dramatic gasp', smug: 'smug', curious: 'curious', sarcastic: 'sarcastic', deadpan: 'deadpan', whisper: 'whisper', dramatic: 'dramatic', proud: 'confident', laugh: 'giggling' };
+function ttsText(b) {
+  const tag = EMO_TAG[b.emotion] || (state.voiceEnergy === 'hyped' ? 'excited' : state.voiceEnergy === 'lively' ? 'cheerful' : '');
+  return ((tag ? `[${tag}] ` : '') + b.line).slice(0, 200);
+}
 
 
 /* =====================================================================
@@ -626,7 +661,7 @@ async function groqTTS(text, member, tries = 2) {
 
 /* ---- Audio graph (what we hear AND what gets recorded) ---- */
 const audio = {
-  ctx: null, out: null, dest: null, analyser: null, data: null, sources: new Set(),
+  ctx: null, out: null, dest: null, analyser: null, music: null, data: null, sources: new Set(),
   ensure() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -637,6 +672,7 @@ const audio = {
       this.out.connect(this.analyser);
       this.out.connect(this.ctx.destination);
       this.out.connect(this.dest);
+      this.music = new Music(this.ctx, [this.ctx.destination, this.dest]); // music bypasses the analyser so mouths follow voices only
       // a near-silent tone keeps the recorder's audio track alive between lines
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       g.gain.value = 0.0002; o.connect(g); g.connect(this.dest); o.start();
@@ -647,6 +683,7 @@ const audio = {
   play(buffer) {
     const s = this.ctx.createBufferSource();
     s.buffer = buffer; s.connect(this.out); s.start();
+    this.music?.duck(buffer.duration);
     this.sources.add(s); s.onended = () => this.sources.delete(s);
     return buffer.duration;
   },
@@ -657,7 +694,7 @@ const audio = {
     let s = 0; for (let i = 0; i < this.data.length; i++) { const v = (this.data[i] - 128) / 128; s += v * v; }
     return clamp(Math.sqrt(s / this.data.length) * 5, 0, 1);
   },
-  stopAll() { this.sources.forEach((s) => { try { s.stop(); } catch { /* */ } }); this.sources.clear(); try { speechSynthesis.cancel(); } catch { /* */ } },
+  stopAll() { this.music?.stop(0, true); this.sources.forEach((s) => { try { s.stop(); } catch { /* */ } }); this.sources.clear(); try { speechSynthesis.cancel(); } catch { /* */ } },
 };
 
 function speakBrowser(text, member) {
@@ -672,7 +709,7 @@ const estimateSpeech = (text) => Math.max(1.3, text.trim().split(/\s+/).length *
 // Pre-generates every line so playback never stalls waiting on the network.
 async function prepareVoices(script, onProgress) {
   const jobs = [];
-  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: b.line, member: castById(b.character) }); }));
+  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), member: { voice: voiceFor(b.character) } }); }));
   const buffers = new Map();
   let failed = 0, done = 0, firstError = '';
   const useGroq = state.settings.ttsProvider === 'groq' && hasGroqAccess();
@@ -894,10 +931,34 @@ function renderCast() {
       <span class="order">${idx + 1}</span>
     </button>`;
   }).join('');
+  if ($('#voiceGrid')) renderVoices();
 }
+
+function renderVoices() {
+  $('#voiceGrid').innerHTML = state.cast.map((id) => `<div class="vrow" data-id="${id}"><b style="color:${castById(id).color === '#5b6389' ? '#aab3d8' : castById(id).color}">${esc(castById(id).name)}</b>
+    <select aria-label="Voice for ${esc(castById(id).name)}">${VOICE_LIST.map((v) => `<option value="${v}" ${v === voiceFor(id) ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select>
+    <button type="button" class="btn tiny" data-prev aria-label="Hear voice"><svg><use href="#i-play"/></svg></button></div>`).join('');
+}
+let musicPreview = null;
 
 function initComposer() {
   renderCast();
+  $$('.segmented').forEach((seg) => { const v = state[seg.dataset.seg]; if (v) $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.value === v)); });
+  $('#musicSel').value = state.music; $('#musicVol').value = state.musicVol;
+  $('#voiceGrid').addEventListener('change', (e) => { if (e.target.tagName !== 'SELECT') return; state.voices[e.target.closest('.vrow').dataset.id] = e.target.value; savePrefs(); });
+  $('#voiceGrid').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-prev]'); if (!btn) return;
+    const row = btn.closest('.vrow'), id = row.dataset.id, voice = $('select', row).value;
+    if (!hasGroqAccess()) return toast('Add your Groq key in Settings to hear the voices.', 'error');
+    try { audio.ensure(); btn.disabled = true; const buf = await groqTTS(`[cheerful] Hi, I am ${castById(id).name}! Let us make something awesome.`, { voice }); audio.play(buf); }
+    catch (err) { toast(err.message, 'error', 7000); } finally { btn.disabled = false; }
+  });
+  $('#musicSel').addEventListener('change', (e) => {
+    state.music = e.target.value; savePrefs();
+    clearTimeout(musicPreview);
+    if (MOODS.includes(state.music)) { audio.ensure(); audio.music.start(state.music, musicGain()); musicPreview = setTimeout(() => audio.music.stop(0.5), 4000); } else audio.music?.stop(0.2);
+  });
+  $('#musicVol').addEventListener('input', (e) => { state.musicVol = Number(e.target.value); savePrefs(); if (audio.music?.timer) { audio.music.vol = musicGain(); audio.music.bus.gain.setTargetAtTime(audio.music.vol, audio.ctx.currentTime, 0.05); } });
   $('#exampleChips').innerHTML = EXAMPLES.map((e) => `<button type="button" class="chip">${esc(e)}</button>`).join('');
   $('#exampleChips').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip'); if (!chip) return;
@@ -914,7 +975,7 @@ function initComposer() {
   $$('.segmented').forEach((seg) => seg.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || state.busy) return;
     $$('button', seg).forEach((x) => x.classList.toggle('on', x === b));
-    state[seg.dataset.seg] = b.dataset.value;
+    state[seg.dataset.seg] = b.dataset.value; savePrefs();
   }));
   $('#idea').addEventListener('input', updateCount);
   $('#imgInput').addEventListener('change', async (e) => { const f = [...e.target.files]; e.target.value = ''; await addImages(f); });
@@ -968,7 +1029,7 @@ function promptText() {
     'IDEA', idea, '',
     'LOGLINE', s.logline, '',
     'MASTER PROMPT (paste into any AI video tool)', s.master_prompt || '(none)', '',
-    `CAST: ${names}`, '', 'SHOT LIST',
+    `CAST: ${names}`, `MUSIC: ${s.music || 'upbeat'}`, '', 'SHOT LIST',
   ];
   s.scenes.forEach((sc, i) => {
     lines.push(`\nSCENE ${i + 1} — ${sc.background}, ${sc.camera} shot${sc.caption ? ` ("${sc.caption}")` : ''}`);
@@ -977,7 +1038,8 @@ function promptText() {
     sc.beats.forEach((b) => {
       const who = castById(b.character)?.name || b.character;
       const mv = b.move ? ` (moves ${b.move}${b.target ? ' ' + (castById(b.target)?.name || b.target) : ''})` : '';
-      lines.push(`  ${who} [${b.action}]${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}`);
+      const fxs = b.fx ? `  ✦ ${b.fx.type}${b.fx.steps ? ': ' + b.fx.steps.map((x) => x.join(' ')).join(' → ') : b.fx.items ? ': ' + b.fx.items.map((x) => x.label || x).join(', ') : b.fx.text ? ': ' + b.fx.text : ''}` : '';
+      lines.push(`  ${who} [${b.action}${b.emotion ? ', ' + b.emotion : ''}]${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}${fxs}`);
     });
   });
   return lines.join('\n');
@@ -1000,7 +1062,8 @@ function renderOutput() {
           const c = castById(b.character) || {};
           return `<div class="sp-beat">
             <span class="sp-who" style="color:${c.color || 'inherit'}">${esc(c.name || b.character)}</span>
-            <span class="sp-clip">${esc(b.action)}</span>
+            <span class="sp-clip">${esc(b.action)}${b.emotion ? ' · ' + esc(b.emotion) : ''}</span>
+            ${b.fx ? `<span class="sp-move">✦ ${esc(b.fx.type)}</span>` : ''}
             ${b.move ? `<span class="sp-move">↦ ${esc(b.move)}</span>` : ''}
             ${b.line ? `<span class="sp-line">“${esc(b.line)}”</span>` : ''}
           </div>`;
@@ -1068,7 +1131,7 @@ async function ensureScript({ force = false } = {}) {
   setStatus('Preparing images…');
   await Promise.allSettled(state.images.map((i) => i.uploading));
   setStatus('Writing the script…');
-  const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })) });
+  const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })), energy: state.voiceEnergy });
   state.script = script; state.scriptKey = key; state.projectId = null;
   renderOutput();
   try {
@@ -1076,6 +1139,7 @@ async function ensureScript({ force = false } = {}) {
       idea, genre: state.genre, length: state.length, cast: script.cast,
       title: script.title, logline: script.logline, script,
       images: state.images.filter((i) => i.url).map((i) => ({ id: i.id, label: i.label, url: i.url })),
+      voices: { ...state.voices }, music: state.music,
     });
   } catch (e) { console.error(e); toast(`Script is ready but could not be saved: ${e.message}`, 'error', 7000); }
   return script;
@@ -1130,7 +1194,10 @@ async function produce({ record }) {
     setBusy(true, { canStop: true });
     if (record) recorder = startRecording($('#stage'));
     setStatus(record ? 'Recording…' : 'Playing preview…', { rec: record });
+    const mood = state.music === 'auto' ? (script.music || 'upbeat') : state.music;
+    if (mood !== 'none') audio.music.start(mood, musicGain());
     const ok = await stage.run(script, voice, (f) => setProgress(0.25 + f * 0.75));
+    if (ok && mood !== 'none') { audio.music.stop(0.6); await new Promise((r) => setTimeout(r, 650)); }
     audio.stopAll();
 
     if (!ok) {
@@ -1243,6 +1310,9 @@ function openProject(p) {
   $('#idea').value = p.idea || '';
   state.cast = (p.cast || ['stick']).filter(castById).slice(0, 5);
   if (!state.cast.length) state.cast = ['stick'];
+  if (p.voices) state.voices = { ...state.voices, ...p.voices };
+  if (p.music) state.music = p.music;
+  $('#musicSel').value = state.music; renderVoices();
   state.genre = p.genre || 'auto'; state.length = p.length || 'standard';
   $$('.segmented').forEach((seg) => $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.value === state[seg.dataset.seg])));
   renderCast(); updateCount();

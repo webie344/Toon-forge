@@ -359,3 +359,12 @@ label.upload { cursor: pointer; }
 .limits summary { cursor: pointer; font-weight: 600; color: var(--text); }
 .limits ul { margin: 10px 0 2px; padding-left: 18px; display: grid; gap: 6px; }
 .limits b { color: var(--text); }
+
+/* ---------- Voices + music ---------- */
+.voices { display: grid; gap: 6px; }
+.vrow { display: grid; grid-template-columns: 82px 1fr auto; gap: 8px; align-items: center; }
+.vrow b { font-size: 13px; }
+.vrow select, .music-row select { padding: 7px 10px; font-size: 13px; border-radius: 10px; }
+.vrow .btn.tiny { padding: 6px 9px; }
+.music-row { display: grid; grid-template-columns: 1fr 120px; gap: 10px; align-items: center; }
+input[type=range] { padding: 0; accent-color: var(--accent); background: transparent; border: 0; box-shadow: none; }

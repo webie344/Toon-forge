@@ -133,6 +133,31 @@
         </div>
 
         <div class="field-group">
+          <span class="label">Voices <span class="muted">pick one per character</span></span>
+          <div class="voices" id="voiceGrid"></div>
+          <div class="segmented" data-seg="voiceEnergy" title="How excited the voices sound">
+            <button type="button" data-value="calm">Calm</button>
+            <button type="button" data-value="lively" class="on">Lively</button>
+            <button type="button" data-value="hyped">Hyped</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <span class="label">Background music</span>
+          <div class="music-row">
+            <select id="musicSel" aria-label="Music mood">
+              <option value="auto">Auto (AI picks)</option>
+              <option value="upbeat">Upbeat</option>
+              <option value="playful">Playful</option>
+              <option value="calm">Calm</option>
+              <option value="dramatic">Dramatic</option>
+              <option value="none">No music</option>
+            </select>
+            <input type="range" id="musicVol" min="0" max="1" step="0.05" value="0.5" aria-label="Music volume">
+          </div>
+        </div>
+
+        <div class="field-group">
           <span class="label">Your images <span class="muted">optional, up to 4</span></span>
           <div class="imgs" id="imgGrid"></div>
           <label class="btn soft wide upload"><input type="file" id="imgInput" accept="image/*" multiple hidden>+ Add images</label>
@@ -142,9 +167,9 @@
         <details class="limits">
           <summary>What this can and can't do</summary>
           <ul>
-            <li><b>Does well:</b> explainers with a board, icons and a pointer; stories and dialogue on a farm, in a classroom, office, kitchen, market, pitch and more; comedy and promos.</li>
+            <li><b>Does well:</b> explainers with a board, icons and a pointer; animated symbols, counters and charts (like 2 + 3 turning into 5); stories and dialogue on a farm, in a classroom, office, kitchen, market, pitch and more; comedy and promos.</li>
             <li><b>Limits:</b> flat 2D characters, no lip-sync to words, no facial close-ups, no custom characters or crowds.</li>
-            <li><b>Voices:</b> six AI voices; two characters may share one.</li>
+            <li><b>Voices and music:</b> six AI voices you can assign; music is generated in four moods.</li>
           </ul>
         </details>
 
