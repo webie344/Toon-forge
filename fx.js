@@ -183,13 +183,14 @@ export class Fx {
     this.items.push({ spec, t0: now, dur, slot, ending: 0 });
   }
   /** cx = horizontal centre of the free area, avail = its width */
-  draw(ctx, W, H, now, cx = W / 2, avail = 1000) {
+  draw(ctx, W, H, now, cx = W / 2, avail = 1000, lay = null) {
     this.items = this.items.filter((it) => now - it.t0 < it.dur + 0.5 && !(it.ending && now - it.ending > 0.3));
     for (const it of this.items) {
       const age = now - it.t0;
       const out = min(it.dur + 0.5 - age, it.ending ? 0.3 - (now - it.ending) : 9);
       ctx.save(); ctx.globalAlpha = clamp(out / 0.3, 0, 1) * clamp(age / 0.1, 0, 1);
-      DRAW[it.spec.type]?.(ctx, it, age, W, H, cx, avail);
+      if (lay) { ctx.translate(cx, lay.y); ctx.scale(lay.k, lay.k); ctx.translate(-cx, -215); }
+      DRAW[it.spec.type]?.(ctx, it, age, W, H, cx, lay ? avail / lay.k : avail);
       ctx.restore();
     }
   }

@@ -116,3 +116,32 @@ export class Music {
     }
   }
 }
+
+/* Short UI-style sound effects (whoosh, pop, ding...) that make pop-in graphics feel real. Recorded too. */
+export class Sfx {
+  constructor(ctx, outs) {
+    this.ctx = ctx; this.bus = ctx.createGain(); this.bus.gain.value = 0.55;
+    outs.forEach((o) => this.bus.connect(o));
+    const n = ctx.sampleRate; this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+  }
+  tone(f0, f1, t, dur, vol, type = 'sine') {
+    const { ctx } = this, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); if (f1 !== f0) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + dur + 0.03);
+  }
+  play(kind) {
+    const { ctx } = this, t = ctx.currentTime + 0.01;
+    if (kind === 'whoosh') {
+      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+      s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(2800, t + 0.32);
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+      s.connect(f); f.connect(g); g.connect(this.bus); s.start(t, Math.random() * 0.4); s.stop(t + 0.42);
+    } else if (kind === 'pop') this.tone(380, 820, t, 0.1, 0.5);
+    else if (kind === 'ding') { this.tone(880, 880, t, 0.7, 0.28); this.tone(1318, 1318, t + 0.02, 0.6, 0.18); }
+    else if (kind === 'thud') { this.tone(130, 38, t, 0.24, 0.9); }
+    else if (kind === 'tick') this.tone(1900, 1900, t, 0.03, 0.18, 'square');
+    else if (kind === 'sparkle') for (let i = 0; i < 5; i++) this.tone(1400 + Math.random() * 1600, 2600, t + i * 0.05, 0.12, 0.2);
+  }
+}

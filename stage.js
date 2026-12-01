@@ -1,5 +1,6 @@
 /* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
-import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, setClock } from './rig.js';
+import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, GRADIENT_BG_NAMES, setClock } from './rig.js';
+import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
@@ -7,7 +8,7 @@ import { drawBoard, boardRect, boardItemCount } from './board.js';
 const { abs, min, max } = Math;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-const ANIMATED_BG = new Set(['snow', 'arena']);
+const ANIMATED_BG = new Set(['snow', 'arena', ...GRADIENT_BG_NAMES]);
 export const CHAR_SCALE = 1.4;
 
 export class Stage {
@@ -16,6 +17,8 @@ export class Stage {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
     this.W = canvas.width; this.H = canvas.height;
     this.getLevel = hooks.getLevel || (() => 0);
+    this.sfx = hooks.sfx || (() => {});
+    this.presenter = false; this.cards = []; this.cardsShown = 0; this.charScale = CHAR_SCALE; this.beatSeq = 0;
     this.groundY = this.H * GROUND + 36;
     this.actors = new Map();
     this.images = new Map();
@@ -24,12 +27,12 @@ export class Stage {
     this.shown = 0; this.shownTarget = 0; this.boardIn = 0;
     this.range = [140, this.W - 140];
     this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2 }; this.camT = { ...this.cam };
-    this.overlay = { line: null, title: '', titleT: 0, titleDur: 2.2, caption: '', captionT: 0, fade: 0, fadeTarget: 0 };
+    this.overlay = { line: null, title: '', titleT: 0, titleDur: 2.2, caption: '', captionT: 0, fade: 0, fadeTarget: 0, wipe: null };
     this.level = 0; this.time = 0; this.last = 0; this.shake = 0;
     this.fx = new Fx();
     this.active = false; this.aborted = false; this._cancels = new Set();
     this.loop = this.loop.bind(this);
-    this.scene = { background: 'studio', camera: 'wide', beats: [] };
+    this.scene = { background: 'aurora', layout: 'presenter', camera: 'wide', beats: [], cards: [] };
     this.frame(0);
   }
 
@@ -49,18 +52,28 @@ export class Stage {
   setupScene(sc) {
     const W = this.W;
     this.scene = sc; this.board = sc.board || null;
+    this.presenter = sc.layout === 'presenter';
+    this.cards = (sc.cards || []).map((c) => ({ ...c, shownAt: null, clearAt: null, focus: 0 })); this.cardsShown = 0;
+    if (this.presenter) prepareCards(this.ctx, this.cards, W, this.H);
     this.shown = 0; this.shownTarget = 0; this.boardIn = 0;
     let lo = 150, hi = W - 150;
     if (this.board) {
       const r = boardRect(this.board, W, this.H); this.boardRect = r;
       if (r.x > W / 2) { hi = r.x - 90; lo = 110; } else { lo = r.x + r.w + 90; hi = W - 110; }
     } else this.boardRect = null;
-    this.range = [lo, hi];
     const list = [...this.actors.values()], n = list.length;
+    this.charScale = CHAR_SCALE;
+    if (this.presenter) {
+      const sides = new Set(this.cards.map((c) => c.side)), cx = sides.size === 1 ? (sides.has('left') ? W * 0.58 : W * 0.42) : W / 2;
+      this.charScale = n === 1 ? 1.5 : n === 2 ? 1.4 : 1.2;
+      const half = n === 1 ? 0 : n === 2 ? 150 : 215; lo = cx - half; hi = cx + half;
+    }
+    this.range = [lo, hi];
     const boardLeft = this.boardRect && this.boardRect.x < W / 2;
-    const fr = n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
+    const fr = this.presenter ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1))) : n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
     list.forEach((a, i) => { a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
-    list.forEach((a) => { const o = this.nearestOther(a); a.flip = o ? o.x < a.x : !!boardLeft; });
+    this.overlay.wipe = this.overlay.wipe && this.overlay.wipe.t < this.overlay.wipe.dur ? this.overlay.wipe : null;
+    list.forEach((a) => { const o = this.nearestOther(a); a.flip = this.presenter ? false : o ? o.x < a.x : !!boardLeft; a.gaze = this.presenter ? 0 : null; a.aim = 0; });
     this.overlay.line = null; this.fx.clear();
     this.setShot('wide', null, true);
   }
@@ -76,7 +89,10 @@ export class Stage {
   setShot(kind, a, snap = false) {
     const { W, H } = this, xs = [...this.actors.values()].map((x) => x.x);
     let z = 1, cx = W / 2, cy = H / 2;
-    if (kind === 'medium') { z = 1.3; cx = this.board || !xs.length ? W / 2 : xs.reduce((s, v) => s + v, 0) / xs.length; }
+    if (this.presenter) {
+      const px = xs.length ? xs.reduce((s2, v) => s2 + v, 0) / xs.length : W / 2;
+      if (kind === 'medium') { z = 1.14; cx = px; cy = H * 0.53; } else if (kind === 'close' && a) { z = 1.4; cx = a.x; cy = this.groundY - 215; }
+    } else if (kind === 'medium') { z = 1.3; cx = this.board || !xs.length ? W / 2 : xs.reduce((s, v) => s + v, 0) / xs.length; }
     else if (kind === 'close' && a) { z = 1.75; cx = a.x; cy = this.groundY - 130; }
     this.camT = { z, cx, cy };
     if (snap) this.cam = { ...this.camT };
@@ -109,6 +125,8 @@ export class Stage {
     this.shake = max(0, this.shake - dt * 2.6);
     this.shown += clamp(this.shownTarget - this.shown, -dt * 3, dt * 3);
     if (this.board) this.boardIn = min(1, this.boardIn + dt * 2.2);
+    if (this.cards.length) { let last = -1; this.cards.forEach((c, i) => { if (c.shownAt != null && c.clearAt == null) last = i; }); this.cards.forEach((c, i) => { c.focus += ((i === last ? 1 : 0) - c.focus) * Math.min(1, dt * 6); }); }
+    if (this.overlay.wipe) { this.overlay.wipe.t += dt; if (this.overlay.wipe.t > this.overlay.wipe.dur) this.overlay.wipe = null; }
     const k = 1 - Math.exp(-dt * 3), c = this.cam, t = this.camT;
     c.z += (t.z - c.z) * k; c.cx += (t.cx - c.cx) * k; c.cy += (t.cy - c.cy) * k;
     const o = this.overlay;
@@ -126,7 +144,14 @@ export class Stage {
     this.drawWorld();
     ctx.restore();
     const free = this.boardRect ? (this.boardRect.x > W / 2 ? [0, this.boardRect.x - 30] : [this.boardRect.x + this.boardRect.w + 30, W]) : [0, W];
-    this.fx.draw(ctx, W, H, this.time, (free[0] + free[1]) / 2, free[1] - free[0] - 40);
+    if (this.presenter) {
+      this.cards.forEach((c) => {
+        if (c.shownAt == null) return;
+        const out = c.clearAt != null ? clamp((this.time - c.clearAt) / 0.35, 0, 1) : 0;
+        if (this.time < (c.clearAt ?? 1e9) || out < 1) drawCard(ctx, c, (this.time - c.shownAt) / 0.6, out, c.focus, this.time, this.images);
+      });
+      this.fx.draw(ctx, W, H, this.time, this.range ? (this.range[0] + this.range[1]) / 2 : W / 2, 540, { y: 98, k: 0.75 });
+    } else this.fx.draw(ctx, W, H, this.time, (free[0] + free[1]) / 2, free[1] - free[0] - 40);
     this.drawOverlay();
   }
 
@@ -147,7 +172,7 @@ export class Stage {
     } else this.background(bg);
 
     // props standing on the ground
-    (sc?.props || []).forEach((p) => {
+    (this.presenter ? [] : sc?.props || []).forEach((p) => {
       const f = { far_left: 0.07, left: 0.2, center: 0.5, right: 0.8, far_right: 0.93 }[p.at] ?? 0.5;
       const px = this.range[0] + (this.range[1] - this.range[0]) * f;
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(px, this.groundY + 6, 54, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
@@ -163,7 +188,7 @@ export class Stage {
 
     for (const a of this.actors.values()) {
       drawCharacter(ctx, a.ch, a.action, this.time - a.t0, {
-        x: a.x, y: a.y, scale: CHAR_SCALE, flip: a.flip, held: a.held, hat: a.hat,
+        x: a.x, y: a.y, scale: this.charScale, flip: a.flip, held: a.held, hat: a.hat, gaze: a.gaze, aim: a.aim,
         mouth: a.speaking ? this.level : null, emotion: a.emotion, energy: a.speaking ? this.level : 0,
       });
     }
@@ -208,6 +233,16 @@ export class Stage {
       ctx.restore();
     }
 
+    if (o.wipe) {
+      const w = o.wipe, p = clamp(w.t / w.dur, 0, 1), sl = 220;
+      const layer = (q0, col) => {
+        const q = ease(p < 0.5 ? clamp(q0 * 2, 0, 1) : clamp(q0 * 2 - 1, 0, 1)), e = -sl + q * (W + 2 * sl);
+        ctx.fillStyle = col; ctx.beginPath();
+        if (p < 0.5) { ctx.moveTo(0, 0); ctx.lineTo(e, 0); ctx.lineTo(e - sl, H); ctx.lineTo(0, H); } else { ctx.moveTo(e, 0); ctx.lineTo(W, 0); ctx.lineTo(W, H); ctx.lineTo(e - sl, H); }
+        ctx.closePath(); ctx.fill();
+      };
+      layer(p, w.color || '#7c5cff'); layer(Math.max(0, p - 0.07), '#ffffff'); layer(Math.max(0, p - 0.14), '#161a33');
+    }
     if (o.fade > 0.003) { ctx.fillStyle = `rgba(0,0,0,${o.fade})`; ctx.fillRect(0, 0, W, H); }
   }
   wrap(text, maxW) {
@@ -240,6 +275,24 @@ export class Stage {
     return clamp(a.x + dir * 320, lo, hi);
   }
 
+  later(sec, fn) { return this.sleep(sec).then(() => { if (!this.aborted) fn(); }); }
+
+  revealNext() {
+    const c = this.cards[this.cardsShown]; if (!c) return;
+    c.shownAt = this.time; this.cardsShown++;
+    this.sfx('whoosh'); this.later(0.28, () => this.sfx('pop'));
+  }
+
+  fxSounds(sp, dur) {
+    if (sp.type === 'morph') { const n = sp.steps.length, sd = dur / n; for (let i = 0; i < n; i++) { this.later(i * sd + 0.05, () => this.sfx('pop')); if (i < n - 1) this.later((i + 0.66) * sd, () => this.sfx('pop')); } }
+    else if (sp.type === 'pop') sp.items.forEach((_, j) => this.later(j * 0.5 + 0.05, () => this.sfx('pop')));
+    else if (sp.type === 'bars') sp.items.forEach((_, j) => this.later(j * 0.45 + 0.1, () => this.sfx('pop')));
+    else if (sp.type === 'count') { this.sfx('whoosh'); this.later(1.9, () => this.sfx('ding')); }
+    else if (sp.type === 'grow') { this.sfx('pop'); this.later(1.1, () => this.sfx('ding')); }
+    else if (sp.type === 'burst' || sp.type === 'rain') this.sfx('sparkle');
+    else if (sp.type === 'word') this.sfx('thud');
+  }
+
   /** voice: { buffers:Map, play(buffer)->sec, fallback(text,charId)->sec, silent:number } */
   async runBeat(beat, key, voice) {
     const a = this.actors.get(beat.character); if (!a) return;
@@ -260,7 +313,26 @@ export class Stage {
     } else if (faceBoard) a.flip = this.boardRect.x < this.W / 2;
     else if (target) a.flip = target.x < a.x;
     else if (this.boardRect) a.flip = this.boardRect.x < this.W / 2;
+    // presenter layout: look at the camera, turn and point when a card pops up
+    const seq = ++this.beatSeq; a.seq = seq;
+    let pointing = false;
+    if (this.presenter) {
+      if (!beat.move) {
+        a.flip = false; a.gaze = 0; a.aim = 0;
+        const o = beat.target && this.actors.get(beat.target);
+        if (o) { a.flip = o.x < a.x; a.gaze = o.x < a.x ? -1 : 1; }
+      } else a.gaze = 0;
+      const rc = beat.card && this.cards[this.cardsShown];
+      if (rc) {
+        const side = rc.side === 'left' ? -1 : 1;
+        a.flip = side < 0; a.gaze = side; pointing = true;
+        a.aim = clamp(((this.groundY - 175 * this.charScale) - (rc.r.y + rc.r.h / 2)) / 380, -0.45, 0.8);
+        if (action === 'talk' || action === 'idle') action = 'point';
+      }
+    }
     this.setAction(a, action);
+    if (this.presenter && beat.card && this.cards[this.cardsShown]) this.later(0.18, () => this.revealNext());
+    if (pointing) this.later(1.6, () => { if (a.seq === seq) { a.gaze = 0; a.aim = 0; a.flip = false; if (a.action === 'point') this.setAction(a, 'talk'); } });
 
     const emo = beat.emotion || (beat.line ? (/!\s*$/.test(beat.line) ? 'excited' : /\?\s*$/.test(beat.line) ? 'curious' : null) : null);
     a.emotion = emo;
@@ -280,7 +352,7 @@ export class Stage {
         if (this.aborted) return;
         const r = this.actors.get(beat.reaction.character); if (!r) return;
         r.flip = a.x < r.x; this.setAction(r, beat.reaction.action);
-        this.shake = 1;
+        this.shake = 1; this.sfx('thud');
         if (beat.reaction.action === 'hit' && !beat.fx) this.fx.add({ type: 'word', text: ['POW!', 'BAM!', 'WHACK!', 'BOOM!'][Math.floor(Math.random() * 4)], at: 'center' }, this.time, 1);
       });
     }
@@ -298,10 +370,10 @@ export class Stage {
     else if (info.loop) dur = beat.duration;
     else dur = (info.dur || 0.8) + (info.hold ? 0.9 : 0.15);
     if (beat.reaction) dur = max(dur, 1.05);
-    if (beat.fx) { dur = max(dur, this.fx.need(beat.fx)); this.fx.add(beat.fx, this.time, dur); }
+    if (beat.fx) { dur = max(dur, this.fx.need(beat.fx)); this.fx.add(beat.fx, this.time, dur); this.fxSounds(beat.fx, dur); }
 
     await this.sleep(dur);
-    this.overlay.line = null; a.speaking = false; a.emotion = null; listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
+    this.overlay.line = null; a.speaking = false; a.emotion = null; if (this.presenter && a.seq === seq) { a.gaze = 0; a.aim = 0; } listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
     if (!this.aborted && info.move) this.setAction(a, 'idle');
   }
 
@@ -316,7 +388,14 @@ export class Stage {
     for (let si = 0; si < script.scenes.length; si++) {
       if (this.aborted) return false;
       const sc = script.scenes[si];
-      if (si > 0) { this.overlay.fadeTarget = 1; await this.sleep(0.35); this.setupScene(sc); this.overlay.fadeTarget = 0; }
+      if (si > 0) {
+        this.cards.forEach((c, i) => { if (c.shownAt != null) c.clearAt = this.time + i * 0.06; });
+        this.fx.items.forEach((it) => { it.ending ||= this.time; });
+        if (this.cards.length) await this.sleep(0.45);
+        const cols = ['#7c5cff', '#ff8a3d', '#12b886', '#ff5d8f', '#3b82f6'];
+        this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] };
+        await this.sleep(0.45); this.setupScene(sc); await this.sleep(0.45);
+      }
       if (sc.caption) { this.overlay.caption = sc.caption; this.overlay.captionDur = this.overlay.captionT = 2.2; }
       await this.sleep(sc.caption ? 1.4 : 0.5);
       for (let bi = 0; bi < sc.beats.length; bi++) {

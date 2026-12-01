@@ -66,7 +66,7 @@ export function getPose(action, t, fx = {}) {
       p.mouth = 0.45 + 0.45 * sin(t * 13); p.eyes = blink ? 'closed' : 'open'; break;
     }
     case 'point': {
-      p.aR = [1.55 + sin(t * 3) * 0.04, 0.02]; p.aL = [0.1, 0.2]; p.lean = 0.1;
+      p.aR = [1.55 + sin(t * 3) * 0.04 + (fx.aim || 0), 0.02]; p.aL = [0.1, 0.2]; p.lean = 0.1;
       p.mood = 'smile'; p.eyes = blink ? 'closed' : 'open'; break;
     }
     case 'laugh': {
@@ -202,7 +202,7 @@ function skeleton(p, k = 1) {
 function drawFace(ctx, ch, p, hr) {
   const ink = ch.ink, st = ch.style;
   const ex = hr * 0.36, ey = -hr * 0.08;
-  const look = 2;
+  const look = p.look ?? 2;
   const eyeCol = st === 'robot' ? ch.accent : ink;
   const brow = (x, dir, ang) => { // ang: 1 sad, -1 angry
     const s = x < 0 ? 1 : -1;
@@ -342,8 +342,9 @@ function drawShadow(ctx, p, x, y, scale, flip) {
   const r = 46 - min(18, p.lift / 4); ctx.fillStyle = `rgba(0,0,0,${0.28 - min(0.18, p.lift / 300)})`;
   ctx.beginPath(); ctx.ellipse(p.dx * 0.5, 0, r, r, 0, 0, PI * 2); ctx.fill(); ctx.restore();
 }
-function drawRaw(ctx, ch, action, t, { x = 0, y = 0, scale = 1, flip = false, mouth = null, held = null, hat = null, emotion = null, energy = 0 } = {}) {
-  const p = getPose(action, t, { emotion, energy });
+function drawRaw(ctx, ch, action, t, { x = 0, y = 0, scale = 1, flip = false, mouth = null, held = null, hat = null, emotion = null, energy = 0, gaze = null, aim = 0 } = {}) {
+  const p = getPose(action, t, { emotion, energy, aim });
+  p.look = gaze == null ? 2 : (flip ? -gaze : gaze) * 3.6;
   if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; p.lift += mouth * 2.4; p.tilt += sin(t * 9) * mouth * 0.03; }
   const kH = HEAD_K[ch.style] || 1;
   const S = skeleton(p, kH);
@@ -477,9 +478,50 @@ function performance_now() { return _now || (typeof performance !== 'undefined' 
 export const GROUND = 0.74;
 function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function grad(ctx, W, H, stops) { const g = ctx.createLinearGradient(0, 0, 0, H * GROUND); stops.forEach(([o, c]) => g.addColorStop(o, c)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
-export const BACKGROUND_NAMES = ['city', 'forest', 'desert', 'snow', 'arena', 'farm', 'studio', 'market', 'classroom', 'office', 'kitchen', 'pitch'];
+/* Motion-graphic "presenter" backdrops: gradients, drifting glows, floating shapes, soft floor light. Animated. */
+const GRADS = {
+  aurora: { a: '#2a1b6e', b: '#4f6df5', c: '#a06bff', glow: '#7ee0ff', shape: '#ffffff' },
+  sunset: { a: '#ff5f6d', b: '#ff9a56', c: '#ffc371', glow: '#fff0b8', shape: '#ffffff' },
+  ocean:  { a: '#06283d', b: '#1363df', c: '#00c2c7', glow: '#8ff0ff', shape: '#ffffff' },
+  mint:   { a: '#0b8f6a', b: '#2fbf8f', c: '#a8e063', glow: '#eaffd2', shape: '#ffffff' },
+  night:  { a: '#0f0c29', b: '#2b2766', c: '#c2368b', glow: '#6df0ff', shape: '#ffffff' },
+  paper:  { a: '#fff6e6', b: '#ffe3c6', c: '#ffc9da', glow: '#ffffff', shape: '#ff8a3d' },
+};
+export const GRADIENT_BG_NAMES = Object.keys(GRADS);
+const SHAPES = (() => { const r = rng(11); return Array.from({ length: 18 }, () => ({ x: r(), y: r(), s: 10 + r() * 34, type: Math.floor(r() * 5), sp: 4 + r() * 10, ph: r() * 6.28, a: 0.12 + r() * 0.16 })); })();
+let _dots = null;
+function drawGradientBg(ctx, name, W, H, t) {
+  const g = GRADS[name], gy = H * GROUND + 36;
+  const gr = ctx.createLinearGradient(0, 0, W, H); gr.addColorStop(0, g.a); gr.addColorStop(0.6, g.b); gr.addColorStop(1, g.c); ctx.fillStyle = gr; ctx.fillRect(0, 0, W, H);
+  for (let i = 0; i < 4; i++) {
+    const x = W * (0.12 + 0.76 * ((i * 0.37) % 1)) + sin(t * 0.25 + i * 2) * 70, y = H * (0.18 + 0.5 * ((i * 0.61) % 1)) + cos(t * 0.2 + i) * 40, rr = 230 + (i % 3) * 70;
+    const rg = ctx.createRadialGradient(x, y, 0, x, y, rr); rg.addColorStop(0, g.glow + '59'); rg.addColorStop(1, g.glow + '00'); ctx.fillStyle = rg; ctx.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  }
+  if (!_dots) { const c = document.createElement('canvas'); c.width = c.height = 36; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.beginPath(); x.arc(18, 18, 2.2, 0, PI * 2); x.fill(); _dots = ctx.createPattern(c, 'repeat'); }
+  ctx.save(); ctx.globalAlpha = name === 'paper' ? 0.18 : 0.09; ctx.fillStyle = _dots; ctx.fillRect(0, 0, W, H); ctx.restore();
+  ctx.save(); ctx.strokeStyle = ctx.fillStyle = g.shape; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  for (const s of SHAPES) {
+    const x = ((s.x * W + t * s.sp * 5) % (W + 160)) - 80, y = s.y * H * 0.85 + sin(t * 0.5 + s.ph) * 20;
+    ctx.save(); ctx.globalAlpha = s.a; ctx.translate(x, y); ctx.rotate(t * 0.25 * (s.type % 2 ? 1 : -1) + s.ph);
+    if (s.type === 0) { ctx.beginPath(); ctx.arc(0, 0, s.s, 0, PI * 2); ctx.stroke(); }
+    else if (s.type === 1) { ctx.beginPath(); ctx.moveTo(-s.s, 0); ctx.lineTo(s.s, 0); ctx.moveTo(0, -s.s); ctx.lineTo(0, s.s); ctx.stroke(); }
+    else if (s.type === 2) { ctx.beginPath(); ctx.arc(0, 0, s.s * 0.5, 0, PI * 2); ctx.fill(); }
+    else if (s.type === 3) { ctx.beginPath(); ctx.moveTo(0, -s.s); ctx.lineTo(s.s, s.s * 0.8); ctx.lineTo(-s.s, s.s * 0.8); ctx.closePath(); ctx.stroke(); }
+    else { rrect(ctx, -s.s * 0.7, -s.s * 0.7, s.s * 1.4, s.s * 1.4, 8); ctx.stroke(); }
+    ctx.restore();
+  }
+  ctx.restore();
+  // soft floor light so the presenter feels grounded
+  const fl = ctx.createRadialGradient(W / 2, gy + 6, 10, W / 2, gy + 6, W * 0.46);
+  fl.addColorStop(0, name === 'paper' ? 'rgba(255,138,61,.28)' : 'rgba(255,255,255,.30)'); fl.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.save(); ctx.translate(0, gy + 6); ctx.scale(1, 0.12); ctx.translate(0, -(gy + 6)); ctx.fillStyle = fl; ctx.fillRect(0, gy - W, W, W * 2); ctx.restore();
+  const vg = ctx.createLinearGradient(0, gy + 30, 0, H); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.16)'); ctx.fillStyle = vg; ctx.fillRect(0, gy + 30, W, H);
+}
+
+export const BACKGROUND_NAMES = ['city', 'forest', 'desert', 'snow', 'arena', 'farm', 'studio', 'market', 'classroom', 'office', 'kitchen', 'pitch', ...GRADIENT_BG_NAMES];
 
 export function drawBackground(ctx, name, W, H, t = 0) {
+  if (GRADS[name]) return drawGradientBg(ctx, name, W, H, t);
   const gy = H * GROUND, r = rng(name.length * 77 + name.charCodeAt(1));
   if (name === 'city') {
     grad(ctx, W, H, [[0, '#1b2147'], [0.6, '#6d4a86'], [1, '#f4a35f']]);

@@ -6,7 +6,7 @@
    2. Serve this folder over http (e.g. `npx serve` or VS Code Live Server).
       Opening index.html straight from disk blocks the JS modules.
    3. Add your Groq key in the app under Settings.
-   Files: index.html, style.css, app.js, rig.js, icons.js, board.js, stage.js, fx.js, music.js
+   Files: index.html, style.css, app.js, rig.js, icons.js, board.js, stage.js, fx.js, music.js, cards.js
 
    Firestore rules (Firebase console → Firestore → Rules):
      rules_version = '2';
@@ -19,9 +19,9 @@
      }
    ===================================================================== */
 
-import { CHARACTERS, ACTION_INFO, ACTION_NAMES, BACKGROUND_NAMES, HELD_NAMES, HAT_NAMES, EMOTIONS } from './rig.js';
+import { CHARACTERS, ACTION_INFO, ACTION_NAMES, BACKGROUND_NAMES, HELD_NAMES, HAT_NAMES, EMOTIONS, GRADIENT_BG_NAMES } from './rig.js';
 import { normFx } from './fx.js';
-import { Music, MOODS } from './music.js';
+import { Music, Sfx, MOODS } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
@@ -32,16 +32,14 @@ import { Stage } from './stage.js';
    --------------------------------------------------------------------- */
 const CONFIG = {
   firebase: {
-  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
-    authDomain: "crypto-6517d.firebaseapp.com",
-    projectId: "crypto-6517d",
-    storageBucket: "crypto-6517d.firebasestorage.app",
-    messagingSenderId: "60263975159",
-    appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-},
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID',
+  },
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
     folder: 'toonforge',
   },
   groq: {
@@ -140,11 +138,11 @@ const EXAMPLES = [
 ];
 
 const STYLE_NOTES = {
-  auto: 'Pick the format that suits the idea: an EXPLAINER (one presenter beside a board) for teaching, "how/why/advantages" and facts; otherwise a STORY with two or more characters talking and acting.',
-  explainer: 'Make an EXPLAINER: one main presenter (a second character may ask questions) beside a board on every scene that teaches something.',
-  story: 'Make a STORY with a clear beginning, problem and ending. Characters talk to each other and act things out. Boards only if the story needs one.',
+  auto: 'Pick the format that suits the idea. For teaching, "how/why/advantages", facts and adverts use the PRESENTER layout (below). For narratives use a STORY with two or more characters talking and acting in a scenic background.',
+  explainer: 'Make an EXPLAINER in the PRESENTER layout: a host looks straight at the viewer and explains, while info cards pop up on the left and right and the host points at each one.',
+  story: 'Make a STORY with a clear beginning, problem and ending. Characters talk to each other and act things out in scenic backgrounds (layout "scene"). Use the presenter layout only for a short narrator moment.',
   comedy: 'Make a COMEDY with punchy dialogue, exaggerated reactions, a jump, a fall or a funny slip.',
-  promo: 'Make a PROMO (a short advert) for the product or business in the idea: hook, benefits shown on a board, a call to action.',
+  promo: 'Make a PROMO (a short advert) in the PRESENTER layout: a hook, benefits on pop-up cards, a call to action, a burst of confetti at the end.',
 };
 
 const ENERGY_NOTES = {
@@ -185,31 +183,29 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
   "scenes": [
     {
       "background": "one of the backgrounds${images.length ? ' or a user image id' : ''}",
+      "layout": "presenter|scene",
       "camera": "wide|medium|close",
       "caption": "optional short label such as 'On the farm' or empty",
       "props": [ { "icon": "an icon name", "at": "far_left|left|center|right|far_right" } ],
-      "board": null,
+      "cards": [],
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "duration": 1.5, "reaction": null, "fx": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null }
       ]
     }
   ]
 }
 
-BOARD (optional per scene, one of these shapes; items appear one by one as characters speak):
-- {"type":"list","title":"…","side":"left|right","items":[{"text":"short point","icon":"icon name"}]}   3-5 items
-- {"type":"steps","title":"…","items":[{"text":"…"}]}   numbered steps, 3-5
-- {"type":"compare","title":"…","left":{"title":"Pros","items":[{"text":"…"}]},"right":{"title":"Cons","items":[{"text":"…"}]}}   2-3 items per side
-- {"type":"timeline","title":"…","items":[{"text":"1990 — what happened"}]}   3-5, use "label — description"
-- {"type":"stat","title":"…","value":"73%","label":"what the number means"}
-- {"type":"quote","title":"…","items":[{"text":"the quote"}],"label":"who said it"}
-- {"type":"image","title":"…","image":"<user image id>","label":"caption"}
-Board item text: at most 8 words, no sentences.
+PRESENTER LAYOUT (scene "layout":"presenter"): a motion-graphic backdrop, the host in the middle looking at the viewer, and CARDS that pop in on the left and right. When a beat has "card": true the next card pops up (in array order), the host turns to it and points while explaining it, then looks back at the viewer.
+Card shape: {"side":"left|right","title":"2-4 words","text":"optional one short line","icon":"icon name","value":"optional big number like 73%","image":"optional user image id"}
+- 2 to 4 cards per presenter scene, alternate left and right, at most 3 per side.
+- Beat 1 of a scene is a greeting/intro straight to the viewer with NO card; then one card beat per card, in order. Set "card": true on those beats.
+- Presenter backdrops: ${GRADIENT_BG_NAMES.join(', ')} (vary them between scenes). Scenic backdrops (farm, market, city...) are for "scene" layout stories.
+- Cards hold the key words; the host's lines explain them. Do not repeat the card text word for word.
 
 EMOTIONS (the "emotion" of a beat drives the face AND the voice; vary them, most spoken lines should have one): ${EMOTIONS.join(', ')}
 ${ENERGY_NOTES[energy] || ENERGY_NOTES.lively}
 
-ON-SCREEN ANIMATION: optional "fx" on a beat (at most one per beat; use 2 to 5 in the video wherever a visual helps). It plays while the character speaks, in the free space beside the board:
+ON-SCREEN ANIMATION: optional "fx" on a beat (at most one per beat; use 2 to 5 in the video wherever a visual helps). It plays while the character speaks, in the space above the host's head (it plays at the same time as cards):
 - {"type":"morph","steps":[["2","+","3"],["5"]]}  symbols, numbers, short words or icon names that transform step by step (~1.3 s each, max 5 steps, 7 tokens each). Use + − × ÷ = ? → %. Examples: 2 + 3 becomes 5; ["lightbulb","+","check"] becomes ["trophy"]; ["cause","→","effect"]
 - {"type":"pop","items":["star","star","star"]}  items pop in one by one (icons or short words)
 - {"type":"count","from":0,"to":73,"suffix":"%","label":"of people agree"}  a number counting up
@@ -220,11 +216,27 @@ fx is for ANY topic, not only maths: illustrate whatever is being said. "music" 
 RULES
 - ${sceneCount} scenes, 3 to 8 beats each.
 - Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
-- Explainers: give the presenter hat "graduation" or similar and held "pointer", use "point" while explaining the board, and speak about one board item per line so items reveal in order (a scene with N items needs at least N lines).
+- Explainers and promos: use layout "presenter", camera "medium" (use "close" for emphasis moments), and 2 or 3 scenes with different backdrops. A friendly outfit helps (e.g. hat "cap" or none); no held item needed because the host points with a hand.
 - Stories: choose a fitting background (farm, market, classroom, office, kitchen, pitch, city, forest, desert, snow, arena, studio). Props add atmosphere (tree, house, sun, cloud, car, flag, pot, wheat…). Outfits suit the roles (farmers: straw hat + hoe or cutlass).
 - Fights are cartoonish and non-graphic: first a beat with action "run", move "toward", target; then "punch" or "kick" with the victim reacting {"character":"id","action":"hit"}. "fall" only as a character's last beat.
 - "duration" (1-4 s) only matters for beats with no dialogue.
 - Output valid JSON only.`;
+}
+
+function normCards(arr, imageIds) {
+  const list = (Array.isArray(arr) ? arr : []).slice(0, 6).map((c, i) => {
+    const icon = String(c?.icon || '').toLowerCase();
+    return {
+      side: c?.side === 'right' ? 'right' : c?.side === 'left' ? 'left' : i % 2 ? 'right' : 'left',
+      title: String(c?.title || c?.text || '').replace(/\s+/g, ' ').trim().slice(0, 40),
+      text: c?.title ? String(c?.text || '').replace(/\s+/g, ' ').trim().slice(0, 90) : '',
+      icon: ICON_NAMES.includes(icon) ? icon : '',
+      value: String(c?.value ?? '').trim().slice(0, 8),
+      image: imageIds.includes(c?.image) ? c.image : '',
+    };
+  }).filter((c) => c.title || c.value || c.image);
+  const n = { left: 0, right: 0 };
+  return list.filter((c) => ++n[c.side] <= 3);
 }
 
 function normBoard(b, imageIds) {
@@ -290,7 +302,7 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, duration, reaction, emotion, fx };
+      return { character, action, line, move, target, camera, duration, reaction, emotion, fx, card: !!b?.card };
     });
 
     // attackers step up to their target first
@@ -315,6 +327,18 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
       return true;
     });
 
+    // cards: every card needs one beat that reveals it
+    let cards = normCards(sc?.cards, imageIds);
+    if (cards.length) {
+      let need = cards.length - beats.filter((b) => b.card).length;
+      for (const pass of [(b, i) => b.line && i > 0, (b, i) => i > 0, () => true]) {
+        beats.forEach((b, i) => { if (need > 0 && !b.card && pass(b, i)) { b.card = true; need--; } });
+        if (need <= 0) break;
+      }
+      let seen = 0; beats.forEach((b) => { if (b.card && ++seen > cards.length) b.card = false; });
+      cards = cards.slice(0, seen);
+    } else beats.forEach((b) => { b.card = false; });
+
     const bg = String(sc?.background || '').toLowerCase().trim();
     const bgOk = BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
     const cam = String(sc?.camera || '').toLowerCase();
@@ -322,7 +346,8 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
       .map((p) => ({ icon: String(p?.icon || '').toLowerCase(), at: PROP_POS.includes(p?.at) ? p.at : 'far_right' })).filter((p) => ICON_NAMES.includes(p.icon));
     return {
       background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', caption: String(sc?.caption || '').slice(0, 48),
-      props, board: normBoard(sc?.board, imageIds), beats,
+      props, board: normBoard(sc?.board, imageIds), cards, beats,
+      layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };
   }).filter((s) => s.beats.length);
 
@@ -354,18 +379,20 @@ function demoScript(idea, cast, images) {
   const short = idea.length > 90 ? idea.slice(0, 87) + '…' : idea;
   const beat = (character, action, line = '', extra = {}) => ({ character, action, line, move: null, target: '', camera: '', duration: 1.6, reaction: null, ...extra });
   const scenes = [{
-    background: 'studio', camera: 'wide', caption: 'Today\'s topic',
-    board: { type: 'list', title: 'The big idea', side: 'right', items: [
-      { text: 'Start with the idea', icon: 'lightbulb' }, { text: 'Make it simple', icon: 'star' }, { text: 'Take the next step', icon: 'check' }] },
+    background: 'aurora', camera: 'medium', layout: 'presenter',
+    cards: [
+      { side: 'left', title: 'Start with the idea', text: 'Every video begins here', icon: 'lightbulb' },
+      { side: 'right', title: 'Make it simple', text: 'One idea at a time', icon: 'star' },
+      { side: 'left', title: 'Take the next step', text: 'Action beats waiting', icon: 'check' }],
     beats: [
-      beat(a, 'wave', `Hi! Today: ${short}`, { emotion: 'excited' }),
-      beat(a, 'point', 'First, start with the idea itself. An idea plus action equals success!', { camera: 'medium', emotion: 'excited', fx: { type: 'morph', at: 'center', steps: [['lightbulb', '+', 'check'], ['=', '?'], ['trophy']] } }),
-      beat(a, 'point', 'Second, keep it simple.'),
-      beat(a, 'point', 'Third, take the next step. Let us go!', { emotion: 'cheerful', fx: { type: 'burst', icon: 'star' } }),
+      beat(a, 'wave', `Hi! Today: ${short}`, { emotion: 'excited', camera: 'close' }),
+      beat(a, 'talk', 'First, start with the idea itself. An idea plus action equals success!', { camera: 'medium', emotion: 'excited', card: true, fx: { type: 'morph', at: 'center', steps: [['lightbulb', '+', 'check'], ['=', '?'], ['trophy']] } }),
+      beat(a, 'talk', 'Second, keep it simple.', { card: true }),
+      beat(a, 'talk', 'Third, take the next step. Let us go!', { emotion: 'cheerful', card: true, fx: { type: 'burst', icon: 'star' } }),
     ],
   }];
-  if (images[0]) scenes.push({ background: 'studio', camera: 'wide', caption: images[0].label, board: { type: 'image', title: images[0].label, side: 'right', image: images[0].id, label: images[0].label },
-    beats: [beat(a, 'point', 'And here is what it looks like.')] });
+  if (images[0]) scenes.push({ background: 'sunset', camera: 'medium', layout: 'presenter', cards: [{ side: 'right', title: images[0].label, image: images[0].id }],
+    beats: [beat(a, 'talk', 'And here is what it looks like.', { emotion: 'cheerful' }), beat(a, 'talk', 'Pretty neat, right?', { card: true })] });
   if (b) scenes.push({
     background: 'farm', camera: 'wide', caption: 'Meanwhile on the farm', props: [{ icon: 'tree', at: 'far_left' }, { icon: 'house', at: 'far_right' }],
     beats: [
@@ -378,7 +405,7 @@ function demoScript(idea, cast, images) {
   });
   return {
     title: 'Demo Toon', logline: short,
-    master_prompt: `A short 2D cartoon. ${short} A friendly presenter explains the idea beside a whiteboard, revealing three points one by one, before a lighthearted scene on a farm with exaggerated reactions and quick comic timing.`,
+    master_prompt: `A short 2D cartoon. ${short} A friendly presenter looks at the viewer and explains the idea while three cards pop up beside them one by one, before a lighthearted scene on a farm with exaggerated reactions and quick comic timing.`,
     music: 'upbeat',
     outfits: { [a]: { hat: 'graduation', held: 'pointer' }, ...(b ? { [b]: { hat: 'straw', held: 'hoe' } } : {}) },
     scenes,
@@ -661,7 +688,7 @@ async function groqTTS(text, member, tries = 2) {
 
 /* ---- Audio graph (what we hear AND what gets recorded) ---- */
 const audio = {
-  ctx: null, out: null, dest: null, analyser: null, music: null, data: null, sources: new Set(),
+  ctx: null, out: null, dest: null, analyser: null, music: null, sfx: null, data: null, sources: new Set(),
   ensure() {
     if (!this.ctx) {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -672,6 +699,7 @@ const audio = {
       this.out.connect(this.analyser);
       this.out.connect(this.ctx.destination);
       this.out.connect(this.dest);
+      this.sfx = new Sfx(this.ctx, [this.ctx.destination, this.dest]);
       this.music = new Music(this.ctx, [this.ctx.destination, this.dest]); // music bypasses the analyser so mouths follow voices only
       // a near-silent tone keeps the recorder's audio track alive between lines
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
@@ -1034,12 +1062,13 @@ function promptText() {
   s.scenes.forEach((sc, i) => {
     lines.push(`\nSCENE ${i + 1} — ${sc.background}, ${sc.camera} shot${sc.caption ? ` ("${sc.caption}")` : ''}`);
     if (sc.board) lines.push(`  BOARD (${sc.board.type}): ${boardSummary(sc.board)}`);
+    if (sc.cards?.length) lines.push(`  CARDS: ${sc.cards.map((c) => `${c.side}: ${c.value ? c.value + ' ' : ''}${c.title}${c.text ? ' — ' + c.text : ''}`).join(' | ')}`);
     if (sc.props?.length) lines.push(`  PROPS: ${sc.props.map((p) => `${p.icon} (${p.at})`).join(', ')}`);
     sc.beats.forEach((b) => {
       const who = castById(b.character)?.name || b.character;
       const mv = b.move ? ` (moves ${b.move}${b.target ? ' ' + (castById(b.target)?.name || b.target) : ''})` : '';
       const fxs = b.fx ? `  ✦ ${b.fx.type}${b.fx.steps ? ': ' + b.fx.steps.map((x) => x.join(' ')).join(' → ') : b.fx.items ? ': ' + b.fx.items.map((x) => x.label || x).join(', ') : b.fx.text ? ': ' + b.fx.text : ''}` : '';
-      lines.push(`  ${who} [${b.action}${b.emotion ? ', ' + b.emotion : ''}]${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}${fxs}`);
+      lines.push(`  ${who} [${b.action}${b.emotion ? ', ' + b.emotion : ''}]${b.card ? ' ◀ card pops up' : ''}${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}${fxs}`);
     });
   });
   return lines.join('\n');
@@ -1056,7 +1085,8 @@ function renderOutput() {
     <div class="sp-logline">${esc(s.logline)}</div>
     ${s.scenes.map((sc, i) => `
       <div class="sp-scene">
-        <h4>Scene ${i + 1} · ${esc(sc.background)} · ${esc(sc.camera)}${sc.board ? ` · board: ${esc(sc.board.type)}` : ''}</h4>
+        <h4>Scene ${i + 1} · ${esc(sc.background)} · ${esc(sc.camera)}${sc.board ? ` · board: ${esc(sc.board.type)}` : ''}${sc.cards?.length ? ` · ${sc.cards.length} cards` : ''}</h4>
+        ${sc.cards?.length ? `<div class="sp-line" style="margin-bottom:6px">▦ ${esc(sc.cards.map((c) => (c.value ? c.value + ' ' : '') + c.title).join(' · '))}</div>` : ''}
         ${sc.board ? `<div class="sp-line" style="margin-bottom:6px">▦ ${esc(boardSummary(sc.board))}</div>` : ''}
         ${sc.beats.map((b) => {
           const c = castById(b.character) || {};
@@ -1397,7 +1427,7 @@ async function boot() {
     ]);
   } catch { /* fonts are optional */ }
   try {
-    stage = new Stage($('#stage'), { getLevel: () => audio.level() });
+    stage = new Stage($('#stage'), { getLevel: () => audio.level(), sfx: (k) => audio.sfx?.play(k) });
     stage.setCast(castFor(null));
     stage.setActive(true);
     stageReady = true;
