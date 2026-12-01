@@ -32,16 +32,14 @@ import { Stage } from './stage.js';
    --------------------------------------------------------------------- */
 const CONFIG = {
   firebase: {
-  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
-    authDomain: "crypto-6517d.firebaseapp.com",
-    projectId: "crypto-6517d",
-    storageBucket: "crypto-6517d.firebasestorage.app",
-    messagingSenderId: "60263975159",
-    appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-},
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID',
+  },
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
     folder: 'toonforge',
   },
   groq: {
@@ -586,7 +584,7 @@ function uploadToCloudinary(blob, filename, onProgress, kind = 'video') {
   });
 }
 const cloudThumb = (url) => url.replace('/upload/', '/upload/so_1,w_640,c_fill,ar_16:9/').replace(/\.\w+$/, '.jpg');
-const cloudMp4 = (url) => url.replace('/upload/', '/upload/fl_attachment,f_mp4,q_auto/').replace(/\.\w+$/, '.mp4');
+const cloudMp4 = (url) => url.replace('/upload/', '/upload/fl_attachment,f_mp4,vc_h264,ac_aac,q_auto/').replace(/\.\w+$/, '.mp4');
 
 /* =====================================================================
    GROQ — script generation + text-to-speech
@@ -833,7 +831,8 @@ async function addImages(files) {
    RECORDING
    ===================================================================== */
 function pickMime() {
-  const list = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm', 'video/mp4'];
+  // MP4 (H.264 + AAC) first: it is the only format WhatsApp, TikTok, Instagram and YouTube all accept.
+  const list = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return list.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 }
 function startRecording(canvas) {
@@ -850,6 +849,37 @@ function startRecording(canvas) {
       if (rec.state !== 'inactive') rec.stop(); else resolve(new Blob(chunks));
     }),
   };
+}
+
+/* Browsers that can only record WebM (Firefox, some Chromium builds) get converted to MP4 with ffmpeg.wasm. */
+let ffmpegReady = null;
+const loadScript = (src) => new Promise((res, rej) => { const el = document.createElement('script'); el.src = src; el.onload = res; el.onerror = () => rej(new Error('Could not load the converter. Check your internet connection.')); document.head.append(el); });
+async function loadFFmpeg() {
+  ffmpegReady ||= (async () => {
+    const lib = 'https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd', core = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/umd';
+    await loadScript(`${lib}/ffmpeg.js`);
+    const blobUrl = async (url, type) => URL.createObjectURL(new Blob([await (await fetch(url)).arrayBuffer()], { type }));
+    const ff = new window.FFmpegWASM.FFmpeg();
+    await ff.load({
+      coreURL: await blobUrl(`${core}/ffmpeg-core.js`, 'text/javascript'),
+      wasmURL: await blobUrl(`${core}/ffmpeg-core.wasm`, 'application/wasm'),
+      classWorkerURL: await blobUrl(`${lib}/814.ffmpeg.js`, 'text/javascript'),
+    });
+    return ff;
+  })().catch((e) => { ffmpegReady = null; throw e; });
+  return ffmpegReady;
+}
+async function toMp4(blob, onProgress) {
+  const ff = await loadFFmpeg();
+  const handler = ({ progress }) => { if (progress >= 0 && progress <= 1) onProgress?.(progress); };
+  ff.on('progress', handler);
+  try {
+    await ff.writeFile('in.webm', new Uint8Array(await blob.arrayBuffer()));
+    const code = await ff.exec(['-i', 'in.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'out.mp4']);
+    if (code !== 0) throw new Error('The converter failed.');
+    const data = await ff.readFile('out.mp4');
+    return new Blob([data], { type: 'video/mp4' });
+  } finally { ff.off('progress', handler); try { await ff.deleteFile('in.webm'); await ff.deleteFile('out.mp4'); } catch { /* */ } }
 }
 
 /* =====================================================================
@@ -1240,8 +1270,17 @@ async function produce({ record }) {
     if (!record) { toast('Preview finished.', 'ok', 2500); return; }
 
     setStatus('Finishing video…');
-    const blob = await recorder.stop();
+    let blob = await recorder.stop();
     recorder = null;
+    if (!blob.type.includes('mp4')) {
+      try {
+        setStatus('Converting to MP4 so you can share it…'); setProgress(0.02);
+        blob = await toMp4(blob, (f) => setProgress(0.02 + f * 0.96));
+      } catch (err) {
+        console.warn(err);
+        toast('Could not make an MP4 in this browser, so the download is a WebM file. Chrome, Edge and Safari save shareable MP4s directly.', 'info', 10000);
+      }
+    }
     state.videoBlob = blob;
     state.videoUrl = URL.createObjectURL(blob);
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
