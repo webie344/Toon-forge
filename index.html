@@ -207,6 +207,7 @@
           <div class="output-head">
             <div class="tabs small" role="tablist">
               <button class="tab active" data-tab="screenplay" type="button">Screenplay</button>
+              <button class="tab" data-tab="edit" type="button">Edit</button>
               <button class="tab" data-tab="prompt" type="button">Prompt</button>
               <button class="tab" data-tab="json" type="button">JSON</button>
             </div>
@@ -217,8 +218,21 @@
             </div>
           </div>
           <div class="pane active" data-pane="screenplay" id="paneScreenplay"></div>
+          <div class="pane" data-pane="edit" id="paneEdit"></div>
           <pre class="pane" data-pane="prompt" id="panePrompt"></pre>
           <pre class="pane" data-pane="json" id="paneJson"></pre>
+        </div>
+
+        <div class="panel series" id="seriesPanel" hidden>
+          <div class="series-head"><h3>Make it a series</h3><span class="muted" id="seriesInfo"></span></div>
+          <p class="muted" style="margin:0 0 10px;font-size:13px">Turn this into a full-length cartoon, part by part. Each new part remembers the story so far and keeps your characters.</p>
+          <div class="series-parts" id="seriesParts"></div>
+          <textarea id="nextIdea" rows="2" maxlength="400" placeholder="What happens in the next part? Leave empty and the AI continues the story."></textarea>
+          <label class="check"><input type="checkbox" id="nextFinale"> Make it the finale</label>
+          <div class="actions" style="margin-top:12px">
+            <button class="btn soft grow" id="btnNextPart" type="button">Write next part</button>
+            <button class="btn primary grow" id="btnNextVideo" type="button">Write &amp; create video</button>
+          </div>
         </div>
       </div>
     </div>

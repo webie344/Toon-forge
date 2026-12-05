@@ -377,3 +377,48 @@ input[type=range] { padding: 0; accent-color: var(--accent); background: transpa
 .cast-groups .chip.on { background: rgba(255, 180, 58, .14); border-color: var(--accent); color: var(--text); }
 .linkbtn { background: none; border: 0; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; margin-left: 8px; padding: 0; }
 .linkbtn[hidden] { display: none; }
+
+/* editor */
+#paneEdit { display: none; }
+#paneEdit.active { display: block; }
+.ed-row { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: end; }
+.ed-row label, .ed-beat, .ed-prop { font-size: 11.5px; color: var(--muted); }
+.ed-row label { display: flex; flex-direction: column; gap: 3px; font-weight: 600; }
+.ed-row .grow, .grow { flex: 1; min-width: 120px; }
+#paneEdit input, #paneEdit select, .series textarea { background: var(--bg-2); border: 1px solid var(--line-soft); color: var(--text); border-radius: 8px; padding: 6px 8px; font: inherit; font-size: 13px; min-width: 0; }
+.series textarea { width: 100%; box-sizing: border-box; resize: vertical; }
+.ed-scene { border: 1px solid var(--line-soft); border-radius: 14px; padding: 12px; margin-bottom: 12px; background: rgba(255, 255, 255, .02); }
+.ed-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.ed-tools { display: inline-flex; gap: 4px; flex: none; }
+.ed-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; font-size: 12px; color: var(--muted); }
+.ed-sub.col { flex-direction: column; align-items: stretch; }
+.ed-sub > span:first-child { font-weight: 700; min-width: 70px; }
+.ed-chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line-soft); color: var(--text); font-size: 12px; }
+.ed-chip button { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 11px; }
+.ed-prop { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.ed-prop input[type=number] { width: 62px; }
+.ed-beats { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.ed-beat { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px; border-radius: 10px; background: var(--bg-2); }
+.ed-beat select { max-width: 130px; }
+.ed-beat .line { flex: 1; min-width: 180px; }
+.ed-ai { display: flex; gap: 6px; margin-top: 10px; }
+.ed-ai input { flex: 1; }
+.series { margin-top: 16px; }
+.series-head { display: flex; justify-content: space-between; align-items: baseline; }
+.series-head h3 { margin: 0 0 6px; font-size: 16px; }
+.series-parts { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.series-part { display: flex; gap: 10px; align-items: center; text-align: left; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line-soft); background: var(--bg-2); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; }
+.series-part.on { border-color: var(--accent); background: rgba(255, 180, 58, .08); }
+.series-part span { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.series-part i { font-style: normal; font-size: 10.5px; font-weight: 700; text-transform: uppercase; color: var(--teal); }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; margin-top: 8px; color: var(--muted); }
+#paneEdit { max-height: 70vh; }
+#paneEdit select, #paneEdit input, #paneEdit .btn { width: auto; display: inline-block; margin: 0; }
+#paneEdit .ed-row label.grow input, #paneEdit .ed-beat .line, #paneEdit .ed-ai input, #paneEdit .ed-prop input:not([type=number]) { width: 100%; flex: 1; }
+#paneEdit .ed-row label select, #paneEdit .ed-row label input { width: 100%; }
+#paneEdit .ed-prop input:not([type=number]) { flex: 1; min-width: 110px; width: auto; }
+#paneEdit .ed-sub.col { gap: 6px; }
+#paneEdit .ed-sub > select { max-width: 220px; }
+#paneEdit .ed-tools .btn { padding: 4px 9px; }
+.series .check input { width: auto; flex: none; margin: 0; }
+.series .check { justify-content: flex-start; }

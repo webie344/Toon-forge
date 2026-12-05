@@ -1,7 +1,8 @@
 /* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
 import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, GRADIENT_BG_NAMES, setClock, drawExtra, HELD_NAMES } from './rig.js';
 import { CAST_BY_ID } from './cast.js';
-import { drawObject } from './objects.js';
+import { drawObject, OBJECTS } from './objects.js';
+const OBJ_CAT = new Map(OBJECTS.map((o) => [o.id, o.cat]));
 import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
@@ -13,6 +14,8 @@ const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
 const ANIMATED_BG = new Set(['snow', 'arena', ...GRADIENT_BG_NAMES]);
 export const CHAR_SCALE = 1.4;
 const HAT2D = new Set(['straw', 'cap', 'hardhat', 'chef', 'graduation', 'crown']);
+const ramp = (k) => { k = clamp(k, 0, 1); return 0.45 * k + 0.55 * ease(k); };
+const NEAR_CATS = new Set(['vehicle', 'indoor', 'fun']);
 const PROP_X = { off_left: -0.35, far_left: 0.07, left: 0.2, center: 0.5, right: 0.8, far_right: 0.93, off_right: 1.35 };
 
 export class Stage {
@@ -21,7 +24,7 @@ export class Stage {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
     this.W = canvas.width; this.H = canvas.height;
     this.getLevel = hooks.getLevel || (() => 0);
-    this.c3 = hooks.cast3d || null; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
+    this.c3 = hooks.cast3d || null; this.orbit = 0; this._dt = 0.016; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
     this.sfx = hooks.sfx || (() => {});
     this.presenter = false; this.cards = []; this.cardsShown = 0; this.charScale = CHAR_SCALE; this.beatSeq = 0;
     this.groundY = this.H * GROUND + 36;
@@ -80,7 +83,8 @@ export class Stage {
     this.range = [lo, hi];
     const boardLeft = this.boardRect && this.boardRect.x < W / 2;
     const fr = this.presenter ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1))) : n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
-    list.forEach((a, i) => { a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
+    const DZ = [0, -0.2, 0.12, -0.32, 0.22, -0.1, 0.05, -0.25];
+    list.forEach((a, i) => { a.z = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
     this.overlay.wipe = this.overlay.wipe && this.overlay.wipe.t < this.overlay.wipe.dur ? this.overlay.wipe : null;
     list.forEach((a) => { const o = this.nearestOther(a); a.flip = this.presenter ? false : o ? o.x < a.x : !!boardLeft; a.gaze = this.presenter ? 0 : null; a.aim = 0; });
     this.extras = [];
@@ -88,7 +92,7 @@ export class Stage {
       const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 6);
       ex.forEach((e, i) => {
         const side = i % 2 ? 1 : -1, fx2 = clamp(0.5 + side * (0.12 + Math.floor(i / 2) * 0.14 + 0.1 * ((i * 7) % 3)), 0.04, 0.96);
-        this.extras.push({ id: e.id, ch: CHARACTERS.find((k) => k.id === e.id), x: W * fx2, y: this.groundY - 18, flip: fx2 > 0.5 ? true : false, action: e.action === 'cheer' ? 'cheer' : 'idle', t0: -i * 0.37, slot: 'x' + i });
+        this.extras.push({ id: e.id, ch: CHARACTERS.find((k) => k.id === e.id), x: W * fx2, y: this.groundY - 18, z: -0.55 - 0.12 * (i % 3), flip: fx2 > 0.5 ? true : false, action: e.action === 'cheer' ? 'cheer' : 'idle', t0: -i * 0.37, slot: 'x' + i });
       });
     }
     this.overlay.line = null; this.fx.clear();
@@ -129,11 +133,12 @@ export class Stage {
   frame(dt) { this.update(dt); this.draw(); }
 
   update(dt) {
-    this.time += dt; setClock(this.time * 1000);
+    this.time += dt; this._dt = dt; setClock(this.time * 1000);
+    this.orbit = this.presenter ? 0 : Math.sin(this.time * 0.33) * 0.85;
     for (const a of this.actors.values()) {
       if (a.move) {
         a.move.t += dt; const k = clamp(a.move.t / a.move.dur, 0, 1);
-        a.x = a.move.from + (a.move.to - a.move.from) * k; if (k >= 1) a.move = null;
+        a.x = a.move.from + (a.move.to - a.move.from) * ramp(k); if (k >= 1) a.move = null;
       }
       const info = ACTION_INFO[a.action] || {};
       if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
@@ -183,15 +188,17 @@ export class Stage {
   drawWorld() {
     const { ctx, W, H } = this, sc = this.scene, bg = sc?.background || 'studio';
     const img = this.images.get(bg);
+    ctx.save(); if (!this.presenter) { ctx.translate(W / 2, H / 2); ctx.scale(1.09, 1.09); ctx.translate(-W / 2 + this.orbit * 46, -H / 2); }
     if (img && img.complete && img.naturalWidth) {
       const r = max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
       ctx.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
       const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else this.background(bg);
+    ctx.restore();
 
     // props and objects standing on the ground (back layer)
     const props = this.presenter ? [] : sc?.props || [];
-    props.forEach((p) => { if (!p.front) this.drawProp(p); });
+    props.forEach((p) => { if (!this.propFront(p)) this.drawProp(p); });
 
     if (this.board && this.boardIn > 0) {
       const r = this.boardRect, e = ease(this.boardIn), slide = (1 - e) * (r.x > W / 2 ? 180 : -180);
@@ -200,20 +207,32 @@ export class Stage {
       ctx.restore();
     }
 
-    const here = this.here(), g = this.c3;
+    const here = this.here(), g = this.c3, yawO = 0.8 + this.orbit * 0.4;
+    const P = (o) => this.proj(o.x, o.z || 0);
     if (g) {
       try {
-        const ex = this.extras.map((e, i) => ({ id: e.id, slot: e.slot, x: e.x, y: e.y, scale: this.charScale * 0.78, flip: e.flip, action: e.action, t: this.time - e.t0, z: -6 + i * 0.3 }));
-        this.extras.forEach((e) => this.softShadow(e.x, e.y, 42, 0.16));
-        const items = ex.concat(here.map((a, i) => ({ id: a.id, x: a.x, y: a.y, scale: this.charScale, flip: a.flip, action: a.action, t: this.time - a.t0, mouth: a.speaking ? this.level : null, emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: a.gaze, aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, z: i })));
-        here.forEach((a) => this.softShadow(a.x, a.y, 58 * this.charScale, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22));
-        const heads = g.render(items, this._cam);
+        const exP = this.extras.map((e) => ({ e, q: P(e) }));
+        const ex = exP.map(({ e, q }, i) => ({ id: e.id, slot: e.slot, x: q.x, y: q.y, scale: this.charScale * 0.78 * q.s, flip: e.flip, action: e.action, t: this.time - e.t0, yaw: yawO, z: (e.z || 0) * 25 }));
+        exP.forEach(({ q }) => this.softShadow(q.x, q.y, 42 * q.s, 0.16));
+        const hP = here.map((a) => ({ a, q: P(a) }));
+        const items = ex.concat(hP.map(({ a, q }, i) => ({ id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, mouth: a.speaking ? this.level : null, emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: a.gaze, aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO, z: (a.z || 0) * 25 + i * 0.1 })));
+        hP.forEach(({ a, q }) => this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22));
+        const heads = g.render(items, this._cam, this._dt);
         ctx.save(); ctx.setTransform(1, 0, 0, 1, this._shk[0] * this._cam.z, this._shk[1] * this._cam.z); ctx.drawImage(g.canvas, 0, 0, this.W, this.H); ctx.restore();
         heads.forEach((h) => !h.slot && drawExtra(ctx, h.pose, { x: h.x, y: h.y }, this.time, h.r));
       } catch (e) { console.warn('[toonforge] 3D render failed, switching to 2D characters', e); this.c3 = null; }
     }
-    if (!this.c3) { this.drawCrowd(); here.forEach((a) => this.draw2D(a, this.charScale, a.x, a.y)); }
-    props.forEach((p) => { if (p.front) this.drawProp(p); });
+    if (!this.c3) {
+      this.extras.forEach((e) => { const q = P(e); this.softShadow(q.x, q.y, 40 * q.s, 0.16); this.draw2D({ ...e, held: null, hat: null, speaking: false, emotion: null, gaze: null, aim: 0 }, this.charScale * 0.74 * q.s, q.x, q.y, e.action, this.time - e.t0); });
+      here.slice().sort((a, b) => (a.z || 0) - (b.z || 0)).forEach((a) => { const q = P(a); this.softShadow(q.x, q.y, 58 * this.charScale * q.s, 0.22); this.draw2D(a, this.charScale * q.s, q.x, q.y); });
+    }
+    props.forEach((p) => { if (this.propFront(p)) this.drawProp(p); });
+  }
+
+  /** pseudo-3D: depth z (-1 far .. +0.6 near) -> screen x, y, scale, with orbit parallax */
+  proj(x, z = 0) {
+    const hy = this.groundY - 330, s = 1 + z * 0.3, W = this.W;
+    return { x: W / 2 + (x - W / 2) * s - this.orbit * z * 70, y: hy + (this.groundY - hy) * s, s };
   }
 
   softShadow(x, y, rx, al) { const { ctx } = this; ctx.save(); ctx.fillStyle = `rgba(0,0,0,${al})`; ctx.beginPath(); ctx.ellipse(x, y + 6, rx, rx * 0.2, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore(); }
@@ -225,10 +244,8 @@ export class Stage {
     });
   }
 
-  /** background crowd: small idle people behind the main cast (2D look-alikes, always cheap) */
-  drawCrowd() {
-    for (const e of this.extras) { this.softShadow(e.x, e.y, 40, 0.16); this.draw2D({ ...e, held: null, hat: null, speaking: false, emotion: null, gaze: null, aim: 0 }, this.charScale * 0.74, e.x, e.y, e.action, this.time - e.t0); }
-  }
+  propDepth(p) { if (p.depth != null) return p.depth; const cat = OBJ_CAT.get(p.object); return !p.object ? 0 : cat === 'sky' ? -1 : NEAR_CATS.has(cat) ? 0.12 : -0.5; }
+  propFront(p) { return !!p.front || this.propDepth(p) > 0.3; }
 
   drawProp(p) {
     const { ctx, W } = this, [lo, hi] = this.range;
@@ -236,10 +253,10 @@ export class Stage {
     const f0 = fr(p.at, 0.5), f1 = p.to != null ? fr(p.to, f0) : f0;
     if (p._t0 == null || p._scene !== this.scene) { p._t0 = this.time; p._scene = this.scene; }
     const dur = p.dur || 4.2, k = f1 === f0 ? 1 : ease((this.time - p._t0 - (p.delay || 0.4)) / dur), f = f0 + (f1 - f0) * k;
-    const x = lo + (hi - lo) * f, moving = f1 !== f0 && k > 0 && k < 1;
+    const q = this.proj(lo + (hi - lo) * f, this.propDepth(p)), x = q.x, moving = f1 !== f0 && k > 0 && k < 1;
     if (p.object) {
-      const sc2 = 1.5 * (p.scale || 1);
-      drawObject(ctx, p.object, x, this.groundY + 4, sc2, this.time, { moving, dir: f1 < f0 ? -1 : 1, flip: p.flip, lift: p.lift });
+      const sc2 = 1.5 * (p.scale || 1) * q.s;
+      drawObject(ctx, p.object, x, q.y + 4, sc2, this.time, { moving, dir: f1 < f0 ? -1 : 1, flip: p.flip, lift: p.lift });
     } else if (p.icon) {
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x, this.groundY + 6, 54, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       drawIcon(ctx, p.icon, x, this.groundY - 54, 120);

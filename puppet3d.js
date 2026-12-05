@@ -478,6 +478,19 @@ export function createKit(THREE) {
       else if (md === 'angry') { F.line.visible = true; F.line.rotation.z = 0.0; }
       else F.line.visible = true;
     }
+    /** Critically-damped smoothing of every joint towards the pose just applied, so actions blend instead of snapping. */
+    smooth(dt, fresh) {
+      if (!this._sm) { this._sm = [this.roll, this.yaw, this.pivot, ...Object.values(this.j)]; this._st = new Map(); }
+      const k = fresh ? 1 : 1 - Math.exp(-Math.min(dt || 0.016, 0.1) * 20);
+      for (const o of this._sm) {
+        const r = o.rotation, s = o.scale, hip = o === this.j.hips;
+        let st = this._st.get(o); if (!st) { st = { x: r.x, y: r.y, z: r.z, sx: s.x, sy: s.y, sz: s.z, py: o.position.y }; this._st.set(o, st); }
+        st.x += (r.x - st.x) * k; st.y += (r.y - st.y) * k; st.z += (r.z - st.z) * k;
+        r.x = st.x; r.y = st.y; r.z = st.z;
+        if (o === this.pivot) { st.sx += (s.x - st.sx) * k; st.sy += (s.y - st.sy) * k; st.sz += (s.z - st.sz) * k; s.x = st.sx; s.y = st.sy; s.z = st.sz; }
+        if (hip) { st.py += (o.position.y - st.py) * k; o.position.y = st.py; }
+      }
+    }
     update() { }
   }
   return { Puppet };

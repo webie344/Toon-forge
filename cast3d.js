@@ -37,7 +37,8 @@ export class Cast3D {
   }
 
   /** items: [{id, x, y, scale, flip, action, t, mouth, emotion, energy, gaze, aim, held, hat, facing, z}] ; cam {cx,cy,z} */
-  render(items, cam) {
+  render(items, cam, dt = 0.016) {
+    this.frame = (this.frame || 0) + 1;
     const { W, H } = this, z = cam.z, c = this.camera;
     c.left = cam.cx - W / (2 * z); c.right = cam.cx + W / (2 * z); c.top = -(cam.cy - H / (2 * z)); c.bottom = -(cam.cy + H / (2 * z)); c.updateProjectionMatrix?.();
     for (const p of this.puppets.values()) p.root.visible = false;
@@ -49,6 +50,7 @@ export class Cast3D {
       p.root.visible = true; p.root.scale.setScalar(k);
       const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front });
       p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
+      p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
       heads.push({ id: it.id, slot: it.slot, pose, p });
     });
     this.renderer.render(this.scene, c);

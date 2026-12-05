@@ -296,9 +296,9 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
   const sceneIds = (sc) => (Array.isArray(sc?.cast) ? sc.cast : []).map((i) => castId(typeof i === 'object' ? i?.id : i)).filter((i) => i && cast.includes(i) || (i && addCast(i)));
   const rawOut = (id) => { const o = raw?.outfits || {}; if (o[id]) return o[id]; const k = Object.keys(o).find((x) => castId(x) === id); return k ? o[k] : {}; };
 
-  const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 6).map((sc) => {
+  const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 8).map((sc) => {
     const sCast = sceneIds(sc);
-    let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 10).map((b) => {
+    let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 14).map((b) => {
       const character = pickChar(b?.character) || sCast[0] || cast[0] || addCast('tom');
       const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 175);
       let action = resolveAction(b?.action) || (line ? 'talk' : 'idle');
@@ -460,7 +460,7 @@ function demoScript(idea, cast, images) {
 const state = {
   settings: loadSettings(),
   user: null, authReady: false, projects: [], projectId: null,
-  cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
+  seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
   voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5,
 };
@@ -1011,7 +1011,7 @@ function onAuthChange(user) {
   if (user) {
     $('#userName').textContent = user.displayName || user.email || '';
     $('#userAvatar').textContent = (user.displayName || user.email || '?').trim()[0].toUpperCase();
-    backend.subscribeProjects((list) => { state.projects = list; renderLibrary(); });
+    backend.subscribeProjects((list) => { state.projects = list; renderLibrary(); renderSeries(); });
   } else {
     state.projects = []; state.projectId = null; state.script = null;
     renderLibrary(); renderOutput();
@@ -1147,7 +1147,7 @@ function promptText() {
     lines.push(`\nSCENE ${i + 1} — ${sc.background}, ${sc.camera} shot${sc.caption ? ` ("${sc.caption}")` : ''}`);
     if (sc.board) lines.push(`  BOARD (${sc.board.type}): ${boardSummary(sc.board)}`);
     if (sc.cards?.length) lines.push(`  CARDS: ${sc.cards.map((c) => `${c.side}: ${c.value ? c.value + ' ' : ''}${c.title}${c.text ? ' — ' + c.text : ''}`).join(' | ')}`);
-    if (sc.props?.length) lines.push(`  PROPS: ${sc.props.map((p) => `${p.icon} (${p.at})`).join(', ')}`);
+    if (sc.props?.length) lines.push(`  PROPS: ${sc.props.map((p) => `${p.object || p.icon} (${p.at}${p.to ? ' → ' + p.to : ''})`).join(', ')}`);
     sc.beats.forEach((b) => {
       const who = castById(b.character)?.name || b.character;
       const mv = b.move ? ` (moves ${b.move}${b.target ? ' ' + (castById(b.target)?.name || b.target) : ''})` : '';
@@ -1158,11 +1158,13 @@ function promptText() {
   return lines.join('\n');
 }
 
-function renderOutput() {
+function renderOutput({ editor = true } = {}) {
   const s = state.script;
   $('#output').hidden = !s;
   $('#stageEmpty').hidden = true;
+  renderSeries();
   if (!s) return;
+  if (editor) renderEditor();
   const sp = $('#paneScreenplay');
   sp.innerHTML = `
     <div class="sp-title">${esc(s.title)}</div>
@@ -1246,7 +1248,7 @@ async function ensureScript({ force = false } = {}) {
   await Promise.allSettled(state.images.map((i) => i.uploading));
   setStatus('Writing the script…');
   const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })), energy: state.voiceEnergy });
-  state.script = script; state.scriptKey = key; state.projectId = null; renderVoices();
+  state.script = script; state.scriptKey = key; state.projectId = null; state.seriesId = null; state.part = 1; renderVoices();
   renderOutput();
   try {
     state.projectId = await backend.createProject({
@@ -1281,7 +1283,7 @@ async function handleCreate() {
   await produce({ record: true });
 }
 
-async function produce({ record }) {
+async function produce({ record, override = null }) {
   if (!stageReady) return toast('The stage is still loading. One moment.', 'error');
   audio.ensure();
   setBusy(true);
@@ -1290,7 +1292,7 @@ async function produce({ record }) {
   setVoiceStatus('');
   let recorder = null;
   try {
-    const script = await ensureScript();
+    const script = override || await ensureScript();
     if (!script) return;
     stage.setCast(castFor(script));
 
@@ -1393,7 +1395,7 @@ function renderLibrary() {
       <div class="card-body">
         <h3>${esc(p.title || 'Untitled')}</h3>
         <p>${esc(p.logline || p.idea || '')}</p>
-        <div class="card-meta">${esc(projectDate(p))} · ${(p.cast || []).map((id) => esc(castById(id)?.name || id)).join(', ')}</div>
+        <div class="card-meta">${p.part > 1 || p.seriesId ? `Part ${p.part || 1} · ` : ''}${esc(projectDate(p))} · ${(p.cast || []).map((id) => esc(castById(id)?.name || id)).join(', ')}</div>
       </div>
       <div class="card-actions">
         <button class="btn soft grow" data-act="open">Open</button>
@@ -1442,11 +1444,225 @@ function openProject(p) {
   renderImages(); syncImageMap();
   try { state.script = p.script ? normalizeScript(p.script, p.script.cast || state.cast, p.idea, state.images.map((i) => i.id)) : null; } catch { state.script = null; }
   state.scriptKey = scriptKeyNow();
-  state.projectId = p.id;
+  state.projectId = p.id; state.seriesId = p.seriesId || null; state.part = p.part || 1;
   clearVideo();
   renderOutput();
   syncCast();
   location.hash = '#/studio';
+}
+
+
+/* ---------------------------------------------------------------------
+   Editor: change anything in the script, then re-render
+   --------------------------------------------------------------------- */
+const opt = (list, cur, label = (v) => v) => list.map((v) => `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>${esc(label(v))}</option>`).join('');
+const nameOf = (id) => castById(id)?.name || id;
+const prettyId = (v) => v.replace(/_/g, ' ');
+let saveTimer = null;
+function scheduleSave() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    if (!state.projectId || !state.script) return;
+    backend.updateProject(state.projectId, { script: state.script, title: state.script.title, logline: state.script.logline, cast: state.script.cast }).catch((e) => console.warn('save failed', e));
+  }, 900);
+}
+function commitEdit({ rerender = true } = {}) {
+  const s = state.script; if (!s) return;
+  try { state.script = normalizeScript(s, s.cast, $('#idea').value, state.images.map((i) => i.id)); } catch (e) { toast(e.message, 'error'); return; }
+  renderVoices(); renderOutput({ editor: rerender }); scheduleSave(); clearVideo();
+}
+function renderEditor() {
+  const s = state.script, el = $('#paneEdit'); if (!el) return;
+  if (!s) { el.innerHTML = ''; return; }
+  const bgs = [...BACKGROUND_NAMES, ...state.images.map((i) => i.id)];
+  const addable = (have) => CAST.filter((c) => !have.includes(c.id));
+  el.innerHTML = `
+    <div class="ed-row"><label class="grow">Title<input data-k="title" value="${esc(s.title)}" maxlength="80"></label>
+      <label>Music<select data-k="music">${opt(['upbeat', 'playful', 'calm', 'dramatic', 'none'], s.music)}</select></label></div>
+    ${s.scenes.map((sc, si) => `
+    <section class="ed-scene" data-s="${si}">
+      <header class="ed-head"><b>Scene ${si + 1}</b>
+        <span class="ed-tools">
+          <button type="button" class="btn tiny" data-act="playScene" title="Preview this scene">▶ Play</button>
+          <button type="button" class="btn tiny" data-act="sceneUp" title="Move up" ${si ? '' : 'disabled'}>↑</button>
+          <button type="button" class="btn tiny" data-act="sceneDown" title="Move down" ${si < s.scenes.length - 1 ? '' : 'disabled'}>↓</button>
+          <button type="button" class="btn tiny" data-act="sceneDup" title="Duplicate">⧉</button>
+          <button type="button" class="btn tiny danger" data-act="sceneDel" title="Delete scene" ${s.scenes.length > 1 ? '' : 'disabled'}>✕</button>
+        </span></header>
+      <div class="ed-row">
+        <label>Place<select data-k="background">${opt(bgs, sc.background, (v) => (BACKGROUND_NAMES.includes(v) ? v : 'your image ' + v))}</select></label>
+        <label>Camera<select data-k="camera">${opt(CAMERAS, sc.camera)}</select></label>
+        <label>Layout<select data-k="layout">${opt(['scene', 'presenter'], sc.layout)}</select></label>
+        <label class="grow">Caption<input data-k="caption" value="${esc(sc.caption || '')}" maxlength="48"></label>
+      </div>
+      <div class="ed-sub"><span>Characters</span>
+        ${sc.cast.map((id) => `<span class="ed-chip">${esc(nameOf(id))}${sc.cast.length > 1 ? `<button type="button" data-act="rmChar" data-id="${id}" aria-label="Remove">✕</button>` : ''}</span>`).join('')}
+        <select data-act="addChar"><option value="">+ add character</option>${CAST_GROUPS.map((g) => `<optgroup label="${esc(g)}">${addable(sc.cast).filter((c) => c.group === g).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+      </div>
+      <div class="ed-sub"><span>Crowd</span>
+        ${(sc.extras || []).map((e, ei) => `<span class="ed-chip">${esc(nameOf(e.id))}<button type="button" data-act="rmExtra" data-i="${ei}" aria-label="Remove">✕</button></span>`).join('')}
+        <select data-act="addExtra"><option value="">+ add background person</option>${CAST.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+      </div>
+      <div class="ed-sub col"><span>Objects &amp; scenery</span>
+        ${(sc.props || []).map((p, pi) => `<div class="ed-prop" data-p="${pi}">
+          ${p.object ? `<select data-k="object">${opt(OBJECT_IDS, p.object, prettyId)}</select>` : `<b>${esc(p.icon)}</b>`}
+          <select data-k="at" title="Starts at">${opt(PROP_POS, p.at)}</select>
+          <select data-k="to" title="Drives/moves to"><option value="">stays</option>${opt(PROP_POS, p.to || '')}</select>
+          <input data-k="scale" type="number" min="0.5" max="2.2" step="0.1" value="${p.scale || 1}" title="Size">
+          <button type="button" class="btn tiny danger" data-act="rmProp">✕</button></div>`).join('')}
+        <select data-act="addProp"><option value="">+ add object</option>${[...new Set(OBJECTS.map((o) => o.cat))].map((c) => `<optgroup label="${c}">${OBJECTS.filter((o) => o.cat === c).map((o) => `<option value="${o.id}">${esc(o.name || prettyId(o.id))}</option>`).join('')}</optgroup>`).join('')}</select>
+      </div>
+      ${sc.cards?.length ? `<div class="ed-sub col"><span>Cards</span>${sc.cards.map((c, ci) => `<div class="ed-prop" data-c="${ci}"><select data-k="side">${opt(['left', 'right'], c.side)}</select><input data-k="title" value="${esc(c.title)}" placeholder="Title" maxlength="40"><input data-k="text" value="${esc(c.text || '')}" placeholder="Small text" maxlength="90"></div>`).join('')}</div>` : ''}
+      <div class="ed-beats">
+        ${sc.beats.map((b, bi) => `<div class="ed-beat" data-b="${bi}">
+          <select data-k="character" title="Who">${opt(sc.cast, b.character, nameOf)}</select>
+          <select data-k="action" title="Action">${opt(ACTION_NAMES, b.action)}</select>
+          <select data-k="emotion" title="Emotion"><option value="">neutral</option>${opt(EMOTIONS, b.emotion)}</select>
+          <input class="line" data-k="line" value="${esc(b.line)}" placeholder="(no dialogue)" maxlength="175">
+          <span class="ed-tools"><button type="button" class="btn tiny" data-act="beatUp" ${bi ? '' : 'disabled'}>↑</button><button type="button" class="btn tiny" data-act="beatDown" ${bi < sc.beats.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="btn tiny danger" data-act="beatDel" ${sc.beats.length > 1 ? '' : 'disabled'}>✕</button></span>
+        </div>`).join('')}
+        <button type="button" class="btn tiny" data-act="addBeat">+ Add line</button>
+      </div>
+      <div class="ed-ai"><input data-k="ai" placeholder="Ask the AI to change this scene… e.g. make it funnier, add a chase, move it to the village" maxlength="200"><button type="button" class="btn soft tiny" data-act="aiScene">✦ Rewrite</button></div>
+    </section>`).join('')}
+    <button type="button" class="btn soft" data-act="addScene">+ Add scene</button>
+    <p class="muted" style="margin:10px 0 0;font-size:12.5px">Edits save automatically. Press Preview or Create video to see the changes.</p>`;
+}
+
+function applyField(t) {
+  const s = state.script, k = t.dataset.k; if (!k) return;
+  const secEl = t.closest('[data-s]'), sc = secEl ? s.scenes[+secEl.dataset.s] : null;
+  const val = t.type === 'number' ? clamp(Number(t.value) || 1, 0.5, 2.2) : t.value;
+  const bEl = t.closest('[data-b]'), pEl = t.closest('[data-p]'), cEl = t.closest('[data-c]');
+  if (bEl) { const b = sc.beats[+bEl.dataset.b]; b[k] = k === 'line' ? val.slice(0, 175) : val; if (k === 'action' && b.line && !ACTION_INFO[val]?.loop && val !== 'talk') b._note = 1; }
+  else if (pEl) { const p = sc.props[+pEl.dataset.p]; if (k === 'to' && !val) delete p.to; else p[k] = val; }
+  else if (cEl) sc.cards[+cEl.dataset.c][k] = val;
+  else if (sc) sc[k] = val;
+  else s[k] = val;
+}
+
+function editorClick(e) {
+  const btn = e.target.closest('[data-act]'); if (!btn || btn.tagName === 'SELECT') return;
+  const s = state.script, secEl = btn.closest('[data-s]'), si = secEl ? +secEl.dataset.s : -1, sc = s.scenes[si];
+  const bi = +(btn.closest('[data-b]')?.dataset.b ?? -1), pi = +(btn.closest('[data-p]')?.dataset.p ?? -1), act = btn.dataset.act;
+  const swap = (arr, i, j) => { if (j >= 0 && j < arr.length) [arr[i], arr[j]] = [arr[j], arr[i]]; };
+  if (act === 'playScene') { if (state.busy) return; return void produce({ record: false, override: { ...s, scenes: [sc] } }); }
+  if (act === 'sceneUp') swap(s.scenes, si, si - 1);
+  else if (act === 'sceneDown') swap(s.scenes, si, si + 1);
+  else if (act === 'sceneDup') s.scenes.splice(si + 1, 0, JSON.parse(JSON.stringify(sc)));
+  else if (act === 'sceneDel') s.scenes.splice(si, 1);
+  else if (act === 'beatUp') swap(sc.beats, bi, bi - 1);
+  else if (act === 'beatDown') swap(sc.beats, bi, bi + 1);
+  else if (act === 'beatDel') sc.beats.splice(bi, 1);
+  else if (act === 'addBeat') sc.beats.push({ character: sc.beats.at(-1)?.character || sc.cast[0], action: 'talk', line: '', move: null, target: '', camera: '', duration: 1.6, reaction: null, emotion: '', fx: null, card: false });
+  else if (act === 'rmProp') sc.props.splice(pi, 1);
+  else if (act === 'rmChar') { sc.cast = sc.cast.filter((c) => c !== btn.dataset.id); sc.beats.forEach((b) => { if (b.character === btn.dataset.id) b.character = sc.cast[0]; if (b.target === btn.dataset.id) b.target = ''; }); }
+  else if (act === 'rmExtra') sc.extras.splice(+btn.dataset.i, 1);
+  else if (act === 'addScene') { const c0 = s.cast[0]; s.scenes.push({ background: 'studio', camera: 'medium', layout: 'scene', caption: '', props: [], cast: [c0], extras: [], cards: [], beats: [{ character: c0, action: 'talk', line: 'New scene. Write what I say here!', move: null, target: '', camera: '', duration: 1.6, reaction: null, emotion: '', fx: null, card: false }] }); }
+  else if (act === 'aiScene') { const inp = $('[data-k=ai]', secEl); return void aiRewriteScene(si, inp.value.trim(), btn); }
+  else return;
+  commitEdit();
+}
+
+function editorChange(e) {
+  const t = e.target; if (!state.script) return;
+  const secEl = t.closest('[data-s]'), sc = secEl ? state.script.scenes[+secEl.dataset.s] : null;
+  if (t.tagName === 'SELECT' && t.dataset.act) {
+    if (!t.value) return;
+    if (t.dataset.act === 'addChar') { if (!state.script.cast.includes(t.value) && state.script.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} characters per video.`); if (!state.script.cast.includes(t.value)) state.script.cast.push(t.value); sc.cast.push(t.value); if (sc.cast.length > MAX_SCENE_CAST) sc.cast.length = MAX_SCENE_CAST; }
+    if (t.dataset.act === 'addExtra') { if (sc.extras.length >= 6) return toast('Up to 6 background people per scene.'); sc.extras.push({ id: t.value, action: 'idle' }); }
+    if (t.dataset.act === 'addProp') { if (sc.props.length >= 6) return toast('Up to 6 objects per scene.'); sc.props.push({ object: t.value, at: sc.props.length % 2 ? 'far_right' : 'far_left', scale: 1 }); }
+    return commitEdit();
+  }
+  if (t.tagName !== 'SELECT' && t.type !== 'number') return;
+  applyField(t); commitEdit();
+}
+
+async function aiRewriteScene(si, instruction, btn) {
+  if (!instruction) return toast('Tell the AI what to change in this scene first.', 'error');
+  if (!hasGroqAccess()) return toast('Add your Groq key in Settings to use AI edits.', 'error');
+  if (state.busy) return;
+  const s = state.script, ids = state.images.map((i) => i.id);
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    const images = state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id }));
+    const text = await groqChat([
+      { role: 'system', content: buildSystemPrompt(s.cast, state.genre, 'short', images, state.voiceEnergy) + '\n\nEDIT MODE: you receive an existing script that contains ONE scene. Apply the user\'s instruction to that scene and return the whole JSON again in the same shape with exactly ONE scene. Keep everything the user did not ask to change. This overrides the scene-count rule above.' },
+      { role: 'user', content: `Instruction: ${instruction}\n\nSCRIPT:\n${JSON.stringify({ title: s.title, cast: s.cast, scenes: [s.scenes[si]] })}` },
+    ]);
+    const re = normalizeScript(parseJsonLoose(text), s.cast, $('#idea').value, ids);
+    s.scenes.splice(si, 1, re.scenes[0]);
+    re.cast.forEach((id) => { if (!s.cast.includes(id) && s.cast.length < MAX_CAST) s.cast.push(id); });
+    commitEdit(); toast('Scene updated.', 'ok', 2200);
+  } catch (e) { toast(e.message || 'The AI edit failed.', 'error', 6000); }
+  finally { btn.disabled = false; btn.textContent = '✦ Rewrite'; }
+}
+
+/* ---------------------------------------------------------------------
+   Series: write the next part, video after video
+   --------------------------------------------------------------------- */
+function seriesParts() {
+  if (!state.seriesId) return [];
+  return state.projects.filter((p) => p.seriesId === state.seriesId).sort((a, b) => (a.part || 1) - (b.part || 1));
+}
+function buildRecap(parts) {
+  return parts.map((p, i) => {
+    const sc = p.script; if (!sc) return `PART ${p.part || i + 1}: ${p.title || ''}`;
+    let out = `PART ${p.part || i + 1}: "${sc.title}" — ${sc.logline}`;
+    if (i >= parts.length - 2) {
+      const lines = sc.scenes.map((x) => x.beats.filter((b) => b.line).slice(0, 4).map((b) => `${nameOf(b.character)}: ${b.line}`).join(' | ')).filter(Boolean).join('\n  ');
+      out += '\n  ' + lines.slice(0, 1400);
+    }
+    return out;
+  }).join('\n');
+}
+function renderSeries() {
+  const box = $('#seriesPanel'); if (!box) return;
+  box.hidden = !state.script;
+  if (!state.script) return;
+  const parts = seriesParts(), part = state.part || 1;
+  $('#seriesInfo').textContent = parts.length > 1 ? `Part ${part} of ${parts.length}` : 'Part 1';
+  $('#seriesParts').innerHTML = parts.length > 1 ? parts.map((p) => `<button type="button" class="series-part ${p.id === state.projectId ? 'on' : ''}" data-id="${esc(p.id)}"><b>Part ${p.part || 1}</b><span>${esc(p.title || '')}</span>${p.videoUrl ? '<i>video</i>' : ''}</button>`).join('') : '';
+}
+async function writeNextPart() {
+  if (state.busy || !state.script) return false;
+  if (!hasGroqAccess()) { toast('Add your Groq key in Settings. Writing new parts needs the AI.', 'error', 6000); return false; }
+  const direction = $('#nextIdea').value.trim(), finale = $('#nextFinale').checked;
+  setBusy(true); setStatus('Writing the next part…');
+  try {
+    let sid = state.seriesId;
+    if (!sid && state.projectId) { sid = state.projectId; await backend.updateProject(sid, { seriesId: sid, part: 1 }); state.seriesId = sid; state.part = 1; }
+    const prev = state.script;
+    let parts = seriesParts(); if (!parts.length) parts = [{ part: state.part || 1, title: prev.title, script: prev }];
+    parts = parts.map((p) => (p.id === state.projectId ? { ...p, script: prev } : p));
+    const n = Math.max(...parts.map((p) => p.part || 1)) + 1;
+    const images = state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })), ids = images.map((i) => i.id);
+    const continuity = `\n\nSERIES MODE: this is PART ${n} of an ongoing serialized cartoon. Continue the story from where the last part ended and never repeat earlier events. Keep the same main characters (${prev.cast.join(', ')}), the same world, tone and humour. New characters and objects are welcome when the story needs them. Start with one very short callback to the last part, move the plot forward, and ${finale ? 'give the whole story a satisfying, emotional ending (this is the FINALE)' : 'end on a hook that makes viewers want the next part'}. Give this part its own fresh title.\nSTORY SO FAR:\n${buildRecap(parts)}`;
+    const text = await groqChat([
+      { role: 'system', content: buildSystemPrompt(prev.cast, state.genre, state.length, images, state.voiceEnergy) + continuity },
+      { role: 'user', content: direction ? `What happens in part ${n}: ${direction}` : `Write part ${n}. Continue the story naturally.` },
+    ]);
+    const script = normalizeScript(parseJsonLoose(text), prev.cast, $('#idea').value, ids);
+    state.script = script; state.part = n; state.projectId = null; state.scriptKey = scriptKeyNow();
+    clearVideo(); renderVoices(); renderOutput(); stage.setCast(castFor(script));
+    state.projectId = await backend.createProject({
+      idea: $('#idea').value.trim(), genre: state.genre, length: state.length, cast: script.cast, pinned: state.cast.slice(),
+      seriesId: sid, part: n, direction, title: script.title, logline: script.logline, script,
+      images: state.images.filter((i) => i.url).map((i) => ({ id: i.id, label: i.label, url: i.url })), voices: { ...state.voices }, music: state.music,
+    });
+    $('#nextIdea').value = ''; $('#nextFinale').checked = false;
+    toast(`Part ${n} is written.`, 'ok', 3000);
+    return true;
+  } catch (e) { console.error(e); toast(e.message || 'Could not write the next part.', 'error', 7000); return false; }
+  finally { setStatus(''); setBusy(false); renderSeries(); }
+}
+function initEditorAndSeries() {
+  const ed = $('#paneEdit');
+  ed.addEventListener('click', editorClick); ed.addEventListener('change', editorChange);
+  ed.addEventListener('input', (e) => { const t = e.target; if ((t.tagName === 'INPUT' && t.type !== 'number' || t.tagName === 'TEXTAREA') && t.dataset.k && t.dataset.k !== 'ai' && state.script) { applyField(t); scheduleSave(); } });
+  $('#btnNextPart').addEventListener('click', () => writeNextPart());
+  $('#btnNextVideo').addEventListener('click', async () => { if (await writeNextPart()) await handleCreate(); });
+  $('#seriesParts').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (!b || b.dataset.id === state.projectId) return; const p = state.projects.find((x) => x.id === b.dataset.id); if (p) openProject(p); });
 }
 
 /* ---------- Settings ---------- */
@@ -1510,7 +1726,7 @@ function initSettings() {
 
 /* ---------- Boot ---------- */
 async function boot() {
-  initAuthUI(); initComposer(); initLibrary(); initSettings();
+  initAuthUI(); initComposer(); initEditorAndSeries(); initLibrary(); initSettings();
   updateCount();
   try {
     await Promise.race([
