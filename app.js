@@ -25,6 +25,10 @@ import { Music, Sfx, MOODS } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
+import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
+import { OBJECTS, OBJECT_IDS } from './objects.js';
+import { HAT3D, HELD3D } from './puppet3d.js';
+import { Cast3D, loadThree } from './cast3d.js';
 
 
 /* ---------------------------------------------------------------------
@@ -32,16 +36,14 @@ import { Stage } from './stage.js';
    --------------------------------------------------------------------- */
 const CONFIG = {
   firebase: {
-  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
-    authDomain: "crypto-6517d.firebaseapp.com",
-    projectId: "crypto-6517d",
-    storageBucket: "crypto-6517d.firebasestorage.app",
-    messagingSenderId: "60263975159",
-    appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-},
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID',
+  },
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
     folder: 'toonforge',
   },
   groq: {
@@ -104,18 +106,15 @@ function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringi
 /* ---------------------------------------------------------------------
    Domain data: cast, actions, normalisation
    --------------------------------------------------------------------- */
-const VOICES = { stick: 'daniel', bean: 'austin', bolt: 'autumn', cap: 'troy', kit: 'hannah' };
-const PITCH = { stick: [1, 1], bean: [1.2, 1.1], bolt: [0.8, 0.95], cap: [0.75, 0.95], kit: [1.4, 1.05] };
-const CAST = CHARACTERS.map((c) => ({
-  id: c.id, name: c.name, role: c.role, voice: VOICES[c.id] || 'austin',
-  color: c.id === 'stick' ? '#5b6389' : c.id === 'cap' ? '#d63a3a' : c.color,
-  pitch: (PITCH[c.id] || [1, 1])[0], rate: (PITCH[c.id] || [1, 1])[1],
-}));
-const castById = (id) => CAST.find((c) => c.id === id);
+const CAST = CAST_LIST.map((c) => ({ id: c.id, name: c.name, role: c.role, group: c.group, voice: c.voice || 'austin', color: c.color || c.look.topC || '#5b6389', pitch: c.pitch || 1, rate: c.rate || 1 }));
+const CAST_MAP = new Map(CAST.map((c) => [c.id, c]));
+const castById = (id) => CAST_MAP.get(id);
+const MAX_PINNED = 6, MAX_CAST = 8, MAX_SCENE_CAST = 6;
+const DEFAULT_PREVIEW = ['tom', 'girl'];
 
 const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
 const CAMERAS = ['wide', 'medium', 'close'];
-const PROP_POS = ['far_left', 'left', 'center', 'right', 'far_right'];
+const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
   idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
   point: 'point at the board or at something (use when presenting)', laugh: 'laugh', sad: 'look sad', angry: 'get angry', dance: 'dance / celebrate',
@@ -153,18 +152,31 @@ const ENERGY_NOTES = {
   hyped: 'Dialogue is HIGH ENERGY: short punchy lines, many exclamation marks, enthusiasm and big reactions.',
 };
 
-function buildSystemPrompt(castIds, genre, length, images, energy = 'lively') {
+function buildSystemPrompt(pinned, genre, length, images, energy = 'lively') {
   const sceneCount = { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
-  const castList = castIds.map((id) => `- "${id}": ${castById(id).name}, ${castById(id).role}`).join('\n');
+  const castList = CAST_GROUPS.map((g) => `${g}: ${CAST.filter((c) => c.group === g).map((c) => `${c.id} (${c.role.split(/ (?:in|with|who|that) /)[0].toLowerCase()})`).join(', ')}`).join('\n');
+  const objCats = [...new Set(OBJECTS.map((o) => o.cat))];
+  const objList = objCats.map((c) => `${c}: ${OBJECTS.filter((o) => o.cat === c).map((o) => o.id).join(', ')}`).join('\n');
+  const pin = pinned.length ? `\nThe user insists on these characters, include them: ${pinned.join(', ')}.\n` : '';
   const actions = ACTION_NAMES.map((k) => `- ${k}: ${ACTION_DESC[k] || ''}`).join('\n');
   const imgList = images.length
     ? `\nUSER IMAGES (use these exact ids):\n${images.map((i) => `- ${i.id}: "${i.label}"`).join('\n')}\nShow an image on the board with {"type":"image","image":"<id>","label":"caption"}, or use its id as a scene "background". Use each image at least once.\n`
     : '';
-  return `You are the director of a short 2D cartoon. ${STYLE_NOTES[genre] || STYLE_NOTES.auto}
-A flat 2D engine acts out your script, so use ONLY the characters, actions, backgrounds, icons and board types listed here.
+  return `You are the director of a short animated cartoon with little 3D puppet actors. ${STYLE_NOTES[genre] || STYLE_NOTES.auto}
+The engine acts out your script, so use ONLY the characters, objects, actions, backgrounds, icons and board types listed here.
 
-CAST (use these ids):
+CHARACTER CATALOGUE (you are the casting director: pick whoever the story needs, by id; you can use ANY of them):
 ${castList}
+${pin}
+OBJECT CATALOGUE (scenery, vehicles and buildings for "props"):
+${objList}
+
+CASTING RULES
+- Cast the story properly: a police chase needs policeman or policewoman + thief + police_car; a school story needs teacher_woman/teacher_man + student_boy/student_girl + school/classroom; a village story needs villager_man, villager_woman, village_chief, farmer, village_hut; a hospital story needs doctor, nurse, ambulance.
+- At most ${MAX_CAST} named characters in the whole video and at most ${MAX_SCENE_CAST} per scene (2-4 is usual). Characters who speak need dialogue lines.
+- Different scenes may use different characters. List who is on screen in each scene's "cast".
+- "extras" are silent background people that fill a place (e.g. 3 student_boy/student_girl in a classroom, villagers at a market, a crowd at a match): up to 6 per scene, only in "scene" layout.
+- Props: up to 6 per scene, place buildings and trees far left/far right, vehicles near the middle. A vehicle can DRIVE across: {"object":"police_car","at":"off_left","to":"center"}. Positions: off_left, far_left, left, center, right, far_right, off_right. Optional "scale" 0.6-2 (buildings and mountains look good at 1.2-1.8). Sky objects (sun, moon, cloud, balloon, plane, helicopter) go high automatically.
 
 ACTIONS:
 ${actions}
@@ -172,7 +184,7 @@ ${actions}
 BACKGROUNDS: ${BACKGROUND_NAMES.join(', ')}
 CAMERAS: ${CAMERAS.join(', ')}
 MOVES (optional, a character travels while doing walk or run): ${MOVES.join(', ')} ("toward"/"away" go up to or away from "target")
-HATS: ${HAT_NAMES.join(', ')}.  HELD ITEMS: ${HELD_NAMES.join(', ')}.
+HATS: ${HAT3D.join(', ')}.  HELD ITEMS: ${HELD3D.join(', ')}.
 ICONS (for boards and props): ${ICON_NAMES.join(', ')}
 ${imgList}
 Return ONLY a JSON object, no markdown, in exactly this shape:
@@ -181,14 +193,17 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
   "logline": "one sentence summary",
   "master_prompt": "one rich paragraph (80-140 words) describing the whole video visually, usable in any text-to-video tool",
   "music": "upbeat|playful|calm|dramatic|none",
-  "outfits": { "<cast id>": { "hat": "a hat or none", "held": "a held item or none" } },
+  "cast": ["every character id used in the video"],
+  "outfits": { "<cast id>": { "hat": "a hat or none (optional: characters already wear fitting outfits)", "held": "a held item or none" } },
   "scenes": [
     {
       "background": "one of the backgrounds${images.length ? ' or a user image id' : ''}",
       "layout": "presenter|scene",
       "camera": "wide|medium|close",
       "caption": "optional short label such as 'On the farm' or empty",
-      "props": [ { "icon": "an icon name", "at": "far_left|left|center|right|far_right" } ],
+      "cast": ["ids on screen in this scene"],
+      "extras": [ { "id": "a catalogue character id", "action": "idle|cheer" } ],
+      "props": [ { "object": "an object id", "at": "position", "to": "optional position", "scale": 1 } ],
       "cards": [],
       "beats": [
         { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null }
@@ -219,7 +234,7 @@ RULES
 - ${sceneCount} scenes, 3 to 8 beats each.
 - Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
 - Explainers and promos: use layout "presenter", camera "medium" (use "close" for emphasis moments), and 2 or 3 scenes with different backdrops. A friendly outfit helps (e.g. hat "cap" or none); no held item needed because the host points with a hand.
-- Stories: choose a fitting background (farm, market, classroom, office, kitchen, pitch, city, forest, desert, snow, arena, studio). Props add atmosphere (tree, house, sun, cloud, car, flag, pot, wheat…). Outfits suit the roles (farmers: straw hat + hoe or cutlass).
+- Stories: choose a fitting background (farm, market, classroom, office, kitchen, pitch, city, forest, desert, snow, arena, studio). Fill the scene with catalogue objects (houses, trees, cars, a school, a police station…) so every place looks real. Characters already wear their outfits, so you rarely need "outfits".
 - Fights are cartoonish and non-graphic: first a beat with action "run", move "toward", target; then "punch" or "kick" with the victim reacting {"character":"id","action":"hit"}. "fall" only as a character's last beat.
 - "duration" (1-4 s) only matters for beats with no dialogue.
 - Output valid JSON only.`;
@@ -270,20 +285,19 @@ function normBoard(b, imageIds) {
   return null;
 }
 
-function normalizeScript(raw, castIds, idea = '', imageIds = []) {
-  const cast = (castIds || []).filter(castById);
-  if (!cast.length) cast.push('stick');
-  const pickChar = (id) => { const v = String(id || '').toLowerCase(); return cast.includes(v) ? v : null; };
-  const outfits = {};
-  cast.forEach((id) => {
-    const o = raw?.outfits?.[id] || {};
-    const hat = HAT_NAMES.includes(o.hat) ? o.hat : null, held = HELD_NAMES.includes(o.held) ? o.held : null;
-    if (hat || held) outfits[id] = { hat, held };
-  });
+function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
+  const cast = [];
+  const addCast = (id) => { const c = castId(typeof id === 'object' ? id?.id : id); if (c && !cast.includes(c) && cast.length < MAX_CAST) { cast.push(c); return c; } return c && cast.includes(c) ? c : null; };
+  (pinnedIds || []).forEach(addCast);
+  (Array.isArray(raw?.cast) ? raw.cast : []).forEach(addCast);
+  const pickChar = (id) => addCast(String(id || '').toLowerCase().trim());
+  const sceneIds = (sc) => (Array.isArray(sc?.cast) ? sc.cast : []).map((i) => castId(typeof i === 'object' ? i?.id : i)).filter((i) => i && cast.includes(i) || (i && addCast(i)));
+  const rawOut = (id) => { const o = raw?.outfits || {}; if (o[id]) return o[id]; const k = Object.keys(o).find((x) => castId(x) === id); return k ? o[k] : {}; };
 
   const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 6).map((sc) => {
+    const sCast = sceneIds(sc);
     let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 10).map((b) => {
-      const character = pickChar(b?.character) || cast[0];
+      const character = pickChar(b?.character) || sCast[0] || cast[0] || addCast('tom');
       const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 175);
       let action = resolveAction(b?.action) || (line ? 'talk' : 'idle');
       let move = MOVES.includes(String(b?.move || '').toLowerCase()) ? String(b.move).toLowerCase() : null;
@@ -311,7 +325,7 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
     const out = [];
     beats.forEach((b, i) => {
       if (ATTACKS.includes(b.action) && cast.length > 1) {
-        if (!b.target) b.target = cast.find((c) => c !== b.character) || '';
+        if (!b.target) b.target = [...sCast, ...cast].find((c) => c !== b.character) || '';
         const prev = out[out.length - 1];
         if (!(prev && prev.character === b.character && prev.move === 'toward')) {
           out.push({ character: b.character, action: 'run', line: '', move: 'toward', target: b.target, camera: '', duration: 1, reaction: null });
@@ -344,16 +358,38 @@ function normalizeScript(raw, castIds, idea = '', imageIds = []) {
     const bg = String(sc?.background || '').toLowerCase().trim();
     const bgOk = BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
     const cam = String(sc?.camera || '').toLowerCase();
-    const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 4)
-      .map((p) => ({ icon: String(p?.icon || '').toLowerCase(), at: PROP_POS.includes(p?.at) ? p.at : 'far_right' })).filter((p) => ICON_NAMES.includes(p.icon));
+    const propPos = (v, d) => (PROP_POS.includes(String(v)) ? String(v) : d);
+    const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 6).map((p) => {
+      const obj = String(p?.object || p?.icon || '').toLowerCase().replace(/[\s-]+/g, '_');
+      if (OBJECT_IDS.includes(obj)) {
+        const q = { object: obj, at: propPos(p?.at, 'far_right'), scale: clamp(Number(p?.scale) || 1, 0.5, 2.2) };
+        if (p?.to && PROP_POS.includes(String(p.to)) && p.to !== q.at) q.to = String(p.to);
+        return q;
+      }
+      return ICON_NAMES.includes(obj) ? { icon: obj, at: propPos(p?.at, 'far_right') } : null;
+    }).filter(Boolean);
+    // who is on screen: listed cast + everyone who acts in the scene
+    const onScreen = [...sCast];
+    const note = (id) => { if (id && cast.includes(id) && !onScreen.includes(id)) onScreen.push(id); };
+    beats.forEach((b) => { note(b.character); note(b.target); note(b.reaction?.character); });
+    const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
+    const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: castId(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 6);
     return {
       background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', caption: String(sc?.caption || '').slice(0, 48),
-      props, board: normBoard(sc?.board, imageIds), cards, beats,
+      props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
       layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };
   }).filter((s) => s.beats.length);
 
   if (!scenes.length) throw new Error('The AI returned a script with no scenes. Try again.');
+  if (!cast.length) addCast('tom');
+  scenes.forEach((sc) => { sc.beats.forEach((b) => { if (!sc.cast.includes(b.character)) sc.cast.push(b.character); }); if (!sc.cast.length) sc.cast = [cast[0]]; });
+  const outfits = {};
+  cast.forEach((id) => {
+    const o = rawOut(id) || {};
+    const hat = HAT3D.includes(o.hat) ? o.hat : null, held = HELD3D.includes(o.held) ? o.held : null;
+    if (hat || held) outfits[id] = { hat, held };
+  });
   return {
     title: String(raw?.title || 'Untitled Toon').slice(0, 80),
     logline: String(raw?.logline || idea).slice(0, 300),
@@ -366,7 +402,7 @@ async function generateScript({ idea, genre, length, cast, images, energy }) {
   const ids = images.map((i) => i.id);
   if (!hasGroqAccess()) {
     toast('No Groq key yet, so this is a demo script. Add your key in Settings for real AI scripts.', 'info', 6500);
-    return normalizeScript(demoScript(idea, cast, images), cast, idea, ids);
+    return normalizeScript(demoScript(idea, cast.length ? cast : ['teacher_woman', 'farmer'], images), cast, idea, ids);
   }
   const text = await groqChat([
     { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy) },
@@ -396,7 +432,8 @@ function demoScript(idea, cast, images) {
   if (images[0]) scenes.push({ background: 'sunset', camera: 'medium', layout: 'presenter', cards: [{ side: 'right', title: images[0].label, image: images[0].id }],
     beats: [beat(a, 'talk', 'And here is what it looks like.', { emotion: 'cheerful' }), beat(a, 'talk', 'Pretty neat, right?', { card: true })] });
   if (b) scenes.push({
-    background: 'farm', camera: 'wide', caption: 'Meanwhile on the farm', props: [{ icon: 'tree', at: 'far_left' }, { icon: 'house', at: 'far_right' }],
+    background: 'farm', camera: 'wide', caption: 'Meanwhile on the farm', cast: [a, b], extras: [{ id: 'cow' }, { id: 'goat' }],
+    props: [{ object: 'tree', at: 'far_left' }, { object: 'village_hut', at: 'far_right', scale: 1.3 }, { object: 'tractor', at: 'off_left', to: 'left', scale: 1.1 }],
     beats: [
       beat(a, 'talk', 'Did you hear all of that?', { target: b }),
       beat(b, 'surprised', 'Not a word. I was thinking about lunch.', { target: a }),
@@ -409,7 +446,7 @@ function demoScript(idea, cast, images) {
     title: 'Demo Toon', logline: short,
     master_prompt: `A short 2D cartoon. ${short} A friendly presenter looks at the viewer and explains the idea while three cards pop up beside them one by one, before a lighthearted scene on a farm with exaggerated reactions and quick comic timing.`,
     music: 'upbeat',
-    outfits: { [a]: { hat: 'graduation', held: 'pointer' }, ...(b ? { [b]: { hat: 'straw', held: 'hoe' } } : {}) },
+    cast: cast.slice(0, 2), outfits: {},
     scenes,
   };
 }
@@ -421,7 +458,7 @@ function demoScript(idea, cast, images) {
 const state = {
   settings: loadSettings(),
   user: null, authReady: false, projects: [], projectId: null,
-  cast: ['stick', 'bean'], genre: 'auto', length: 'standard',
+  cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
   voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5,
 };
@@ -982,24 +1019,32 @@ function onAuthChange(user) {
 
 /* ---------- Studio: composer ---------- */
 function scriptKeyNow() { return JSON.stringify([$('#idea').value.trim(), state.genre, state.length, state.cast, state.images.map((i) => [i.id, i.label])]); }
-const castFor = (script) => (script ? script.cast : state.cast).map((id) => ({ id, ...(script?.outfits?.[id] || {}) }));
+const castFor = (script) => (script ? script.cast : state.cast.length ? state.cast : DEFAULT_PREVIEW).map((id) => ({ id, ...(script?.outfits?.[id] || {}) }));
 
 function renderCast() {
-  $('#castGrid').innerHTML = CAST.map((c) => {
+  const q = state.castQuery.trim().toLowerCase();
+  const list = CAST.filter((c) => (state.castGroup === 'All' || c.group === state.castGroup) && (!q || `${c.name} ${c.role} ${c.group} ${c.id}`.toLowerCase().includes(q)));
+  $('#castGroups').innerHTML = ['All', ...CAST_GROUPS].map((g) => `<button type="button" class="chip ${g === state.castGroup ? 'on' : ''}" data-g="${esc(g)}">${esc(g)}</button>`).join('');
+  $('#castGrid').innerHTML = list.map((c) => {
     const idx = state.cast.indexOf(c.id);
     return `<button type="button" class="cast-card ${idx >= 0 ? 'on' : ''}" data-id="${c.id}" aria-pressed="${idx >= 0}">
       <span class="swatch" style="background:${c.color}">${esc(c.name[0])}</span>
       <span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>
       <span class="order">${idx + 1}</span>
     </button>`;
-  }).join('');
+  }).join('') || '<p class="muted" style="grid-column:1/-1;padding:8px">No characters match.</p>';
+  const n = state.cast.length;
+  $('#castHint').textContent = n ? `${n} pinned · AI adds the rest it needs` : `Auto · AI picks from all ${CAST.length} characters`;
+  $('#castClear').hidden = !n;
   if ($('#voiceGrid')) renderVoices();
 }
 
 function renderVoices() {
-  $('#voiceGrid').innerHTML = state.cast.map((id) => `<div class="vrow" data-id="${id}"><b style="color:${castById(id).color === '#5b6389' ? '#aab3d8' : castById(id).color}">${esc(castById(id).name)}</b>
+  const ids = (state.script?.cast || state.cast).filter(castById);
+  $('#voiceGrid').innerHTML = ids.length ? ids.map((id) => `<div class="vrow" data-id="${id}"><b style="color:${castById(id).color}">${esc(castById(id).name)}</b>
     <select aria-label="Voice for ${esc(castById(id).name)}">${VOICE_LIST.map((v) => `<option value="${v}" ${v === voiceFor(id) ? 'selected' : ''}>${v[0].toUpperCase() + v.slice(1)}</option>`).join('')}</select>
-    <button type="button" class="btn tiny" data-prev aria-label="Hear voice"><svg><use href="#i-play"/></svg></button></div>`).join('');
+    <button type="button" class="btn tiny" data-prev aria-label="Hear voice"><svg><use href="#i-play"/></svg></button></div>`).join('')
+    : '<p class="muted" style="margin:0">Each character gets a fitting voice automatically. Create a script to fine-tune them here.</p>';
 }
 let musicPreview = null;
 
@@ -1029,11 +1074,14 @@ function initComposer() {
   $('#castGrid').addEventListener('click', (e) => {
     const card = e.target.closest('.cast-card'); if (!card || state.busy) return;
     const id = card.dataset.id, i = state.cast.indexOf(id);
-    if (i >= 0) { if (state.cast.length === 1) return toast('Keep at least one character.'); state.cast.splice(i, 1); }
-    else { if (state.cast.length >= 5) return toast('Up to 5 characters per cartoon.'); state.cast.push(id); }
+    if (i >= 0) state.cast.splice(i, 1);
+    else { if (state.cast.length >= MAX_PINNED) return toast(`Pin up to ${MAX_PINNED} characters. The AI will add anyone else the story needs.`); state.cast.push(id); }
     renderCast();
     syncCast();
   });
+  $('#castSearch').addEventListener('input', (e) => { state.castQuery = e.target.value; renderCast(); });
+  $('#castGroups').addEventListener('click', (e) => { const b = e.target.closest('[data-g]'); if (!b) return; state.castGroup = b.dataset.g; renderCast(); });
+  $('#castClear').addEventListener('click', () => { if (state.busy) return; state.cast = []; renderCast(); syncCast(); });
   $$('.segmented').forEach((seg) => seg.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b || state.busy) return;
     $$('button', seg).forEach((x) => x.classList.toggle('on', x === b));
@@ -1196,11 +1244,11 @@ async function ensureScript({ force = false } = {}) {
   await Promise.allSettled(state.images.map((i) => i.uploading));
   setStatus('Writing the script…');
   const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })), energy: state.voiceEnergy });
-  state.script = script; state.scriptKey = key; state.projectId = null;
+  state.script = script; state.scriptKey = key; state.projectId = null; renderVoices();
   renderOutput();
   try {
     state.projectId = await backend.createProject({
-      idea, genre: state.genre, length: state.length, cast: script.cast,
+      idea, genre: state.genre, length: state.length, cast: script.cast, pinned: state.cast.slice(),
       title: script.title, logline: script.logline, script,
       images: state.images.filter((i) => i.url).map((i) => ({ id: i.id, label: i.label, url: i.url })),
       voices: { ...state.voices }, music: state.music,
@@ -1381,8 +1429,7 @@ function openVideo(p) {
 function openProject(p) {
   if (state.busy) return toast('Wait for the current render to finish.');
   $('#idea').value = p.idea || '';
-  state.cast = (p.cast || ['stick']).filter(castById).slice(0, 5);
-  if (!state.cast.length) state.cast = ['stick'];
+  state.cast = (p.pinned || []).map(castId).filter(Boolean).slice(0, MAX_PINNED);
   if (p.voices) state.voices = { ...state.voices, ...p.voices };
   if (p.music) state.music = p.music;
   $('#musicSel').value = state.music; renderVoices();
@@ -1448,7 +1495,7 @@ function initSettings() {
       if (!hasGroqAccess()) throw new Error('Add your Groq key (or a proxy URL) first.');
       if (state.settings.ttsProvider !== 'groq') throw new Error('Voices are set to browser mode. Switch to Groq text-to-speech to test the recordable voice.');
       audio.ensure();
-      const buf = await groqTTS('Hello! This is a voice test from Toonforge.', castById('stick'));
+      const buf = await groqTTS('Hello! This is a voice test from Toonforge.', castById('tom'));
       audio.play(buf);
       out.className = 'hint ok';
       out.textContent = `Voice works (${buf.duration.toFixed(1)} s of audio). You should have just heard it, and videos will include voices.`;
@@ -1470,7 +1517,12 @@ async function boot() {
     ]);
   } catch { /* fonts are optional */ }
   try {
-    stage = new Stage($('#stage'), { getLevel: () => audio.level(), sfx: (k) => audio.sfx?.play(k) });
+    let cast3d = null;
+    try {
+      const THREE = await Promise.race([loadThree(), new Promise((r) => setTimeout(() => r(null), 7000))]);
+      if (THREE) cast3d = new Cast3D(THREE, 1280, 720);
+    } catch (e) { console.warn('[toonforge] 3D unavailable, using 2D characters', e); cast3d = null; }
+    stage = new Stage($('#stage'), { getLevel: () => audio.level(), sfx: (k) => audio.sfx?.play(k), cast3d });
     stage.setCast(castFor(null));
     stage.setActive(true);
     stageReady = true;

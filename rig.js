@@ -7,13 +7,8 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const smooth = (x) => { x = clamp01(x); return x * x * (3 - 2 * x); };
 const lerp = (a, b, k) => a + (b - a) * k;
 
-export const CHARACTERS = [
-  { id: 'stick', name: 'Stick',   style: 'stick', color: '#1b1b22', fill: '#ffffff', accent: '#1b1b22', ink: '#1b1b22', role: 'The classic stickman' },
-  { id: 'bean',  name: 'Bean',    style: 'bean',  color: '#ff8a3d', fill: '#ffd2a8', accent: '#b8531a', ink: '#2a1408', role: 'Round, bouncy and loud' },
-  { id: 'bolt',  name: 'Bolt',    style: 'robot', color: '#3f66f0', fill: '#d5defc', accent: '#ffd23f', ink: '#16205a', role: 'Deadpan little robot' },
-  { id: 'cap',   name: 'Captain', style: 'hero',  color: '#1b1b22', fill: '#ffd9b0', accent: '#e63946', ink: '#1b1b22', role: 'Caped hero, big ego' },
-  { id: 'kit',   name: 'Kit',     style: 'cat',   color: '#d8457d', fill: '#ffd6e4', accent: '#8a2250', ink: '#3a0f22', role: 'Sassy cat with a tail' },
-];
+import { CHARACTERS } from './cast.js';
+export { CHARACTERS };
 
 export const ACTION_INFO = {
   idle: { loop: 1 }, walk: { loop: 1, move: 1, speed: 120 }, run: { loop: 1, move: 1, speed: 330 },
@@ -249,7 +244,7 @@ function drawFace(ctx, ch, p, hr) {
   ctx.stroke();
 }
 
-function drawExtra(ctx, p, head, t, hr) {
+export function drawExtra(ctx, p, head, t, hr) {
   if (!p.extra) return;
   if (p.extra === 'tear') { const k = (t * 0.9) % 1; dot(ctx, head.x - hr * 0.36, head.y + 6 + k * 34, 4 * (1 - k * 0.4), 'rgba(90,170,255,.9)'); }
   if (p.extra === 'steam') for (let i = 0; i < 2; i++) { const k = (t * 1.6 + i * 0.5) % 1; dot(ctx, head.x + (i ? 24 : -24), head.y - hr - 4 - k * 26, 6 + k * 8, `rgba(150,156,175,${0.75 - k * 0.75})`); }

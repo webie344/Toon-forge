@@ -128,7 +128,10 @@
         </div>
 
         <div class="field-group">
-          <span class="label">Cast <span class="muted">pick 1–5</span></span>
+          <span class="label">Cast <span class="muted" id="castHint">Auto</span> <button type="button" class="linkbtn" id="castClear" hidden>Clear pins</button></span>
+          <p class="muted" style="margin:0 0 8px;font-size:12.5px">The AI casts your story from policemen, students, villagers, kings, animals and more, and adds cars, houses and scenery. Pin favourites to make sure they appear.</p>
+          <input type="search" id="castSearch" class="cast-search" placeholder="Search characters…" aria-label="Search characters" autocomplete="off">
+          <div class="chips cast-groups" id="castGroups"></div>
           <div class="cast" id="castGrid"></div>
         </div>
 
@@ -294,6 +297,7 @@
 
 <div id="toasts" aria-live="polite"></div>
 
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

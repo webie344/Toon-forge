@@ -1,0 +1,57 @@
+/* Toonforge 3D cast renderer: draws every on-stage character with three.js into a transparent canvas
+   that the 2D stage then composites. If three.js cannot load, the stage keeps using the flat 2D rig. */
+import { createKit } from './puppet3d.js';
+import { CAST_BY_ID } from './cast.js';
+
+const HAT_DEFAULTS = {
+  straw: ['#e0b95e', '#c0392b'], cap: ['#3b82f6', '#1f3f99'], hardhat: ['#ffc933', '#ffc933'], chef: ['#ffffff', '#ffffff'], graduation: ['#2c3347', '#ffc933'], crown: ['#ffc933', '#ffc933'],
+  police_cap: ['#1f2d52', '#ffd23f'], cowboy: ['#8a5a33', '#5b3a22'], wizard: ['#3b4a9a', '#ffd84d'], beanie: ['#e5484d', '#ffffff'], fedora: ['#6b5030', '#2a1f12'], helmet: ['#4b5a2e', '#2f3a22'],
+  fire_helmet: ['#e5484d', '#ffd23f'], pirate: ['#1b1b1f', '#ffffff'], beret: ['#e5484d', '#e5484d'], boonie: ['#c9b46a', '#8a7a42'], tophat: ['#1b1b1f', '#7a1f3d'],
+};
+const PX = 112;              // pixels per metre at stage scale 1 (stage passes its own scale on top)
+
+export async function loadThree() {
+  try { return await import('three'); } catch (e) { console.warn('[toonforge] three.js unavailable, using 2D characters', e); return null; }
+}
+
+export class Cast3D {
+  constructor(THREE, W, H, renderer = null) {
+    this.T = THREE; this.W = W; this.H = H; this.kit = createKit(THREE);
+    this.renderer = renderer || new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio?.(1); this.renderer.setSize(W, H, false); this.renderer.setClearColor?.(0x000000, 0);
+    this.canvas = this.renderer.domElement;
+    this.scene = new THREE.Scene();
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0bd, 1.9));
+    const d = new THREE.DirectionalLight(0xffffff, 2.1); d.position.set(-420, 640, 900); this.scene.add(d);
+    const r = new THREE.DirectionalLight(0xbfd6ff, 0.9); r.position.set(500, 200, -300); this.scene.add(r);
+    this.camera = new THREE.OrthographicCamera(0, W, 0, -H, -3000, 3000); this.camera.position.set(0, 0, 1000);
+    this.puppets = new Map();
+  }
+
+  puppetFor(id, hat, slot = '') {
+    const key = `${id}|${hat || ''}|${slot}`; let p = this.puppets.get(key); if (p) return p;
+    const c = CAST_BY_ID.get(id); if (!c) return null;
+    const look = { ...c.look };
+    if (hat && hat !== look.hat) { const d = HAT_DEFAULTS[hat] || ['#3b82f6', '#ffc933']; look.hat = hat; look.hatC = d[0]; look.hat2 = d[1]; }
+    p = new this.kit.Puppet(look); p.root.visible = false; this.scene.add(p.root); this.puppets.set(key, p); return p;
+  }
+
+  /** items: [{id, x, y, scale, flip, action, t, mouth, emotion, energy, gaze, aim, held, hat, facing, z}] ; cam {cx,cy,z} */
+  render(items, cam) {
+    const { W, H } = this, z = cam.z, c = this.camera;
+    c.left = cam.cx - W / (2 * z); c.right = cam.cx + W / (2 * z); c.top = -(cam.cy - H / (2 * z)); c.bottom = -(cam.cy + H / (2 * z)); c.updateProjectionMatrix?.();
+    for (const p of this.puppets.values()) p.root.visible = false;
+    const heads = [];
+    items.forEach((it, i) => {
+      const p = this.puppetFor(it.id, it.hat, it.slot); if (!p) return;
+      const k = PX * (it.scale || 1) * p.sc, front = it.facing === 'front', yaw = front ? 0.42 : (it.yaw ?? 0.8);
+      const headYaw = front ? (it.flip ? 1 : -1) * yaw * 0.9 : (it.flip ? 1 : -1) * 0.22;
+      p.root.visible = true; p.root.scale.setScalar(k);
+      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front });
+      p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
+      heads.push({ id: it.id, slot: it.slot, pose, p });
+    });
+    this.renderer.render(this.scene, c);
+    return heads.map(({ id, slot, pose, p }) => { const e = p.j.head.matrixWorld.elements; return { id, slot, pose, x: e[12], y: -e[13], r: 0.13 * p.O.hk * p.root.scale.x }; });
+  }
+}
