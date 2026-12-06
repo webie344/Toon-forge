@@ -422,3 +422,8 @@ input[type=range] { padding: 0; accent-color: var(--accent); background: transpa
 #paneEdit .ed-tools .btn { padding: 4px 9px; }
 .series .check input { width: auto; flex: none; margin: 0; }
 .series .check { justify-content: flex-start; }
+
+.ref-strip { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.ref-strip figure { margin: 0; flex: none; text-align: center; }
+.ref-strip img { height: 56px; border-radius: 8px; display: block; border: 1px solid var(--line-soft); }
+.ref-strip figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; }

@@ -21,12 +21,15 @@ export class Cast3D {
     this.renderer.setPixelRatio?.(1); this.renderer.setSize(W, H, false); this.renderer.setClearColor?.(0x000000, 0);
     this.canvas = this.renderer.domElement;
     this.scene = new THREE.Scene();
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0bd, 1.9));
-    const d = new THREE.DirectionalLight(0xffffff, 2.1); d.position.set(-420, 640, 900); this.scene.add(d);
-    const r = new THREE.DirectionalLight(0xbfd6ff, 0.9); r.position.set(500, 200, -300); this.scene.add(r);
+    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0bd, 1.3));
+    const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(-420, 640, 900); this.scene.add(d);
+    const r = new THREE.DirectionalLight(0xbfd6ff, 0.8); r.position.set(500, 200, -300); this.scene.add(r);
     this.camera = new THREE.OrthographicCamera(0, W, 0, -H, -3000, 3000); this.camera.position.set(0, 0, 1000);
     this.puppets = new Map();
   }
+
+  /** forget cached puppets (after custom characters change) */
+  reset() { for (const p of this.puppets.values()) this.scene.remove(p.root); this.puppets.clear(); }
 
   puppetFor(id, hat, slot = '') {
     const key = `${id}|${hat || ''}|${slot}`; let p = this.puppets.get(key); if (p) return p;
@@ -48,12 +51,17 @@ export class Cast3D {
       const k = PX * (it.scale || 1) * p.sc, front = it.facing === 'front', yaw = front ? 0.42 : (it.yaw ?? 0.8);
       const headYaw = front ? (it.flip ? 1 : -1) * yaw * 0.9 : (it.flip ? 1 : -1) * 0.22;
       p.root.visible = true; p.root.scale.setScalar(k);
-      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front });
+      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front, motion: it.motion, viseme: it.viseme });
       p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
       p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
-      heads.push({ id: it.id, slot: it.slot, pose, p });
+      heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip });
     });
     this.renderer.render(this.scene, c);
-    return heads.map(({ id, slot, pose, p }) => { const e = p.j.head.matrixWorld.elements; return { id, slot, pose, x: e[12], y: -e[13], r: 0.13 * p.O.hk * p.root.scale.x }; });
+    const JN = ['hips', 'neck', 'head', 'uaL', 'uaR', 'faL', 'faR', 'hL', 'hR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR'];
+    return heads.map(({ id, slot, pose, p, flip }) => {
+      const e = p.j.head.matrixWorld.elements, joints = {};
+      for (const n of JN) { const m = p.j[n]?.matrixWorld?.elements; if (m) joints[n] = [m[12], -m[13]]; }
+      return { id, slot, pose, flip, joints, x: e[12], y: -e[13], r: 0.13 * p.O.hk * p.root.scale.x };
+    });
   }
 }

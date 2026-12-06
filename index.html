@@ -119,6 +119,16 @@
         </div>
 
         <div class="field-group">
+          <span class="label">Art style <span class="muted">the AI can switch it per scene</span></span>
+          <select id="lookSel" class="cast-search" aria-label="Art style" style="margin:0">
+            <option value="auto">Auto · the AI picks the look</option>
+            <option value="puppet">3D puppets</option><option value="stickman">Stickman</option><option value="comic">Comic book</option>
+            <option value="sketch">Pencil sketch</option><option value="noir">Film noir</option><option value="pixel">Pixel art</option>
+            <option value="neon">Neon</option><option value="retro">Retro VHS</option><option value="dream">Dreamy</option><option value="storybook">Storybook</option>
+          </select>
+        </div>
+
+        <div class="field-group">
           <span class="label">Length</span>
           <div class="segmented" data-seg="length">
             <button type="button" data-value="short">Short · 2 scenes</button>
@@ -159,6 +169,38 @@
             <input type="range" id="musicVol" min="0" max="1" step="0.05" value="0.5" aria-label="Music volume">
           </div>
         </div>
+
+        <div class="field-group" id="refGroup">
+          <span class="label">Reference video <span class="muted">optional</span></span>
+          <div id="refInfo" hidden>
+            <div class="ref-strip" id="refStrip"></div>
+            <p class="hint" id="refSummary" style="margin:6px 0"></p>
+            <div class="segmented" data-seg="refMode" style="margin-bottom:6px">
+              <button type="button" data-value="exact" class="on">Same story, my cast</button>
+              <button type="button" data-value="story">Same structure, new story</button>
+            </div>
+            <button type="button" class="linkbtn" id="refClear" style="margin:0">Remove video</button>
+          </div>
+          <label class="btn soft wide upload" id="refPick"><input type="file" id="refInput" accept="video/*" hidden>+ Choose a video to copy</label>
+          <p class="hint" id="refHint">Reads the scene cuts, timing, speech and visuals on your device. Your cartoon follows its structure with your own cast. Use "Your idea" to say what to change.</p>
+        </div>
+
+        <details class="field-group" id="aiBridge">
+          <summary class="label" style="cursor:pointer">Use Claude or ChatGPT instead <span class="muted">best for copying a video exactly</span></summary>
+          <p class="hint" style="margin:8px 0">A bigger AI can draw custom scenery, invent characters and direct the movement. 1) Copy the prompt (and download the storyboard picture if you use a reference video). 2) Open Claude or ChatGPT, attach the storyboard picture, paste the prompt and send. 3) Paste its answer below.</p>
+          <div class="actions" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
+            <button type="button" class="btn soft" id="brCopy">Copy prompt</button>
+            <button type="button" class="btn soft" id="brTxt">Download prompt</button>
+            <button type="button" class="btn soft" id="brSheet" hidden>Download storyboard</button>
+            <a class="btn soft" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
+            <a class="btn soft" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">Open ChatGPT</a>
+          </div>
+          <textarea id="brPaste" rows="4" class="cast-search" style="width:100%;box-sizing:border-box;resize:vertical" placeholder="Paste the AI's answer here (the JSON), or choose the file it made…"></textarea>
+          <div class="actions" style="gap:6px;margin-top:6px">
+            <label class="btn soft upload"><input type="file" id="brFile" accept=".json,.txt,application/json,text/plain" hidden>Choose file</label>
+            <button type="button" class="btn primary grow" id="brUse">Use this script</button>
+          </div>
+        </details>
 
         <div class="field-group">
           <span class="label">Your images <span class="muted">optional, up to 4</span></span>

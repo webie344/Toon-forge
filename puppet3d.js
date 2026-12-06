@@ -3,6 +3,7 @@
    Animation reuses the 2D pose solver (rig.getPose) and maps it onto the 3D joints.
    All geometry is generated here in plain JS, so only a few THREE classes are needed. */
 import { getPose } from './rig.js';
+import { applyMotion } from './choreo.js';
 
 const { sin, cos, PI, max, min, abs } = Math;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -35,13 +36,18 @@ function lathe(profile, seg = 12) {
   for (let s = 0; s < seg; s++) for (let k = 0; k < m - 1; k++) { const a = s * m + k, b = (s + 1) * m + k; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   return { p, n, i: idx };
 }
-function box() {
-  const p = [], n = [], idx = [];
-  const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 1, 0], [0, 0, -1]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [0, 0, -1], [1, 0, 0]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]]];
+function box(r = 0.2) {
+  // rounded cube: every face is an 8x8 grid pulled onto a rounded surface (soft, cartoon-like edges)
+  const p = [], n = [], idx = [], K = [-0.5, -0.5 + r * 0.3, -0.5 + r * 0.7, -0.5 + r, 0.5 - r, 0.5 - r * 0.7, 0.5 - r * 0.3, 0.5], m = K.length, lo = -0.5 + r, hi = 0.5 - r;
+  const faces = [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]];
   for (const [nn, u, v] of faces) {
     const b = p.length / 3;
-    for (const [su, sv] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { p.push((nn[0] + u[0] * su + v[0] * sv) * 0.5, (nn[1] + u[1] * su + v[1] * sv) * 0.5, (nn[2] + u[2] * su + v[2] * sv) * 0.5); n.push(...nn); }
-    idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    for (let a = 0; a < m; a++) for (let c = 0; c < m; c++) {
+      const q = [0, 0, 0]; for (let k = 0; k < 3; k++) q[k] = nn[k] * 0.5 + u[k] * K[a] + v[k] * K[c];
+      const inn = q.map((x) => Math.min(hi, Math.max(lo, x))); let d = q.map((x, k) => x - inn[k]); const l = Math.hypot(...d) || 1; d = d.map((x) => x / l);
+      p.push(inn[0] + d[0] * r, inn[1] + d[1] * r, inn[2] + d[2] * r); n.push(d[0], d[1], d[2]);
+    }
+    for (let a = 0; a < m - 1; a++) for (let c = 0; c < m - 1; c++) { const i0 = b + a * m + c, i1 = i0 + 1, i2 = i0 + m, i3 = i2 + 1; idx.push(i0, i2, i1, i1, i2, i3); }
   }
   return { p, n, i: idx };
 }
@@ -56,9 +62,9 @@ function torus(tube, arc = PI * 2) {
 }
 function prim(kind, a = 0, b = 0) {
   const key = `${kind}|${a}|${b}`; let g = PR.get(key); if (g) return g;
-  if (kind === 's') g = lathe(Array.from({ length: 9 }, (_, k) => { const t = -PI / 2 + (k / 8) * PI; return [cos(t), sin(t)]; }), 12);
+  if (kind === 's') g = lathe(Array.from({ length: 13 }, (_, k) => { const t = -PI / 2 + (k / 12) * PI; return [cos(t), sin(t)]; }), 16);
   else if (kind === 'h') g = lathe(Array.from({ length: 8 }, (_, k) => { const t = a * (1 - k / 7); return [sin(t), cos(t)]; }), 14);   // cap, a = theta length
-  else if (kind === 'y') g = lathe([[0, -0.5], [1, -0.5], [1, 0.5], [0, 0.5]], 14);
+  else if (kind === 'y') g = lathe([[0, -0.5], [0.94, -0.5], [1, -0.46], [1, 0.46], [0.94, 0.5], [0, 0.5]], 18);
   else if (kind === 'k') g = lathe([[1, -0.5], [0.001, 0.5]], 9);
   else if (kind === 'b') g = box();
   else if (kind === 't') g = torus(a || 0.12, b || PI * 2);
@@ -66,6 +72,14 @@ function prim(kind, a = 0, b = 0) {
     const pts = []; for (let k = 0; k <= 4; k++) { const t = -PI / 2 + (k / 4) * (PI / 2); pts.push([cos(t) * a, sin(t) * a - b / 2]); }
     for (let k = 0; k <= 4; k++) { const t = (k / 4) * (PI / 2); pts.push([cos(t) * a, sin(t) * a + b / 2]); }
     g = lathe(pts, 10);
+  }
+  // make every triangle wind counter-clockwise outward (the inked outline hull relies on it)
+  const I = g.i;
+  for (let k = 0; k < I.length; k += 3) {
+    const [i0, i1, i2] = [I[k] * 3, I[k + 1] * 3, I[k + 2] * 3], P = g.p, e1 = [P[i1] - P[i0], P[i1 + 1] - P[i0 + 1], P[i1 + 2] - P[i0 + 2]], e2 = [P[i2] - P[i0], P[i2 + 1] - P[i0 + 1], P[i2 + 2] - P[i0 + 2]];
+    const cx = e1[1] * e2[2] - e1[2] * e2[1], cy = e1[2] * e2[0] - e1[0] * e2[2], cz = e1[0] * e2[1] - e1[1] * e2[0];
+    const nx = g.n[i0] + g.n[i1] + g.n[i2], ny = g.n[i0 + 1] + g.n[i1 + 1] + g.n[i2 + 1], nz = g.n[i0 + 2] + g.n[i1 + 2] + g.n[i2 + 2];
+    if (cx * nx + cy * ny + cz * nz < 0) { const t = I[k + 1]; I[k + 1] = I[k + 2]; I[k + 2] = t; }
   }
   PR.set(key, g); return g;
 }
@@ -101,7 +115,7 @@ class PB {
   }
 }
 
-const HK = 1.45;            // head is drawn bigger than life so faces read at video size
+const HK = 1.68;            // head is drawn bigger than life so faces read at video size
 const H0 = 0.99;            // hip height when standing
 
 /* ---------- looks: defaults ---------- */
@@ -361,7 +375,24 @@ export const HAT3D = Object.keys(HATS);
 export function createKit(THREE) {
   const matCache = {};
   const mat = (key, make) => matCache[key] || (matCache[key] = make());
-  const puppetMat = () => mat('p', () => new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const puppetMat = () => mat('p', () => {
+    try {                                     // cel shading: 3 hard light bands, like a hand-inked cartoon
+      const d = new Uint8Array([120, 120, 120, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
+      const gm = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); gm.minFilter = gm.magFilter = THREE.NearestFilter; gm.generateMipmaps = false; gm.needsUpdate = true;
+      return new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gm, side: THREE.DoubleSide });
+    } catch (e) { return new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); }
+  });
+  const inkMat = () => mat('ink', () => new THREE.MeshBasicMaterial({ color: '#1d1626', side: THREE.BackSide }));
+  /** inverted-hull outline: same mesh pushed out along smoothed normals and drawn back-faces only -> thick black cartoon line */
+  const outlineOf = (geo, w) => {
+    const P = geo.attributes.position.array, N = geo.attributes.normal.array, acc = new Map(), key = (k) => Math.round(P[k] * 2000) + ',' + Math.round(P[k + 1] * 2000) + ',' + Math.round(P[k + 2] * 2000);
+    for (let k = 0; k < P.length; k += 3) { const q = key(k); let a = acc.get(q); if (!a) acc.set(q, a = [0, 0, 0]); a[0] += N[k]; a[1] += N[k + 1]; a[2] += N[k + 2]; }
+    const out = new Float32Array(P.length);
+    for (let k = 0; k < P.length; k += 3) { const a = acc.get(key(k)), l = Math.hypot(a[0], a[1], a[2]) || 1; out[k] = P[k] + a[0] / l * w; out[k + 1] = P[k + 1] + a[1] / l * w; out[k + 2] = P[k + 2] + a[2] / l * w; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+    g.setIndex(geo.index); return g;
+  };
+  const inked = (geo, w, host) => { const me = new THREE.Mesh(outlineOf(geo, w), inkMat()); me.frustumCulled = false; host.add(me); return me; };
   const basic = (col) => mat('b' + col, () => new THREE.MeshBasicMaterial({ color: col }));
   const sphere = () => { const g = new PB(THREE).E('#ffffff', 0, 0, 0, 1, 1, 1).geometry(); return g; };
   const SPH = sphere();
@@ -382,9 +413,9 @@ export function createKit(THREE) {
       mk('uaL', j.chest, -0.235 * bk, 0.335, 0); mk('uaR', j.chest, 0.235 * bk, 0.335, 0); mk('faL', j.uaL, 0, -0.3, 0); mk('faR', j.uaR, 0, -0.3, 0); mk('hL', j.faL, 0, -0.28, 0); mk('hR', j.faR, 0, -0.28, 0);
       mk('thL', j.hips, -0.1, -0.02, 0); mk('thR', j.hips, 0.1, -0.02, 0); mk('shL', j.thL, 0, -0.46, 0); mk('shR', j.thR, 0, -0.46, 0); mk('ftL', j.shL, 0, -0.44, 0); mk('ftR', j.shR, 0, -0.44, 0);
       const m = puppetMat(); this.parts = {};
-      const add = (n, geo) => { const me = new THREE.Mesh(geo, m); me.frustumCulled = false; j[n].add(me); this.parts[n] = me; return me; };
+      const add = (n, geo, ow = 0.011) => { const me = new THREE.Mesh(geo, m); me.frustumCulled = false; j[n].add(me); this.parts[n] = me; me.userData.ink = inked(geo, ow, j[n]); return me; };
       add('hips', buildHips(L, O)); add('chest', buildChest(L, O));
-      const head = add('head', buildHead(L, O)); head.scale.setScalar(O.hk);
+      const head = add('head', buildHead(L, O), 0.0085); head.scale.setScalar(O.hk); head.userData.ink.scale.setScalar(O.hk);
       const aR = buildArm(L, O, 'r'), aL = buildArm(L, O, 'l'); add('uaR', aR[0]); add('faR', aR[1]); add('hR', aR[2]); add('uaL', aL[0]); add('faL', aL[1]); add('hL', aL[2]);
       const lR = buildLeg(L, O, 'r'), lL = buildLeg(L, O, 'l'); add('thR', lR[0]); add('shR', lR[1]); add('ftR', lR[2]); add('thL', lL[0]); add('shL', lL[1]); add('ftL', lL[2]);
       if (L.cape) { const cg = new PB(THREE).B(L.cape, 0, -0.38, 0, 0.42 * bk, 0.84, 0.03).B(shade(L.cape, 0.7), 0, 0.0, 0.0, 0.46 * bk, 0.05, 0.06); this.cape = new THREE.Mesh(cg.geometry(), m); this.cape.position.set(0, 0.42, 0.16 * bk); this.cape.frustumCulled = false; j.chest.add(this.cape); }
@@ -396,19 +427,20 @@ export function createKit(THREE) {
     }
     buildFace(head) {
       const L = this.look, F = this.F = {};
-      const robot = L.animal === 'robot', ez = robot ? -0.103 : -0.098, ex = 0.04, ey = 0.026, mz = L.mouthZ ?? (L.animal && L.animal !== 'alien' && L.animal !== 'robot' && !['rabbit'].includes(L.animal) ? -0.128 : -0.099), my = L.mouthY ?? -0.072;
+      const robot = L.animal === 'robot', ez = robot ? -0.103 : -0.098, ex = 0.052, ey = 0.02, mz = L.mouthZ ?? (L.animal && L.animal !== 'alien' && L.animal !== 'robot' && !['rabbit'].includes(L.animal) ? -0.128 : -0.099), my = L.mouthY ?? -0.072;
       const eyeW = robot ? L.hat2 : L.animal === 'alien' ? '#10141a' : '#fbfaf7', pupC = robot ? '#10141a' : L.animal === 'alien' ? '#6dffb0' : L.eyeC;
       const sx = L.animal === 'alien' ? 1.5 : 1;
       F.eyes = []; F.pupils = []; F.lids = []; F.brows = [];
       for (const s of [-1, 1]) {
         const g = new THREE.Group(); g.position.set(s * ex * (L.animal === 'alien' ? 1.15 : 1), ey, ez); head.add(g);
-        const w = new THREE.Mesh(robot ? boxGeo : SPH, basic(eyeW)); w.scale.set(0.03 * sx, 0.036 * sx, 0.014); g.add(w);
-        const pu = new THREE.Mesh(SPH, basic(pupC)); pu.scale.set(0.0145 * sx, 0.0175 * sx, 0.01); pu.position.set(0, 0, -0.008); g.add(pu);
-        const lid = new THREE.Mesh(boxGeo, basic('#2a1a10')); lid.scale.set(0.044, 0.008, 0.012); lid.position.set(0, 0, -0.01); lid.visible = false; g.add(lid);
-        const hl = new THREE.Mesh(SPH, basic('#ffffff')); hl.scale.setScalar(0.005); hl.position.set(0.006, 0.007, -0.0145); g.add(hl); pu.userData.hl = hl;
+        const w = new THREE.Mesh(robot ? boxGeo : SPH, basic(eyeW)); w.scale.set(0.04 * sx, 0.05 * sx, 0.02); g.add(w);
+        const pu = new THREE.Mesh(SPH, basic(pupC)); pu.scale.set(0.024 * sx, 0.032 * sx, 0.012); pu.position.set(0, 0, -0.012); g.add(pu);
+        const lid = new THREE.Mesh(boxGeo, basic('#2a1a10')); lid.scale.set(0.06, 0.009, 0.014); lid.position.set(0, 0, -0.01); lid.visible = false; g.add(lid);
+        const hl = new THREE.Mesh(SPH, basic('#ffffff')); hl.scale.set(0.0085, 0.0095, 0.004); hl.position.set(0.007, 0.011, -0.0235); g.add(hl); pu.userData.hl = hl;
+        const h2 = new THREE.Mesh(SPH, basic('#ffffff')); h2.scale.setScalar(0.0038); h2.position.set(-0.007, -0.009, -0.0235); g.add(h2); pu.userData.h2 = h2;
         F.eyes.push(g); F.pupils.push(pu); F.lids.push(lid); g.userData = { w, s, pu, lid };
         const br = new THREE.Mesh(boxGeo, basic(L.animal === 'alien' || robot ? '#00000000' : shade(L.hairC && L.hair !== 'none' ? L.hairC : '#3a2a20', 1)));
-        br.scale.set(0.05, 0.011, 0.012); br.position.set(s * ex, ey + 0.045, ez); br.visible = !(robot || L.animal === 'alien'); head.add(br); F.brows.push(br);
+        br.scale.set(0.062, 0.014, 0.014); br.position.set(s * ex, ey + 0.066, ez - 0.006); br.visible = !(robot || L.animal === 'alien'); head.add(br); F.brows.push(br);
       }
       const mg = new THREE.Group(); mg.position.set(0, my, mz); head.add(mg); F.mouth = mg;
       const ink = robot ? L.hat2 : '#5a1f26';
@@ -416,18 +448,20 @@ export function createKit(THREE) {
       F.smile = new THREE.Mesh(arcGeo, basic(ink)); F.smile.scale.set(0.034, 0.034, 0.012); F.smile.rotation.z = PI; F.smile.position.y = 0.016; mg.add(F.smile);
       F.frown = new THREE.Mesh(arcGeo, basic(ink)); F.frown.scale.set(0.03, 0.03, 0.012); F.frown.position.y = -0.016; mg.add(F.frown);
       F.open = new THREE.Mesh(SPH, basic('#4a1620')); F.open.scale.set(0.03, 0.02, 0.012); mg.add(F.open);
+      F.teeth = new THREE.Mesh(boxGeo, basic('#ffffff')); F.teeth.scale.set(0.03, 0.007, 0.004); F.teeth.visible = false; mg.add(F.teeth);
       F.tongue = new THREE.Mesh(SPH, basic('#ff7d96')); F.tongue.scale.set(0.02, 0.008, 0.006); F.tongue.position.set(0, -0.006, -0.008); mg.add(F.tongue);
     }
     setHeld(name) {
       if (name === this.heldName) return; this.heldName = name;
       if (this.held) { this.held.parent && this.held.parent.remove(this.held); this.held = null; }
       const g = name && buildHeld(THREE, name); if (!g) return;
-      const me = new THREE.Mesh(g, puppetMat()); me.frustumCulled = false; this.held = new THREE.Group(); this.held.add(me); this.held.userData.mesh = me;
+      const me = new THREE.Mesh(g, puppetMat()); me.frustumCulled = false; this.held = new THREE.Group(); this.held.add(me); inked(g, 0.008, this.held); this.held.userData.mesh = me;
     }
     /* maps the 2D pose solver output onto 3D joints. near = which side is the camera-side arm/leg. */
     pose(action, t, fx, opt = {}) {
       const { flip = false, mouth = null, yaw = 0.5, headYaw = 0, gaze = null, held = null } = opt;
       const p = getPose(action, t, fx), j = this.j, L = this.look, nearR = !flip;
+      if (opt.motion) applyMotion(p, opt.motion, opt.motion.t);
       if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; p.lift += mouth * 2.4; p.tilt += sin(t * 9) * mouth * 0.03; }
       const leg = (l) => 0.46 * cos(l[0]) + 0.44 * cos(l[0] - l[1]);
       const down = max(leg(p.lL), leg(p.lR)) + 0.085;
@@ -446,37 +480,51 @@ export function createKit(THREE) {
       this.setHeld(held);
       if (this.held) { const hb = j[nearR ? 'hR' : 'hL']; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(-1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
       // face
-      this.applyFace(p, t, gaze);
+      this.applyFace(p, t, gaze, opt.viseme);
+      if (this._act !== action) { if (this._act !== undefined) { this._age = 0; this._popA = 1; } this._act = action; }
       return p;
     }
-    applyFace(p, t, gaze) {
-      const F = this.F, mode = p.eyes;
+    applyFace(p, t, gaze, vis) {
+      const F = this.F, mode = p.eyes, alien = this.look.animal === 'alien' ? 1.5 : 1;
       const blink = (Math.floor(t * 0.7 + this.t) % 5 === 0 && (t * 0.7 + this.t) % 1 < 0.1) ? 0.1 : 1;
-      let es = mode === 'wide' ? 1.3 : mode === 'angry' ? 0.8 : mode === 'sad' ? 0.88 : 1;
+      const es = mode === 'wide' ? 1.32 : mode === 'angry' ? 0.78 : mode === 'sad' ? 0.9 : mode === 'ouch' ? 1.1 : 1;
       const lid = mode === 'closed' || mode === 'happy' || mode === 'x' || mode === 'ouch';
+      const gx = gaze == null ? 0 : (typeof gaze === 'number' ? gaze : gaze.x || 0), gy = gaze && gaze.y ? gaze.y : 0;
       for (let i = 0; i < 2; i++) {
-        const g = F.eyes[i], u = g.userData; u.w.visible = !lid; u.pu.visible = !lid; u.lid.visible = lid;
-        u.w.scale.y = 0.036 * es * blink * (u.w.geometry === undefined ? 1 : 1) * (this.look.animal === 'alien' ? 1.5 : 1);
-        u.pu.position.x = (gaze == null ? 0.0 : gaze * 0.012) * 1; u.pu.userData.hl.position.x = u.pu.position.x + 0.006;
-        u.lid.rotation.z = mode === 'happy' ? 0 : 0; u.lid.position.y = mode === 'happy' ? 0.006 : 0;
-        u.lid.scale.y = mode === 'happy' ? 0.014 : 0.008;
+        const g = F.eyes[i], u = g.userData; u.w.visible = !lid; u.pu.visible = !lid; u.lid.visible = lid; u.pu.userData.hl.visible = u.pu.userData.h2.visible = !lid;
+        u.w.scale.y = 0.05 * es * blink * alien; u.w.scale.x = 0.04 * alien * (mode === 'angry' ? 1.05 : 1);
+        const ps = mode === 'wide' ? 0.7 : mode === 'angry' ? 0.9 : 1; u.pu.scale.set(0.024 * alien * ps, 0.032 * alien * ps, 0.012);
+        u.pu.position.x = gx * 0.012; u.pu.position.y = gy * 0.012; u.pu.userData.hl.position.x = u.pu.position.x + 0.007; u.pu.userData.hl.position.y = u.pu.position.y + 0.011; u.pu.userData.h2.position.x = u.pu.position.x - 0.007; u.pu.userData.h2.position.y = u.pu.position.y - 0.009;
+        u.lid.position.y = mode === 'happy' ? 0.008 : 0; u.lid.scale.y = mode === 'happy' ? 0.016 : 0.009;
+        u.lid.rotation.z = mode === 'happy' ? (u.s * 0.0) : 0;
       }
-      const tilt = (mode === 'angry' ? 1 : mode === 'sad' ? -1 : p.bt || 0), raise = p.brow || 0;
+      const tilt = (mode === 'angry' ? 1.25 : mode === 'sad' ? -1.15 : p.bt || 0), raise = p.brow || 0;
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1, b = F.brows[i];
-        b.position.y = 0.026 + 0.045 + raise * 0.02 + (mode === 'angry' ? -0.008 : 0) + (mode === 'wide' ? 0.014 : 0);
-        b.rotation.z = -s * tilt * 0.45;
+        b.position.y = 0.02 + 0.066 + raise * 0.026 + (mode === 'angry' ? -0.016 : 0) + (mode === 'sad' ? 0.004 : 0) + (mode === 'wide' ? 0.022 : 0);
+        b.rotation.z = -s * tilt * 0.5;
       }
-      // mouth
+      // mouth: visemes (A E O U M F) while speaking, emotion shapes otherwise
       const m = p.mouth, md = p.mood;
-      F.line.visible = F.smile.visible = F.frown.visible = F.open.visible = F.tongue.visible = false;
-      if (md === 'laugh') { F.open.visible = F.tongue.visible = true; F.open.scale.set(0.044, 0.02 + m * 0.03, 0.012); F.open.position.y = -0.01; F.tongue.position.y = -0.016; }
-      else if (m > 0.08) { F.open.visible = true; F.open.position.y = 0; F.open.scale.set(0.026 + m * 0.01, 0.008 + m * 0.034, 0.012); if (m > 0.4) { F.tongue.visible = true; F.tongue.position.y = -0.008 - m * 0.006; } }
-      else if (md === 'o') { F.open.visible = true; F.open.position.y = 0; F.open.scale.set(0.015, 0.02, 0.012); }
+      F.line.visible = F.smile.visible = F.frown.visible = F.open.visible = F.tongue.visible = F.teeth.visible = false; F.line.rotation.z = 0; F.line.scale.set(0.05, 0.008, 0.01);
+      const open = (w, h, y = 0, tongue = true, teeth = false) => { F.open.visible = true; F.open.position.y = y; F.open.scale.set(w, h, 0.012); if (tongue) { F.tongue.visible = true; F.tongue.position.y = y - h * 0.55; F.tongue.scale.set(w * 0.62, Math.max(0.004, h * 0.34), 0.006); } if (teeth) { F.teeth.visible = true; F.teeth.position.y = y + h * 0.78; F.teeth.scale.set(w * 0.8, 0.007, 0.004); } };
+      if (md === 'laugh') open(0.05, 0.026 + m * 0.034, -0.01, true, true);
+      else if (m > 0.08 && vis) {
+        const a = 0.3 + m * 0.7;
+        if (vis === 'A') open(0.032, 0.012 + a * 0.044, 0, true, a > 0.5);
+        else if (vis === 'E') open(0.048, 0.01 + a * 0.016, 0, false, true);
+        else if (vis === 'O') open(0.02, 0.016 + a * 0.028, 0, false);
+        else if (vis === 'U') open(0.014, 0.012 + a * 0.016, 0, false);
+        else if (vis === 'F') { F.line.visible = true; F.line.scale.set(0.044, 0.01, 0.01); F.teeth.visible = true; F.teeth.position.y = 0.004; F.teeth.scale.set(0.032, 0.008, 0.004); }
+        else { F.line.visible = true; F.line.scale.set(0.044, 0.007, 0.01); }                        // M / B / P: lips closed
+      }
+      else if (m > 0.08) open(0.026 + m * 0.012, 0.008 + m * 0.04, 0, m > 0.4, m > 0.55);
+      else if (md === 'o') open(0.016, 0.022, 0, false);
       else if (md === 'smile') F.smile.visible = true;
       else if (md === 'sad') F.frown.visible = true;
-      else if (md === 'angry') { F.line.visible = true; F.line.rotation.z = 0.0; }
+      else if (md === 'angry') { F.line.visible = true; }
       else F.line.visible = true;
+      if (md === 'smile' && mode === 'happy') { F.smile.scale.set(0.044, 0.044, 0.012); } else F.smile.scale.set(0.034, 0.034, 0.012);
     }
     /** Critically-damped smoothing of every joint towards the pose just applied, so actions blend instead of snapping. */
     smooth(dt, fresh) {
@@ -490,6 +538,20 @@ export function createKit(THREE) {
         if (o === this.pivot) { st.sx += (s.x - st.sx) * k; st.sy += (s.y - st.sy) * k; st.sz += (s.z - st.sz) * k; s.x = st.sx; s.y = st.sy; s.z = st.sz; }
         if (hip) { st.py += (o.position.y - st.py) * k; o.position.y = st.py; }
       }
+      this.squash(dt || 0.016, fresh);
+    }
+    /** automatic squash & stretch: stretch while rising/falling fast, squash on landing, springy pop whenever the action changes */
+    squash(dt, fresh) {
+      dt = Math.min(Math.max(dt, 0.004), 0.06);
+      const y = this.j.hips.position.y, vy = fresh || this._py === undefined ? 0 : (y - this._py) / dt, acc = fresh ? 0 : (vy - (this._vy || 0)) / dt;
+      this._py = y; this._vy = vy;
+      this._sq = this._sq || 0; this._sqv = this._sqv || 0;
+      if (acc > 14 && (this._vy < 0.5)) this._sqv += Math.min(acc, 90) * 0.012;                       // landing / sudden stop -> squash
+      this._sqv += (-260 * this._sq - 17 * this._sqv) * dt; this._sq += this._sqv * dt;
+      this._sq = Math.max(-0.2, Math.min(0.3, this._sq));
+      this._age = (this._age ?? 9) + dt; const pop = this._popA ? Math.exp(-this._age * 6) * Math.sin(this._age * 22) * 0.1 : 0;
+      const str = Math.max(-0.1, Math.min(0.14, Math.abs(vy) * 0.045)), sy = 1 + str + pop - this._sq, sxz = 1 / Math.sqrt(Math.max(0.6, sy));
+      this.pivot.scale.x *= sxz; this.pivot.scale.z *= sxz; this.pivot.scale.y *= sy;
     }
     update() { }
   }

@@ -2,6 +2,7 @@
 import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, GRADIENT_BG_NAMES, setClock, drawExtra, HELD_NAMES } from './rig.js';
 import { CAST_BY_ID } from './cast.js';
 import { drawObject, OBJECTS } from './objects.js';
+import { applyStyle, drawStick, needsWorldCanvas } from './styles.js';
 const OBJ_CAT = new Map(OBJECTS.map((o) => [o.id, o.cat]));
 import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
@@ -24,7 +25,7 @@ export class Stage {
     this.canvas = canvas; this.ctx = canvas.getContext('2d');
     this.W = canvas.width; this.H = canvas.height;
     this.getLevel = hooks.getLevel || (() => 0);
-    this.c3 = hooks.cast3d || null; this.orbit = 0; this._dt = 0.016; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
+    this.c3 = hooks.cast3d || null; this.style = 'puppet'; this.scriptStyle = 'puppet'; this.orbit = 0; this._dt = 0.016; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
     this.sfx = hooks.sfx || (() => {});
     this.presenter = false; this.cards = []; this.cardsShown = 0; this.charScale = CHAR_SCALE; this.beatSeq = 0;
     this.groundY = this.H * GROUND + 36;
@@ -84,9 +85,10 @@ export class Stage {
     const boardLeft = this.boardRect && this.boardRect.x < W / 2;
     const fr = this.presenter ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1))) : n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
     const DZ = [0, -0.2, 0.12, -0.32, 0.22, -0.1, 0.05, -0.25];
-    list.forEach((a, i) => { a.z = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
+    list.forEach((a, i) => { a.z = a.zb = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
     this.overlay.wipe = this.overlay.wipe && this.overlay.wipe.t < this.overlay.wipe.dur ? this.overlay.wipe : null;
     list.forEach((a) => { const o = this.nearestOther(a); a.flip = this.presenter ? false : o ? o.x < a.x : !!boardLeft; a.gaze = this.presenter ? 0 : null; a.aim = 0; });
+    this.style = sc.style || this.scriptStyle || 'puppet';
     this.extras = [];
     if (!this.presenter && Array.isArray(sc.extras)) {
       const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 6);
@@ -99,7 +101,7 @@ export class Stage {
     this.setShot('wide', null, true);
   }
 
-  setAction(a, action) { a.action = action; a.t0 = this.time; }
+  setAction(a, action) { a.action = action; a.t0 = this.time; a.motion = null; }
   nearestOther(a) {
     let best = null, d = Infinity;
     for (const o of this.here()) { if (o === a) continue; const dd = abs(o.x - a.x); if (dd < d) { d = dd; best = o; } }
@@ -143,6 +145,8 @@ export class Stage {
       const info = ACTION_INFO[a.action] || {};
       if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
     }
+    this.avoidOverlap(dt);
+    if (this.speaker && !this.presenter) for (const o of this.actors.values()) if (o.present && o !== this.speaker && !o.move && (o.action === 'idle' || o.emotion === 'listen')) o.flip = this.speaker.x < o.x;
     this.level += (this.getLevel() - this.level) * 0.55;
     this.shake = max(0, this.shake - dt * 2.6);
     this.shown += clamp(this.shownTarget - this.shown, -dt * 3, dt * 3);
@@ -158,6 +162,8 @@ export class Stage {
 
   /* ----- drawing ----- */
   draw() {
+    const main = this.ctx, filt = needsWorldCanvas(this.style);
+    if (filt) { this.wc ||= document.createElement('canvas'); this.wc.width = this.W; this.wc.height = this.H; this.ctx = this.wc.getContext('2d'); }
     const { ctx, W, H } = this, z = this.cam.z;
     const cx = clamp(this.cam.cx, W / (2 * z), W - W / (2 * z)), cy = clamp(this.cam.cy, H / (2 * z), H - H / (2 * z));
     ctx.save();
@@ -166,15 +172,16 @@ export class Stage {
     if (this.shake > 0.01) { this._shk = [(Math.random() - 0.5) * this.shake * 16, (Math.random() - 0.5) * this.shake * 12]; ctx.translate(this._shk[0], this._shk[1]); }
     this.drawWorld();
     ctx.restore();
+    if (filt) { this.ctx = main; main.clearRect(0, 0, W, H); applyStyle(main, this.wc, W, H, this.style, this.time); }
     const free = this.boardRect ? (this.boardRect.x > W / 2 ? [0, this.boardRect.x - 30] : [this.boardRect.x + this.boardRect.w + 30, W]) : [0, W];
     if (this.presenter) {
       this.cards.forEach((c) => {
         if (c.shownAt == null) return;
         const out = c.clearAt != null ? clamp((this.time - c.clearAt) / 0.35, 0, 1) : 0;
-        if (this.time < (c.clearAt ?? 1e9) || out < 1) drawCard(ctx, c, (this.time - c.shownAt) / 0.6, out, c.focus, this.time, this.images);
+        if (this.time < (c.clearAt ?? 1e9) || out < 1) drawCard(main, c, (this.time - c.shownAt) / 0.6, out, c.focus, this.time, this.images);
       });
-      this.fx.draw(ctx, W, H, this.time, this.range ? (this.range[0] + this.range[1]) / 2 : W / 2, 540, { y: 98, k: 0.75 });
-    } else this.fx.draw(ctx, W, H, this.time, (free[0] + free[1]) / 2, free[1] - free[0] - 40);
+      this.fx.draw(main, W, H, this.time, this.range ? (this.range[0] + this.range[1]) / 2 : W / 2, 540, { y: 98, k: 0.75 });
+    } else this.fx.draw(main, W, H, this.time, (free[0] + free[1]) / 2, free[1] - free[0] - 40);
     this.drawOverlay();
   }
 
@@ -185,11 +192,28 @@ export class Stage {
     this.ctx.drawImage(c, 0, 0);
   }
 
+  svgImg(svg) {
+    this._svg ||= new Map(); let e = this._svg.get(svg);
+    if (!e) { const im = new Image(); im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); e = { im }; this._svg.set(svg, e); if (this._svg.size > 40) this._svg.delete(this._svg.keys().next().value); }
+    return e.im.complete && e.im.naturalWidth ? e.im : null;
+  }
+
+  drawSprite(p) {
+    const { ctx, W, H } = this, im = this.svgImg(p.svg); if (!im) return;
+    if (p._t0 == null || p._scene !== this.scene) { p._t0 = this.time; p._scene = this.scene; }
+    const k = p.to ? ramp((this.time - p._t0 - p.delay) / p.dur) : 1, fx = p.x + ((p.to?.x ?? p.x) - p.x) * k, fy = p.y + ((p.to?.y ?? p.y) - p.y) * k;
+    const w = p.w * W, h = w * im.naturalHeight / im.naturalWidth, q = this.proj(fx * W, p.depth), bob = p.bob ? Math.sin(this.time * 7 + p.x * 9) * p.bob : 0;
+    ctx.save(); ctx.translate(q.x, fy * H + bob); if (p.spin) ctx.rotate((this.time - p._t0) * p.spin * Math.PI / 180); if (p.flip) ctx.scale(-1, 1);
+    ctx.drawImage(im, -w / 2, p.spin ? -h / 2 : -h, w, h); ctx.restore();
+  }
+
   drawWorld() {
     const { ctx, W, H } = this, sc = this.scene, bg = sc?.background || 'studio';
     const img = this.images.get(bg);
     ctx.save(); if (!this.presenter) { ctx.translate(W / 2, H / 2); ctx.scale(1.09, 1.09); ctx.translate(-W / 2 + this.orbit * 46, -H / 2); }
-    if (img && img.complete && img.naturalWidth) {
+    const art = !this.presenter && sc?.art ? this.svgImg(sc.art) : null;
+    if (art) ctx.drawImage(art, 0, 0, W, H);
+    else if (img && img.complete && img.naturalWidth) {
       const r = max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
       ctx.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
       const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
@@ -199,6 +223,8 @@ export class Stage {
     // props and objects standing on the ground (back layer)
     const props = this.presenter ? [] : sc?.props || [];
     props.forEach((p) => { if (!this.propFront(p)) this.drawProp(p); });
+    const sprites = this.presenter ? [] : sc?.sprites || [];
+    sprites.forEach((p) => { if (!p.front) this.drawSprite(p); });
 
     if (this.board && this.boardIn > 0) {
       const r = this.boardRect, e = ease(this.boardIn), slide = (1 - e) * (r.x > W / 2 ? 180 : -180);
@@ -215,10 +241,11 @@ export class Stage {
         const ex = exP.map(({ e, q }, i) => ({ id: e.id, slot: e.slot, x: q.x, y: q.y, scale: this.charScale * 0.78 * q.s, flip: e.flip, action: e.action, t: this.time - e.t0, yaw: yawO, z: (e.z || 0) * 25 }));
         exP.forEach(({ q }) => this.softShadow(q.x, q.y, 42 * q.s, 0.16));
         const hP = here.map((a) => ({ a, q: P(a) }));
-        const items = ex.concat(hP.map(({ a, q }, i) => ({ id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, mouth: a.speaking ? this.level : null, emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: a.gaze, aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO, z: (a.z || 0) * 25 + i * 0.1 })));
+        const items = ex.concat(hP.map(({ a, q }, i) => ({ id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO, z: (a.z || 0) * 25 + i * 0.1 })));
         hP.forEach(({ a, q }) => this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22));
         const heads = g.render(items, this._cam, this._dt);
-        ctx.save(); ctx.setTransform(1, 0, 0, 1, this._shk[0] * this._cam.z, this._shk[1] * this._cam.z); ctx.drawImage(g.canvas, 0, 0, this.W, this.H); ctx.restore();
+        if (this.style === 'stickman') heads.forEach((h) => drawStick(ctx, h));
+        else { ctx.save(); ctx.setTransform(1, 0, 0, 1, this._shk[0] * this._cam.z, this._shk[1] * this._cam.z); ctx.drawImage(g.canvas, 0, 0, this.W, this.H); ctx.restore(); }
         heads.forEach((h) => !h.slot && drawExtra(ctx, h.pose, { x: h.x, y: h.y }, this.time, h.r));
       } catch (e) { console.warn('[toonforge] 3D render failed, switching to 2D characters', e); this.c3 = null; }
     }
@@ -227,6 +254,7 @@ export class Stage {
       here.slice().sort((a, b) => (a.z || 0) - (b.z || 0)).forEach((a) => { const q = P(a); this.softShadow(q.x, q.y, 58 * this.charScale * q.s, 0.22); this.draw2D(a, this.charScale * q.s, q.x, q.y); });
     }
     props.forEach((p) => { if (this.propFront(p)) this.drawProp(p); });
+    sprites.forEach((p) => { if (p.front) this.drawSprite(p); });
   }
 
   /** pseudo-3D: depth z (-1 far .. +0.6 near) -> screen x, y, scale, with orbit parallax */
@@ -239,8 +267,8 @@ export class Stage {
 
   draw2D(a, scale, x, y, action = a.action, t = this.time - a.t0) {
     drawCharacter(this.ctx, a.ch, action, t, {
-      x, y, scale, flip: a.flip, held: HELD_NAMES.includes(a.held) ? a.held : a.ch.held2d, hat: HAT2D.has(a.hat) ? a.hat : a.ch.hat2d, gaze: a.gaze, aim: a.aim,
-      mouth: a.speaking ? this.level : null, emotion: a.emotion, energy: a.speaking ? this.level : 0,
+      x, y, scale, flip: a.flip, held: HELD_NAMES.includes(a.held) ? a.held : a.ch.held2d, hat: HAT2D.has(a.hat) ? a.hat : a.ch.hat2d, gaze: typeof this.gazeOf(a) === 'number' ? this.gazeOf(a) : (this.gazeOf(a)?.x > 0 ? 1 : this.gazeOf(a)?.x < 0 ? -1 : 0), aim: a.aim,
+      mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0,
     });
   }
 
@@ -335,6 +363,52 @@ export class Stage {
   }
   abort() { this.aborted = true; [...this._cancels].forEach((c) => c()); }
 
+  /** characters never walk through each other: when two get closer than a body-width the one that is moving
+      (or the later one) steps into a free depth lane (nearer / farther) and comes back once the way is clear. */
+  avoidOverlap(dt) {
+    const here = this.here ? this.here() : [...this.actors.values()].filter((a) => a.present);
+    const k = 1 - Math.exp(-dt * 4.5), gap = 82 * this.charScale;
+    for (const a of here) {
+      if (a.zb == null) a.zb = a.z || 0;
+      let zt = a.zb;
+      if (!this.presenter) for (const o of here) {
+        if (o === a) continue; if (o.zb == null) o.zb = o.z || 0;
+        const dx = Math.abs(a.x - o.x);
+        if (dx >= gap * (a.move ? 1.25 : 1) || Math.abs((o.z || 0) - zt) > 0.34) continue;
+        const aMoves = !!a.move, oMoves = !!o.move;
+        if (aMoves === oMoves && a.id > o.id) continue;                    // both idle/moving: only one of the pair gives way
+        if (!aMoves && oMoves) continue;                                    // the walker steps round the stander
+        const side = (o.z || 0) >= 0.2 ? -1 : (o.z || 0) <= -0.3 ? 1 : (a.x >= o.x ? 1 : -1);
+        zt = Math.max(-0.8, Math.min(0.9, (o.z || 0) + side * 0.62));
+      }
+      a.z = (a.z || 0) + (zt - (a.z || 0)) * k;
+    }
+  }
+
+  mouthOf(a) { if (!a.speaking) return null; return a.fakeMouth ? 0.28 + 0.55 * Math.abs(Math.sin(this.time * 11 + (a.id.length || 0))) : this.level; }
+
+  /** where the eyes should look: the active speaker, else the nearest other character */
+  gazeOf(a) {
+    if (a.gaze) return a.gaze;
+    if (this.presenter || a.gaze === 0 && a.action !== 'idle') return a.gaze;
+    const o = this.speaker && this.speaker !== a && this.speaker.present ? this.speaker : a.speaking ? this.nearestOther(a) : null;
+    if (!o) return a.gaze;
+    return { x: Math.max(-1, Math.min(1, (o.x - a.x) / 200)) * (a.flip ? -1 : 1), y: 0.15 };
+  }
+
+  /** mouth shape for the syllable being spoken right now (A E O U M F), timed over the length of the line */
+  visemeOf(a) {
+    const L = a.line; if (!a.speaking || !L) return null;
+    const p = Math.max(0, Math.min(0.999, (this.time - L.t0) / Math.max(0.3, L.dur))), txt = L.text, n = txt.length; if (!n) return null;
+    let i = Math.floor(p * n); const at = (j) => (txt[j] || ' ').toLowerCase();
+    for (let g = 0; g < 5 && i < n; g++, i++) {
+      const c = at(i);
+      if ('a'.includes(c)) return 'A'; if ('ei'.includes(c)) return 'E'; if ('o'.includes(c)) return 'O'; if ('uw'.includes(c)) return 'U';
+      if ('mbp'.includes(c)) return 'M'; if ('fv'.includes(c)) return 'F';
+    }
+    return 'A';
+  }
+
   destFor(a, move, target) {
     const [lo, hi] = this.range;
     const f = { far_left: 0, left: 0.12, center: 0.5, right: 0.88, far_right: 1 }[move];
@@ -402,6 +476,7 @@ export class Stage {
       }
     }
     this.setAction(a, action);
+    if (beat.motion) a.motion = { keys: beat.motion.keys, loop: beat.motion.loop, t0: this.time };
     if (this.presenter && beat.card && this.cards[this.cardsShown]) this.later(0.18, () => this.revealNext());
     if (pointing) this.later(1.6, () => { if (a.seq === seq) { a.gaze = 0; a.aim = 0; a.flip = false; if (a.action === 'point') this.setAction(a, 'talk'); } });
 
@@ -416,6 +491,7 @@ export class Stage {
       const buf = voice.buffers.get(key);
       if (buf) { speech = voice.play(buf); a.speaking = true; }
       else { speech = voice.fallback(beat.line, a.id); voice.silent++; a.speaking = false; }
+      a.line = { text: beat.line, t0: this.time, dur: speech || 1.5 }; this.speaker = a; a.fakeMouth = !buf; if (!buf) a.speaking = true;
     }
 
     if (beat.reaction) {
@@ -444,7 +520,7 @@ export class Stage {
     if (beat.fx) { dur = max(dur, this.fx.need(beat.fx)); this.fx.add(beat.fx, this.time, dur); this.fxSounds(beat.fx, dur); }
 
     await this.sleep(dur);
-    this.overlay.line = null; a.speaking = false; a.emotion = null; if (this.presenter && a.seq === seq) { a.gaze = 0; a.aim = 0; } listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
+    this.overlay.line = null; a.speaking = false; a.line = null; if (this.speaker === a) this.speaker = null; a.emotion = null; if (this.presenter && a.seq === seq) { a.gaze = 0; a.aim = 0; } listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
     if (!this.aborted && info.move) this.setAction(a, 'idle');
   }
 
@@ -452,6 +528,7 @@ export class Stage {
     this.aborted = false;
     const total = script.scenes.reduce((n, s) => n + s.beats.length, 0) + 1; let done = 0;
     this.overlay.fade = 1; this.overlay.fadeTarget = 0;
+    this.scriptStyle = script.style || 'puppet';
     this.setupScene(script.scenes[0]);
     this.overlay.title = script.title; this.overlay.titleDur = this.overlay.titleT = 2.2;
     await this.sleep(2.2); onProgress?.(++done / total);
@@ -469,11 +546,13 @@ export class Stage {
       }
       if (sc.caption) { this.overlay.caption = sc.caption; this.overlay.captionDur = this.overlay.captionT = 2.2; }
       await this.sleep(sc.caption ? 1.4 : 0.5);
+      const sceneT0 = this.time;
       for (let bi = 0; bi < sc.beats.length; bi++) {
         if (this.aborted) return false;
         await this.runBeat(sc.beats[bi], `${si}:${bi}`, voice);
         onProgress?.(++done / total);
       }
+      if (sc.targetDur) { const rest = sc.targetDur - (this.time - sceneT0); if (rest > 0.3) await this.sleep(Math.min(rest, 8)); }
       await this.sleep(0.3);
     }
     this.overlay.fadeTarget = 1; await this.sleep(0.6); this.overlay.fadeTarget = 0;

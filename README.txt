@@ -24,3 +24,36 @@ No .glb files are needed any more. Files: index.html style.css app.js rig.js ico
   scene; ask the AI to rewrite a scene. Edits autosave to the project.
 * Series ("Make it a series"): Write next part / Write & create video. Each part is saved as its own project in the
   library (Part n), and the AI gets the story so far so the plot and cast carry on. "Make it the finale" ends the story.
+
+--- v5: REFERENCE VIDEO ---
+* Studio > "Reference video": choose your own clip. ref.js reads scene cuts and a keyframe per scene in the browser;
+  with a Groq key it also transcribes the speech (Whisper) and describes each scene (a Llama vision model).
+* "Same story, my cast" recreates the story in your own words; "Same structure, new story" keeps the shots and pacing
+  but uses your idea. The script gets exactly one scene per reference scene, and each scene is held to the
+  reference scene's length (targetDur).
+
+--- v6: AI-BUILT AVATARS + CUSTOM ART (in progress) ---
+* The AI can invent characters: top-level "characters" in the script (look recipe: skin, hair, hat, outfit, colours, build,
+  face, extras). custom.js validates and registers them (3D puppet + 2D fallback); they are saved with the project.
+* Scenes accept "art" (full-frame SVG backdrop) and "sprites" (SVG objects with motion), sanitised in custom.js.
+
+--- v7: STYLES, AI CHOREOGRAPHY, CLAUDE/CHATGPT BRIDGE (complete) ---
+* Art styles (styles.js): puppet, stickman, comic, sketch, noir, pixel, neon, retro, dream, storybook. The AI picks a
+  style for the video and can switch per scene; the "Art style" menu in the Studio forces one. Editable in the Edit tab.
+* Choreography (choreo.js): beats may carry "motion" keyframes (named poses or joint angles, easing, holds, loops). The
+  engine blends them over the base action; everything is clamped. ~30 named poses.
+* Custom characters, custom SVG backdrops ("art") and moving SVG "sprites" (custom.js, sanitised).
+* Bridge: Studio > "Use Claude or ChatGPT instead": copy/download the full prompt, download the storyboard picture (with a
+  reference video), paste the answer (or choose the file) and press "Use this script".
+
+v8 - Cartoon look + expressiveness
+  * 3D puppets are now cel-shaded: rounded (not boxy) bodies, flat 3-band toon shading, thick black outlines
+    (inverted-hull), bigger chibi heads and large glossy eyes with two highlights.
+  * Faces: 6 mouth shapes (A E O U M F) timed over each spoken line, teeth + tongue, stronger angry/sad/wide
+    eyes and brows, pupils that follow the person speaking.
+  * Motion: automatic squash & stretch (stretch while rising/falling, springy squash on landing) and a small
+    overshoot "pop" whenever a character changes action.
+  * Characters no longer walk through each other: the one who is moving steps into a nearer/farther depth lane
+    while passing and returns afterwards; idle characters turn to face whoever is talking.
+  * NOTE: tested with a software stand-in for three.js (real WebGL toon/outline materials are not tested here).
+    If outlines look too thick/thin, change the widths in puppet3d.js (add(..., ow = 0.011) and inked()).

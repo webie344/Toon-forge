@@ -29,6 +29,10 @@ import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
 import { OBJECTS, OBJECT_IDS } from './objects.js';
 import { HAT3D, HELD3D } from './puppet3d.js';
 import { Cast3D, loadThree } from './cast3d.js';
+import { extractScenes, audioToWav16k } from './ref.js';
+import { STYLE_NAMES, STYLE_INFO } from './styles.js';
+import { cleanMotion, POSE_NAMES, EASE_NAMES } from './choreo.js';
+import { registerCharacter, sanitizeSvg, cleanSprites, LOOK_OPTIONS } from './custom.js';
 
 
 /* ---------------------------------------------------------------------
@@ -154,8 +158,15 @@ const ENERGY_NOTES = {
   hyped: 'Dialogue is HIGH ENERGY: short punchy lines, many exclamation marks, enthusiasm and big reactions.',
 };
 
-function buildSystemPrompt(pinned, genre, length, images, energy = 'lively') {
-  const sceneCount = { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
+function refBlock(ref) {
+  if (!ref?.scenes?.length) return '';
+  const exact = ref.mode !== 'story';
+  const rows = ref.scenes.map((s, i) => `Scene ${i + 1} (${s.start}s-${s.end}s, ${(s.end - s.start).toFixed(1)}s): ${s.desc ? 'looks like: ' + s.desc + '. ' : ''}${s.speech ? 'speech: "' + s.speech.slice(0, 260) + '"' : 'no speech'}`).join('\n');
+  return `\n\nREFERENCE VIDEO: the user supplied a reference video (${ref.duration}s, ${ref.scenes.length} scenes${ref.words ? ', ' + ref.words + ' words spoken' : ''}). ${exact ? 'RECREATE it as a cartoon: same story beats, same order, same jokes and pacing, but in your own words and with catalogue characters and objects that fit (never copy lines word for word).' : 'REUSE ITS STRUCTURE with a NEW story: keep the same number of scenes, shot types, pacing and mood, but write a new story from the user idea.'}\n${rows}\nRules for the reference: output exactly ${ref.scenes.length} scenes in this order. Spoken dialogue in a scene should take roughly as long as the scene (about 2.5 words per second), so a long scene needs more lines. The user's idea says what to change, add or keep.`;
+}
+
+function buildSystemPrompt(pinned, genre, length, images, energy = 'lively', ref = null, opts = {}) {
+  const sceneCount = ref?.scenes?.length ? `exactly ${ref.scenes.length}` : { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
   const castList = CAST_GROUPS.map((g) => `${g}: ${CAST.filter((c) => c.group === g).map((c) => `${c.id} (${c.role.split(/ (?:in|with|who|that) /)[0].toLowerCase()})`).join(', ')}`).join('\n');
   const objCats = [...new Set(OBJECTS.map((o) => o.cat))];
   const objList = objCats.map((c) => `${c}: ${OBJECTS.filter((o) => o.cat === c).map((o) => o.id).join(', ')}`).join('\n');
@@ -164,12 +175,16 @@ function buildSystemPrompt(pinned, genre, length, images, energy = 'lively') {
   const imgList = images.length
     ? `\nUSER IMAGES (use these exact ids):\n${images.map((i) => `- ${i.id}: "${i.label}"`).join('\n')}\nShow an image on the board with {"type":"image","image":"<id>","label":"caption"}, or use its id as a scene "background". Use each image at least once.\n`
     : '';
-  return `You are the director of a short animated cartoon with little 3D puppet actors. ${STYLE_NOTES[genre] || STYLE_NOTES.auto}
+  const out = `You are the director of a short animated cartoon with little 3D puppet actors. ${STYLE_NOTES[genre] || STYLE_NOTES.auto}
 The engine acts out your script, so use ONLY the characters, objects, actions, backgrounds, icons and board types listed here.
 
 CHARACTER CATALOGUE (you are the casting director: pick whoever the story needs, by id; you can use ANY of them):
 ${castList}
 ${pin}
+CUSTOM CHARACTERS: prefer catalogue characters, but when the story needs a specific person who is not in the catalogue (a bald wizard with a long beard, a girl in a yellow raincoat, a rival with a scar and shades, a person seen in the reference video) INVENT them. Put up to 4 in the top-level "characters" array, then use their id in "cast", scenes and beats like any other character:
+{"id":"lowercase_snake_id","name":"Short Name","role":"who they are","voice":"autumn|diana|hannah|austin|daniel|troy","look":{"skin":"#hex","hair":"${LOOK_OPTIONS.hair.join('|')}","hairC":"#hex","beard":"${LOOK_OPTIONS.beard.filter(Boolean).join('|')} or omit","hat":"${LOOK_OPTIONS.hat.join('|')} or omit","hatC":"#hex","hat2":"#hex","top":"${LOOK_OPTIONS.top.join('|')}","topC":"#hex","top2":"#hex","bottom":"${LOOK_OPTIONS.bottom.join('|')}","botC":"#hex","shoeC":"#hex","build":"${LOOK_OPTIONS.build.join('|')}","face":["${LOOK_OPTIONS.face.join('|')}"],"extra":["${LOOK_OPTIONS.extra.join('|')}"]}}
+Skin tones range from #f7dccb (pale) through #c98f66 and #a56b45 to #4f2f1f (deep). Use colours that match the description.
+
 OBJECT CATALOGUE (scenery, vehicles and buildings for "props"):
 ${objList}
 
@@ -195,6 +210,8 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
   "logline": "one sentence summary",
   "master_prompt": "one rich paragraph (80-140 words) describing the whole video visually, usable in any text-to-video tool",
   "music": "upbeat|playful|calm|dramatic|none",
+  "style": "one of the art styles",
+  "characters": [ optional custom characters, see CUSTOM CHARACTERS ],
   "cast": ["every character id used in the video"],
   "outfits": { "<cast id>": { "hat": "a hat or none (optional: characters already wear fitting outfits)", "held": "a held item or none" } },
   "scenes": [
@@ -203,12 +220,13 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
       "layout": "presenter|scene",
       "camera": "wide|medium|close",
       "caption": "optional short label such as 'On the farm' or empty",
+      "style": "optional art style for this scene",
       "cast": ["ids on screen in this scene"],
       "extras": [ { "id": "a catalogue character id", "action": "idle|cheer" } ],
       "props": [ { "object": "an object id", "at": "position", "to": "optional position", "scale": 1 } ],
       "cards": [],
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
       ]
     }
   ]
@@ -220,6 +238,14 @@ Card shape: {"side":"left|right","title":"2-4 words","text":"optional one short 
 - Beat 1 of a scene is a greeting/intro straight to the viewer with NO card; then one card beat per card, in order. Set "card": true on those beats.
 - Presenter backdrops: ${GRADIENT_BG_NAMES.join(', ')} (vary them between scenes). Scenic backdrops (farm, market, city...) are for "scene" layout stories.
 - Cards hold the key words; the host's lines explain them. Do not repeat the card text word for word.
+
+CHOREOGRAPHY (optional "motion" on a beat, this is how you direct the acting instead of using stiff presets): a list of timed keyframes, t = seconds from the start of the beat (0 to 6, at most 6 keys). The character blends smoothly between them on top of the beat's action, and returns to normal afterwards.
+  "motion":[{"t":0.3,"pose":"arms_wide","ease":"overshoot"},{"t":1.1,"pose":"point_forward","ease":"snap","hold":0.4}]
+  Named poses: ${POSE_NAMES.join(', ')}.
+  Or write your own pose with joint angles: "pose":{"aR":[shoulder,elbow],"aL":[shoulder,elbow],"lR":[thigh,knee],"lL":[thigh,knee],"lean":-0.9..0.9 (forward is +),"tilt":-0.6..0.6 (head),"lift":0..40 (hop, px),"rot":-1.3..1.3 (body roll),"sx":0.7..1.3,"sy":0.7..1.3 (squash and stretch),"mood":"smile|laugh|sad|angry|o","eyes":"open|closed|happy|wide|angry|sad|x"}. Shoulder 0 = arm hanging, 1.5 = straight forward, 2.9 = straight up; elbow 0 = straight, 2 = fully bent; thigh + = forward; knee 0 = straight. Only list the fields you want to change.
+  Eases: ${EASE_NAMES.join(', ')} (overshoot = springy, anticipate = wind-up first, snap = fast then settle, bounce). Use "motion":{"keys":[...],"loop":true} for repeating movement. Use anticipation (a small opposite move first) before big moves, overshoot on arrivals, and hold key moments. Give every important beat (reactions, jokes, reveals, fights) its own motion so no two look the same. Beats with no "motion" use the default animation.
+
+ART STYLE: the whole cartoon can be restyled. Set a top-level "style" for the video, and optionally a "style" on a scene to switch look (a dream, a flashback, a news clip). Styles: ${STYLE_NAMES.map((k) => `${k} (${STYLE_INFO[k]})`).join('; ')}. ${STYLE_NAMES.includes(state.look) ? `The user chose "${state.look}" for the whole video: use exactly that and do not set scene styles.` : 'Choose the style that suits the story and mood (a stickman video for a stickman-style reference or a funny sketch, noir for a detective story, storybook for a bedtime story, pixel for a game story, neon for music or sci-fi, comic for action, dream for magic), or "puppet" when unsure. Use scene styles only when the story calls for a change.'}
 
 EMOTIONS (the "emotion" of a beat drives the face AND the voice; vary them, most spoken lines should have one): ${EMOTIONS.join(', ')}
 ${ENERGY_NOTES[energy] || ENERGY_NOTES.lively}
@@ -233,13 +259,20 @@ ON-SCREEN ANIMATION: optional "fx" on a beat (at most one per beat; use 2 to 5 i
 fx is for ANY topic, not only maths: illustrate whatever is being said. "music" should match the mood.
 
 RULES
-- ${sceneCount} scenes, 3 to 8 beats each.
+- ${sceneCount} scenes, ${ref?.scenes?.length ? '2 to 10' : '3 to 8'} beats each.
 - Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
 - Explainers and promos: use layout "presenter", camera "medium" (use "close" for emphasis moments), and 2 or 3 scenes with different backdrops. A friendly outfit helps (e.g. hat "cap" or none); no held item needed because the host points with a hand.
 - Stories: choose a fitting background (farm, market, classroom, office, kitchen, pitch, city, forest, desert, snow, arena, studio). Fill the scene with catalogue objects (houses, trees, cars, a school, a police station…) so every place looks real. Characters already wear their outfits, so you rarely need "outfits".
 - Fights are cartoonish and non-graphic: first a beat with action "run", move "toward", target; then "punch" or "kick" with the victim reacting {"character":"id","action":"hit"}. "fall" only as a character's last beat.
 - "duration" (1-4 s) only matters for beats with no dialogue.
 - Output valid JSON only.`;
+  const customArt = !opts.custom ? '' : `
+
+CUSTOM ART (you may draw your own scenery; this is what makes scenes look unique and close to a reference picture):
+- scene "art": a full-frame SVG string that REPLACES the backdrop. viewBox="0 0 1280 720", draw with shapes, paths and gradients. The ground line is at about y=570 (characters stand there), so keep the sky/walls above it and the floor/road/grass below it. No <script>, no external images or fonts, no <text>, at most 40 KB.
+- scene "sprites": up to 8 extra drawn objects: {"svg":"<svg viewBox=\"0 0 200 100\" ...>...</svg>","x":0.5,"y":0.82,"w":0.2,"to":{"x":0.2,"y":0.82},"dur":4,"delay":0.3,"bob":0,"spin":0,"flip":false,"front":false}. x and y are fractions of the screen and the bottom-centre of the sprite sits there (y 0.8 is the ground), w is its width as a fraction of the screen width, "to" makes it travel (a truck driving across), "bob" wobbles it in px, "spin" rotates it in degrees per second (wheels, fans), "front" draws it in front of the characters. At most 20 KB each.
+- Use catalogue "props" for ordinary things and custom art/sprites for anything specific (a particular truck, a logo sign, a unique place). Keep the style flat and bold.`;
+  return out + customArt + refBlock(ref);
 }
 
 function normCards(arr, imageIds) {
@@ -287,16 +320,28 @@ function normBoard(b, imageIds) {
   return null;
 }
 
+function applyForcedStyle(script) { if (STYLE_NAMES.includes(state.look)) { script.style = state.look; script.scenes.forEach((sc) => { sc.style = ''; }); } return script; }
+
 function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
+  const idMap = {}, characters = [];
+  (Array.isArray(raw?.characters) ? raw.characters : []).slice(0, 6).forEach((d) => {
+    const e = registerCharacter(d); if (!e) return;
+    idMap[String(d?.id || d?.name || '').toLowerCase().trim()] = e.id; idMap[e.id] = e.id;
+    if (!CAST_MAP.has(e.id)) CAST.push({ id: e.id, name: e.name, role: e.role, group: 'Custom', voice: e.voice, color: e.color, pitch: e.pitch || 1, rate: 1 });
+    CAST_MAP.set(e.id, { id: e.id, name: e.name, role: e.role, group: 'Custom', voice: e.voice, color: e.color, pitch: e.pitch || 1, rate: 1 });
+    characters.push({ id: e.id, name: e.name, role: e.role, voice: e.voice, held: e.held, look: e.look });
+  });
+  if (characters.length) { stage?.c3?.reset?.(); }
+  const cid = (x) => castId(idMap[String(x || '').toLowerCase().trim()] || x);
   const cast = [];
-  const addCast = (id) => { const c = castId(typeof id === 'object' ? id?.id : id); if (c && !cast.includes(c) && cast.length < MAX_CAST) { cast.push(c); return c; } return c && cast.includes(c) ? c : null; };
+  const addCast = (id) => { const c = cid(typeof id === 'object' ? id?.id : id); if (c && !cast.includes(c) && cast.length < MAX_CAST) { cast.push(c); return c; } return c && cast.includes(c) ? c : null; };
   (pinnedIds || []).forEach(addCast);
   (Array.isArray(raw?.cast) ? raw.cast : []).forEach(addCast);
   const pickChar = (id) => addCast(String(id || '').toLowerCase().trim());
-  const sceneIds = (sc) => (Array.isArray(sc?.cast) ? sc.cast : []).map((i) => castId(typeof i === 'object' ? i?.id : i)).filter((i) => i && cast.includes(i) || (i && addCast(i)));
+  const sceneIds = (sc) => (Array.isArray(sc?.cast) ? sc.cast : []).map((i) => cid(typeof i === 'object' ? i?.id : i)).filter((i) => i && cast.includes(i) || (i && addCast(i)));
   const rawOut = (id) => { const o = raw?.outfits || {}; if (o[id]) return o[id]; const k = Object.keys(o).find((x) => castId(x) === id); return k ? o[k] : {}; };
 
-  const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 8).map((sc) => {
+  const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 12).map((sc) => {
     const sCast = sceneIds(sc);
     let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 14).map((b) => {
       const character = pickChar(b?.character) || sCast[0] || cast[0] || addCast('tom');
@@ -314,13 +359,15 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       const camera = CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
       const em = String(b?.emotion || '').toLowerCase(), emotion = EMOTIONS.includes(em) ? em : '';
       const fx = normFx(b?.fx);
-      const duration = clamp(Number(b?.duration) || 1.6, 0.8, fx ? 6 : 5);
+      const motion = cleanMotion(b?.motion);
+      let duration = clamp(Number(b?.duration) || 1.6, 0.8, fx ? 6 : 5);
+      if (motion && !line) duration = clamp(Math.max(duration, motion.keys.at(-1).t + motion.keys.at(-1).hold + 0.4), 0.8, 8);
       let reaction = null;
       if (b?.reaction && typeof b.reaction === 'object') {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, duration, reaction, emotion, fx, card: !!b?.card };
+      return { character, action, line, move, target, camera, duration, reaction, emotion, fx, motion, card: !!b?.card };
     });
 
     // attackers step up to their target first
@@ -375,10 +422,10 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const note = (id) => { if (id && cast.includes(id) && !onScreen.includes(id)) onScreen.push(id); };
     beats.forEach((b) => { note(b.character); note(b.target); note(b.reaction?.character); });
     const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
-    const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: castId(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 6);
+    const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 6);
     return {
       background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', caption: String(sc?.caption || '').slice(0, 48),
-      props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
+      style: STYLE_NAMES.includes(sc?.style) ? sc.style : '', targetDur: clamp(Number(sc?.targetDur) || 0, 0, 40), art: sanitizeSvg(sc?.art, 90000), sprites: cleanSprites(sc?.sprites), props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
       layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };
   }).filter((s) => s.beats.length);
@@ -393,6 +440,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     if (hat || held) outfits[id] = { hat, held };
   });
   return {
+    characters, style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet',
     title: String(raw?.title || 'Untitled Toon').slice(0, 80),
     logline: String(raw?.logline || idea).slice(0, 300),
     master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
@@ -400,17 +448,20 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
   };
 }
 
-async function generateScript({ idea, genre, length, cast, images, energy }) {
+async function generateScript({ idea, genre, length, cast, images, energy, ref = null }) {
   const ids = images.map((i) => i.id);
   if (!hasGroqAccess()) {
     toast('No Groq key yet, so this is a demo script. Add your key in Settings for real AI scripts.', 'info', 6500);
     return normalizeScript(demoScript(idea, cast.length ? cast : ['teacher_woman', 'farmer'], images), cast, idea, ids);
   }
   const text = await groqChat([
-    { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy) },
+    { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy, ref) },
     { role: 'user', content: idea },
   ]);
-  return normalizeScript(parseJsonLoose(text), cast, idea, ids);
+  const out = normalizeScript(parseJsonLoose(text), cast, idea, ids);
+  applyForcedStyle(out);
+  if (ref?.scenes?.length === out.scenes.length) out.scenes.forEach((sc, i) => { sc.targetDur = +(ref.scenes[i].end - ref.scenes[i].start).toFixed(1); });
+  return out;
 }
 
 // Works with no API key so the whole pipeline can be tried immediately.
@@ -460,7 +511,7 @@ function demoScript(idea, cast, images) {
 const state = {
   settings: loadSettings(),
   user: null, authReady: false, projects: [], projectId: null,
-  seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
+  look: 'auto', ref: null, refMode: 'exact', seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
   voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5,
 };
@@ -651,7 +702,7 @@ async function groqChat(messages) {
   let lastErr = '';
   for (const model of models) {
     for (const jsonMode of [true, false]) {
-      const body = { model, temperature: 0.85, max_tokens: 6500, messages };
+      const body = { model, temperature: 0.85, max_tokens: 5200, messages };
       if (jsonMode) body.response_format = { type: 'json_object' };
       if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
       let res;
@@ -927,6 +978,7 @@ async function toMp4(blob, onProgress) {
    UI
    ===================================================================== */
 let stage = null;
+try { Object.defineProperty(window, '__toonforge', { get: () => ({ stage, state }) }); } catch { /* */ }
 let stageReady = false;
 
 /* ---------- Router ---------- */
@@ -1020,7 +1072,7 @@ function onAuthChange(user) {
 }
 
 /* ---------- Studio: composer ---------- */
-function scriptKeyNow() { return JSON.stringify([$('#idea').value.trim(), state.genre, state.length, state.cast, state.images.map((i) => [i.id, i.label])]); }
+function scriptKeyNow() { return JSON.stringify([$('#idea').value.trim(), state.genre, state.length, state.cast, state.images.map((i) => [i.id, i.label]), state.ref ? [state.ref.name, state.ref.duration, state.refMode] : null, state.look]); }
 const castFor = (script) => (script ? script.cast : state.cast.length ? state.cast : DEFAULT_PREVIEW).map((id) => ({ id, ...(script?.outfits?.[id] || {}) }));
 
 function renderCast() {
@@ -1089,6 +1141,7 @@ function initComposer() {
     $$('button', seg).forEach((x) => x.classList.toggle('on', x === b));
     state[seg.dataset.seg] = b.dataset.value; savePrefs();
   }));
+  $('#lookSel').addEventListener('change', (e) => { state.look = e.target.value; });
   $('#idea').addEventListener('input', updateCount);
   $('#imgInput').addEventListener('change', async (e) => { const f = [...e.target.files]; e.target.value = ''; await addImages(f); });
   $('#imgGrid').addEventListener('click', async (e) => {
@@ -1247,17 +1300,10 @@ async function ensureScript({ force = false } = {}) {
   setStatus('Preparing images…');
   await Promise.allSettled(state.images.map((i) => i.uploading));
   setStatus('Writing the script…');
-  const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })), energy: state.voiceEnergy });
-  state.script = script; state.scriptKey = key; state.projectId = null; state.seriesId = null; state.part = 1; renderVoices();
-  renderOutput();
-  try {
-    state.projectId = await backend.createProject({
-      idea, genre: state.genre, length: state.length, cast: script.cast, pinned: state.cast.slice(),
-      title: script.title, logline: script.logline, script,
-      images: state.images.filter((i) => i.url).map((i) => ({ id: i.id, label: i.label, url: i.url })),
-      voices: { ...state.voices }, music: state.music,
-    });
-  } catch (e) { console.error(e); toast(`Script is ready but could not be saved: ${e.message}`, 'error', 7000); }
+  const script = await generateScript({ idea, genre: state.genre, length: state.length, cast: state.cast.slice(), images: state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id })), energy: state.voiceEnergy, ref: state.ref ? { ...state.ref, mode: state.refMode } : null });
+  state.scriptKey = key;
+  await adoptScript(script, idea);
+  state.scriptKey = key;
   return script;
 }
 
@@ -1478,6 +1524,7 @@ function renderEditor() {
   const addable = (have) => CAST.filter((c) => !have.includes(c.id));
   el.innerHTML = `
     <div class="ed-row"><label class="grow">Title<input data-k="title" value="${esc(s.title)}" maxlength="80"></label>
+      <label>Art style<select data-k="style">${opt(STYLE_NAMES, s.style || 'puppet')}</select></label>
       <label>Music<select data-k="music">${opt(['upbeat', 'playful', 'calm', 'dramatic', 'none'], s.music)}</select></label></div>
     ${s.scenes.map((sc, si) => `
     <section class="ed-scene" data-s="${si}">
@@ -1492,12 +1539,13 @@ function renderEditor() {
       <div class="ed-row">
         <label>Place<select data-k="background">${opt(bgs, sc.background, (v) => (BACKGROUND_NAMES.includes(v) ? v : 'your image ' + v))}</select></label>
         <label>Camera<select data-k="camera">${opt(CAMERAS, sc.camera)}</select></label>
+        <label>Style<select data-k="style"><option value="">same as video</option>${opt(STYLE_NAMES, sc.style || '')}</select></label>
         <label>Layout<select data-k="layout">${opt(['scene', 'presenter'], sc.layout)}</select></label>
         <label class="grow">Caption<input data-k="caption" value="${esc(sc.caption || '')}" maxlength="48"></label>
       </div>
       <div class="ed-sub"><span>Characters</span>
         ${sc.cast.map((id) => `<span class="ed-chip">${esc(nameOf(id))}${sc.cast.length > 1 ? `<button type="button" data-act="rmChar" data-id="${id}" aria-label="Remove">✕</button>` : ''}</span>`).join('')}
-        <select data-act="addChar"><option value="">+ add character</option>${CAST_GROUPS.map((g) => `<optgroup label="${esc(g)}">${addable(sc.cast).filter((c) => c.group === g).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select>
+        <select data-act="addChar"><option value="">+ add character</option>${[...CAST_GROUPS, 'Custom'].map((g) => `<optgroup label="${esc(g)}">${addable(sc.cast).filter((c) => c.group === g).map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</optgroup>`).join('')}</select>
       </div>
       <div class="ed-sub"><span>Crowd</span>
         ${(sc.extras || []).map((e, ei) => `<span class="ed-chip">${esc(nameOf(e.id))}<button type="button" data-act="rmExtra" data-i="${ei}" aria-label="Remove">✕</button></span>`).join('')}
@@ -1519,6 +1567,7 @@ function renderEditor() {
           <select data-k="action" title="Action">${opt(ACTION_NAMES, b.action)}</select>
           <select data-k="emotion" title="Emotion"><option value="">neutral</option>${opt(EMOTIONS, b.emotion)}</select>
           <input class="line" data-k="line" value="${esc(b.line)}" placeholder="(no dialogue)" maxlength="175">
+          ${b.motion ? `<span class="ed-chip" title="Choreographed by the AI">motion · ${b.motion.keys.length} keys<button type="button" data-act="clearMotion" aria-label="Remove motion">✕</button></span>` : ''}
           <span class="ed-tools"><button type="button" class="btn tiny" data-act="beatUp" ${bi ? '' : 'disabled'}>↑</button><button type="button" class="btn tiny" data-act="beatDown" ${bi < sc.beats.length - 1 ? '' : 'disabled'}>↓</button><button type="button" class="btn tiny danger" data-act="beatDel" ${sc.beats.length > 1 ? '' : 'disabled'}>✕</button></span>
         </div>`).join('')}
         <button type="button" class="btn tiny" data-act="addBeat">+ Add line</button>
@@ -1554,6 +1603,7 @@ function editorClick(e) {
   else if (act === 'beatUp') swap(sc.beats, bi, bi - 1);
   else if (act === 'beatDown') swap(sc.beats, bi, bi + 1);
   else if (act === 'beatDel') sc.beats.splice(bi, 1);
+  else if (act === 'clearMotion') sc.beats[bi].motion = null;
   else if (act === 'addBeat') sc.beats.push({ character: sc.beats.at(-1)?.character || sc.cast[0], action: 'talk', line: '', move: null, target: '', camera: '', duration: 1.6, reaction: null, emotion: '', fx: null, card: false });
   else if (act === 'rmProp') sc.props.splice(pi, 1);
   else if (act === 'rmChar') { sc.cast = sc.cast.filter((c) => c !== btn.dataset.id); sc.beats.forEach((b) => { if (b.character === btn.dataset.id) b.character = sc.cast[0]; if (b.target === btn.dataset.id) b.target = ''; }); }
@@ -1642,7 +1692,8 @@ async function writeNextPart() {
       { role: 'system', content: buildSystemPrompt(prev.cast, state.genre, state.length, images, state.voiceEnergy) + continuity },
       { role: 'user', content: direction ? `What happens in part ${n}: ${direction}` : `Write part ${n}. Continue the story naturally.` },
     ]);
-    const script = normalizeScript(parseJsonLoose(text), prev.cast, $('#idea').value, ids);
+    const script = applyForcedStyle(normalizeScript(parseJsonLoose(text), prev.cast, $('#idea').value, ids));
+    if (!STYLE_NAMES.includes(state.look) && !script.style) script.style = prev.style;
     state.script = script; state.part = n; state.projectId = null; state.scriptKey = scriptKeyNow();
     clearVideo(); renderVoices(); renderOutput(); stage.setCast(castFor(script));
     state.projectId = await backend.createProject({
@@ -1665,6 +1716,156 @@ function initEditorAndSeries() {
   $('#seriesParts').addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (!b || b.dataset.id === state.projectId) return; const p = state.projects.find((x) => x.id === b.dataset.id); if (p) openProject(p); });
 }
 
+
+/* ---------------------------------------------------------------------
+   Reference video: the user's own clip becomes the template
+   --------------------------------------------------------------------- */
+const VISION_MODELS = ['meta-llama/llama-4-scout-17b-16e-instruct', 'meta-llama/llama-4-maverick-17b-128e-instruct'];
+async function groqTranscribe(wav) {
+  const fd = new FormData(); fd.append('file', wav, 'audio.wav'); fd.append('model', 'whisper-large-v3-turbo'); fd.append('response_format', 'verbose_json');
+  const h = groqHeaders(); delete h['Content-Type'];
+  const res = await fetch(`${groqBase()}/audio/transcriptions`, { method: 'POST', headers: h, body: fd });
+  if (!res.ok) throw new Error(await groqError(res, 'Could not transcribe the reference'));
+  return res.json();
+}
+async function describeScenes(scenes) {
+  for (let i = 0; i < scenes.length; i += 4) {
+    const batch = scenes.slice(i, i + 4);
+    const content = [{ type: 'text', text: `These ${batch.length} images are keyframes from consecutive scenes of a video. For each image, in order, write at most 20 words: the setting, who is shown (age, clothes, kind of character), what they are doing and the mood. Reply as JSON: {"d":["...","..."]} with exactly ${batch.length} strings.` },
+      ...batch.map((s) => ({ type: 'image_url', image_url: { url: s.frame } }))];
+    let ok = false;
+    for (const model of VISION_MODELS) {
+      try {
+        const res = await fetch(`${groqBase()}/chat/completions`, { method: 'POST', headers: groqHeaders(), body: JSON.stringify({ model, temperature: 0.2, max_tokens: 700, response_format: { type: 'json_object' }, messages: [{ role: 'user', content }] }) });
+        if (!res.ok) continue;
+        const data = parseJsonLoose((await res.json()).choices?.[0]?.message?.content || '');
+        (data?.d || []).forEach((d, k) => { if (batch[k]) batch[k].desc = String(d).slice(0, 160); }); ok = true; break;
+      } catch { /* try next model */ }
+    }
+    if (!ok) return false;
+  }
+  return true;
+}
+function renderRef() {
+  const r = state.ref;
+  $('#refInfo').hidden = !r; $('#refPick').hidden = !!r; $('#brSheet').hidden = !r;
+  if (!r) return;
+  $('#refStrip').innerHTML = r.scenes.map((s, i) => `<figure title="${esc(s.desc || '')}"><img src="${s.thumb}" alt="Scene ${i + 1}"><figcaption>${i + 1} · ${s.start}s</figcaption></figure>`).join('');
+  $('#refSummary').textContent = `${esc0(r.name)} · ${r.duration}s · ${r.scenes.length} scenes${r.words ? ` · ${r.words} words heard` : ''}${r.note ? ` · ${r.note}` : ''}`;
+  $$('#refGroup .segmented button').forEach((b) => b.classList.toggle('on', b.dataset.value === state.refMode));
+}
+const esc0 = (t) => String(t).replace(/[<>&]/g, '');
+async function handleRefFile(file) {
+  if (!file) return;
+  if (!/^video\//.test(file.type) && !/\.(mp4|mov|webm|m4v)$/i.test(file.name)) return toast('Choose a video file (MP4, MOV or WebM).', 'error');
+  const hint = $('#refHint'), setHint = (t) => { hint.textContent = t; };
+  $('#refPick').style.pointerEvents = 'none';
+  try {
+    setHint('Reading scenes…');
+    const r = await extractScenes(file, (f) => setHint(`Reading scenes… ${Math.round(f * 100)}%`));
+    const notes = [];
+    if (hasGroqAccess()) {
+      setHint('Listening to the speech…');
+      const wav = await audioToWav16k(file);
+      if (wav) {
+        try {
+          const t = await groqTranscribe(wav);
+          (t.segments || []).forEach((sg) => { const m = (sg.start + sg.end) / 2, sc = r.scenes.find((s) => m >= s.start && m < s.end) || r.scenes.at(-1); sc.speech = `${sc.speech} ${String(sg.text).trim()}`.trim(); });
+          r.words = String(t.text || '').trim().split(/\s+/).filter(Boolean).length;
+          if (!r.words) notes.push('no speech found');
+        } catch (e) { notes.push('speech not read'); console.warn(e); }
+      } else notes.push('audio not readable here');
+      setHint('Looking at the scenes…');
+      if (!(await describeScenes(r.scenes))) notes.push('visuals not described');
+    } else notes.push('add a Groq key to also read speech and visuals');
+    state.ref = { name: file.name, duration: r.duration, aspect: r.aspect, scenes: r.scenes, words: r.words || 0, note: notes.join(', ') };
+    renderRef(); setHint('');
+    toast(`Reference ready: ${r.scenes.length} scenes.`, 'ok', 3000);
+  } catch (e) { console.error(e); toast(e.message || 'Could not read that video.', 'error', 7000); setHint(''); }
+  finally { $('#refPick').style.pointerEvents = ''; $('#refInput').value = ''; }
+}
+function initRef() {
+  $('#refInput').addEventListener('change', (e) => handleRefFile(e.target.files[0]));
+  $('#refClear').addEventListener('click', () => { state.ref = null; renderRef(); });
+  $('#refGroup .segmented').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state.refMode = b.dataset.value; renderRef(); });
+}
+
+
+/* ---------------------------------------------------------------------
+   Bridge: send the job to Claude / ChatGPT, bring the answer back
+   --------------------------------------------------------------------- */
+function externalPrompt() {
+  const idea = $('#idea').value.trim() || '(nothing typed: invent a fun, original story)';
+  const images = state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id }));
+  const ref = state.ref ? { ...state.ref, mode: state.refMode } : null;
+  const sys = buildSystemPrompt(state.cast, state.genre, state.length, images, state.voiceEnergy, ref, { custom: true });
+  return `${sys}
+
+---
+THE USER'S IDEA:
+${idea}
+
+${ref ? 'A storyboard image is attached: every numbered panel is a keyframe of the reference video, in order (left to right, top to bottom), with its timing and speech under it. Study it: the layout, the people, the colours, the place. Recreate each scene, use custom "art" and "sprites" wherever that makes it look closer to the picture, and invent custom "characters" that look like the people shown.\n\n' : ''}HOW TO ANSWER: reply with ONE JSON object in exactly the format above, inside a single \`\`\`json code block, and nothing else (no explanation). If you can create files, save it as toonforge-script.json instead. The JSON must be valid: no comments, no trailing commas, SVG as a single-line string with single quotes inside.`;
+}
+async function makeStoryboard() {
+  const r = state.ref; if (!r) return null;
+  const n = r.scenes.length, cols = n <= 4 ? n : n <= 6 ? 3 : 4, rows = Math.ceil(n / cols), cw = 400, ch = Math.round(cw / (r.aspect || 16 / 9)), lab = 62, pad = 10;
+  const c = document.createElement('canvas'); c.width = cols * (cw + pad) + pad; c.height = rows * (ch + lab + pad) + pad;
+  const g = c.getContext('2d'); g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height); g.textBaseline = 'top';
+  const wrap = (t, x, y, w, lines) => { const words = String(t).split(/\s+/); let line = '', yy = y, k = 0; for (const wd of words) { const test = line ? `${line} ${wd}` : wd; if (g.measureText(test).width > w && line) { g.fillText(line, x, yy); yy += 14; line = wd; if (++k >= lines) return; } else line = test; } if (line && k < lines) g.fillText(line, x, yy); };
+  for (let i = 0; i < n; i++) {
+    const s = r.scenes[i], x = pad + (i % cols) * (cw + pad), y = pad + Math.floor(i / cols) * (ch + lab + pad);
+    try { g.drawImage(await loadImg(s.frame), x, y, cw, ch); } catch { /* skip */ }
+    g.fillStyle = '#111'; g.fillRect(x, y, 78, 22); g.fillStyle = '#fff'; g.font = 'bold 13px sans-serif'; g.fillText(`SCENE ${i + 1}`, x + 8, y + 4);
+    g.fillStyle = '#111'; g.font = 'bold 12px sans-serif'; g.fillText(`${s.start}s - ${s.end}s`, x + 2, y + ch + 4);
+    g.font = '12px sans-serif'; g.fillStyle = '#333'; wrap(s.speech ? `"${s.speech}"` : s.desc || '', x + 2, y + ch + 20, cw - 4, 3);
+  }
+  return new Promise((res) => c.toBlob(res, 'image/jpeg', 0.88));
+}
+const saveBlob = (blob, name) => downloadBlob(name, blob);
+function extractJson(text) {
+  const t = String(text || ''), blocks = [...t.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((m) => m[1]);
+  for (const c of [...blocks, t]) {
+    const x = c.trim(); try { return JSON.parse(x); } catch { /* next */ }
+    const m = x.match(/\{[\s\S]*\}/); if (m) { try { return JSON.parse(m[0]); } catch { /* next */ } }
+  }
+  return null;
+}
+async function adoptScript(script, idea) {
+  state.script = script; state.scriptKey = scriptKeyNow(); state.projectId = null; state.seriesId = null; state.part = 1;
+  renderVoices(); renderOutput(); stage?.setCast?.(castFor(script));
+  try {
+    state.projectId = await backend.createProject({
+      idea, genre: state.genre, length: state.length, cast: script.cast, pinned: state.cast.slice(),
+      title: script.title, logline: script.logline, script,
+      images: state.images.filter((i) => i.url).map((i) => ({ id: i.id, label: i.label, url: i.url })),
+      voices: { ...state.voices }, music: state.music,
+    });
+  } catch (e) { console.error(e); toast(`Script loaded but could not be saved: ${e.message}`, 'error', 7000); }
+}
+async function useExternalAnswer(text) {
+  const raw = extractJson(text);
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.scenes)) return toast('I could not find a Toonforge script in that. Paste the whole reply, including the { } JSON.', 'error', 7000);
+  try {
+    const ids = state.images.map((i) => i.id);
+    if (!$('#idea').value.trim()) { $('#idea').value = String(raw.logline || raw.title || 'My cartoon').slice(0, 600); updateCount(); }
+    const idea = $('#idea').value.trim();
+    const script = applyForcedStyle(normalizeScript(raw, state.cast, idea, ids));
+    if (state.ref?.scenes?.length === script.scenes.length) script.scenes.forEach((sc, i) => { sc.targetDur = +(state.ref.scenes[i].end - state.ref.scenes[i].start).toFixed(1); });
+    await adoptScript(script, idea);
+    const art = script.scenes.filter((x) => x.art).length, ch = script.characters.length;
+    toast(`Script loaded: ${script.scenes.length} scenes${ch ? `, ${ch} custom character${ch > 1 ? 's' : ''}` : ''}${art ? `, ${art} drawn backdrop${art > 1 ? 's' : ''}` : ''}. Press Preview.`, 'ok', 5000);
+    $('#brPaste').value = '';
+  } catch (e) { console.error(e); toast(e.message || 'That script could not be used.', 'error', 7000); }
+}
+function initBridge() {
+  const copy = async (t) => { try { await navigator.clipboard.writeText(t); return true; } catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); return ok; } };
+  $('#brCopy').addEventListener('click', async () => { toast((await copy(externalPrompt())) ? 'Prompt copied. Paste it into Claude or ChatGPT.' : 'Could not copy. Use "Download prompt" instead.', 'ok', 4000); });
+  $('#brTxt').addEventListener('click', () => saveBlob(new Blob([externalPrompt()], { type: 'text/plain' }), 'toonforge-prompt.txt'));
+  $('#brSheet').addEventListener('click', async () => { const b = await makeStoryboard(); if (b) saveBlob(b, 'toonforge-storyboard.jpg'); });
+  $('#brFile').addEventListener('change', async (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) $('#brPaste').value = await f.text(); });
+  $('#brUse').addEventListener('click', () => useExternalAnswer($('#brPaste').value));
+}
 /* ---------- Settings ---------- */
 function readSettingsForm() {
   return {
@@ -1726,7 +1927,7 @@ function initSettings() {
 
 /* ---------- Boot ---------- */
 async function boot() {
-  initAuthUI(); initComposer(); initEditorAndSeries(); initLibrary(); initSettings();
+  initAuthUI(); initComposer(); initEditorAndSeries(); initRef(); initBridge(); initLibrary(); initSettings();
   updateCount();
   try {
     await Promise.race([
