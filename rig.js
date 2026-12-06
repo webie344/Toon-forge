@@ -470,7 +470,8 @@ let _now = 0; export function setClock(ms) { _now = ms; }
 function performance_now() { return _now || (typeof performance !== 'undefined' ? performance.now() : 0); }
 
 /* ---------- backgrounds ---------- */
-export const GROUND = 0.74;
+export let GROUND = 0.74;
+export function setGround(v) { GROUND = v; }
 function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function grad(ctx, W, H, stops) { const g = ctx.createLinearGradient(0, 0, 0, H * GROUND); stops.forEach(([o, c]) => g.addColorStop(o, c)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
 /* Motion-graphic "presenter" backdrops: gradients, drifting glows, floating shapes, soft floor light. Animated. */

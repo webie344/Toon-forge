@@ -1,5 +1,6 @@
 /* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
-import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, GRADIENT_BG_NAMES, setClock, drawExtra, HELD_NAMES } from './rig.js';
+import { FORMATS, drawEndCard, END_DURATION } from './formats.js';
+import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, setGround, GRADIENT_BG_NAMES, setClock, drawExtra, HELD_NAMES } from './rig.js';
 import { CAST_BY_ID } from './cast.js';
 import { drawObject, OBJECTS } from './objects.js';
 import { applyStyle, drawStick, needsWorldCanvas } from './styles.js';
@@ -28,6 +29,7 @@ export class Stage {
     this.c3 = hooks.cast3d || null; this.style = 'puppet'; this.scriptStyle = 'puppet'; this.orbit = 0; this._dt = 0.016; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
     this.sfx = hooks.sfx || (() => {});
     this.presenter = false; this.cards = []; this.cardsShown = 0; this.charScale = CHAR_SCALE; this.beatSeq = 0;
+    this.fmt = FORMATS.youtube; this.endCfg = null;
     this.groundY = this.H * GROUND + 36;
     this.actors = new Map();
     this.images = new Map();
@@ -43,6 +45,18 @@ export class Stage {
     this.loop = this.loop.bind(this);
     this.scene = { background: 'aurora', layout: 'presenter', camera: 'wide', beats: [], cards: [] };
     this.frame(0);
+  }
+
+  /* ----- output format (YouTube 16:9, TikTok / Shorts / Reels 9:16, Facebook 4:5) ----- */
+  setFormat(fmt) {
+    fmt = fmt || FORMATS.youtube;
+    if (this.fmt === fmt && this.canvas.width === fmt.w && this.canvas.height === fmt.h) return;
+    this.fmt = fmt; this.canvas.width = fmt.w; this.canvas.height = fmt.h; this.W = fmt.w; this.H = fmt.h;
+    setGround(fmt.ground); this.groundY = this.H * fmt.ground + 36; this.bgCache.clear(); this.wc = null; this._svg = null;
+    this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2 }; this.camT = { ...this.cam }; this.c3?.resize?.(fmt.w, fmt.h);
+    this.range = [this.W < 900 ? 120 : 140, this.W - (this.W < 900 ? 120 : 140)];
+    for (const a of this.actors.values()) a.y = this.groundY;
+    this.setupScene(this.scene);
   }
 
   /* ----- setup ----- */
@@ -67,7 +81,7 @@ export class Stage {
     this.cards = (sc.cards || []).map((c) => ({ ...c, shownAt: null, clearAt: null, focus: 0 })); this.cardsShown = 0;
     if (this.presenter) prepareCards(this.ctx, this.cards, W, this.H);
     this.shown = 0; this.shownTarget = 0; this.boardIn = 0;
-    let lo = 150, hi = W - 150;
+    let lo = W < 900 ? 125 : 150, hi = W - lo;
     if (this.board) {
       const r = boardRect(this.board, W, this.H); this.boardRect = r;
       if (r.x > W / 2) { hi = r.x - 90; lo = 110; } else { lo = r.x + r.w + 90; hi = W - 110; }
@@ -75,10 +89,10 @@ export class Stage {
     const want = Array.isArray(sc.cast) ? sc.cast.filter((id) => this.actors.has(id)) : [];
     for (const a of this.actors.values()) a.present = !want.length || want.includes(a.id);
     const list = this.here(), n = list.length;
-    this.charScale = CHAR_SCALE;
+    const cs = this.fmt.cs; this.charScale = CHAR_SCALE * cs;
     if (this.presenter) {
       const sides = new Set(this.cards.map((c) => c.side)), cx = sides.size === 1 ? (sides.has('left') ? W * 0.58 : W * 0.42) : W / 2;
-      this.charScale = n === 1 ? 1.5 : n === 2 ? 1.4 : 1.2;
+      this.charScale = (n === 1 ? 1.5 : n === 2 ? 1.4 : 1.2) * cs;
       const half = n === 1 ? 0 : n === 2 ? 150 : 215; lo = cx - half; hi = cx + half;
     }
     this.range = [lo, hi];
@@ -212,7 +226,7 @@ export class Stage {
     const img = this.images.get(bg);
     ctx.save(); if (!this.presenter) { ctx.translate(W / 2, H / 2); ctx.scale(1.09, 1.09); ctx.translate(-W / 2 + this.orbit * 46, -H / 2); }
     const art = !this.presenter && sc?.art ? this.svgImg(sc.art) : null;
-    if (art) ctx.drawImage(art, 0, 0, W, H);
+    if (art) { const rr2 = max(W / 1280, H / 720), iw = 1280 * rr2, ih = 720 * rr2; ctx.drawImage(art, (W - iw) / 2, (H - ih) / 2, iw, ih); }
     else if (img && img.complete && img.naturalWidth) {
       const r = max(W / img.naturalWidth, H / img.naturalHeight), iw = img.naturalWidth * r, ih = img.naturalHeight * r;
       ctx.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
@@ -309,16 +323,16 @@ export class Stage {
       const g = ctx.createLinearGradient(0, H * 0.28, 0, H * 0.72); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(0.5, 'rgba(0,0,0,.6)'); g.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.fillStyle = g; ctx.fillRect(0, H * 0.28, W, H * 0.44);
       ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.font = '800 74px "Bricolage Grotesque", "DM Sans", sans-serif'; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18;
-      ctx.fillText(o.title, W / 2, H / 2, W - 140); ctx.restore();
+      ctx.font = `800 ${W < 900 ? 58 : 74}px "Bricolage Grotesque", "DM Sans", sans-serif`; ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18;
+      ctx.fillText(o.title, W / 2, H / 2, W - 90); ctx.restore();
     }
 
     if (o.line) {
       const { name, text, color } = o.line;
       ctx.save(); ctx.font = '600 33px "DM Sans", system-ui, sans-serif';
-      const maxW = W - 240, lines = this.wrap(text, maxW), lh = 44, padX = 30, padY = 20;
+      const narrow = W < 900, maxW = W - (narrow ? 70 : 240), lines = this.wrap(text, maxW), lh = 44, padX = 30, padY = 20;
       const boxW = min(maxW, max(...lines.map((l) => ctx.measureText(l).width))) + padX * 2, boxH = lines.length * lh + padY * 2;
-      const x = (W - boxW) / 2, y = H - 40 - boxH;
+      const x = (W - boxW) / 2, y = H - 40 - (this.fmt.safeB || 0) - boxH;
       ctx.fillStyle = 'rgba(8,10,16,.82)'; this.roundRect(x, y, boxW, boxH, 20); ctx.fill();
       ctx.font = '800 20px "DM Sans", system-ui, sans-serif';
       const tw = ctx.measureText(name).width + 30;
@@ -341,6 +355,7 @@ export class Stage {
       };
       layer(p, w.color || '#7c5cff'); layer(Math.max(0, p - 0.07), '#ffffff'); layer(Math.max(0, p - 0.14), '#161a33');
     }
+    if (o.end) drawEndCard(ctx, W, H, this.time - o.end.t0, o.end.cfg, this.fmt.safeB || 0);
     if (o.fade > 0.003) { ctx.fillStyle = `rgba(0,0,0,${o.fade})`; ctx.fillRect(0, 0, W, H); }
   }
   wrap(text, maxW) {
@@ -554,6 +569,12 @@ export class Stage {
       }
       if (sc.targetDur) { const rest = sc.targetDur - (this.time - sceneT0); if (rest > 0.3) await this.sleep(Math.min(rest, 8)); }
       await this.sleep(0.3);
+    }
+    if (this.endCfg && !this.aborted) {
+      this.overlay.line = null; this.cards.forEach((c) => { if (c.shownAt != null) c.clearAt = this.time; });
+      this.overlay.end = { t0: this.time, cfg: this.endCfg }; this.sfx('whoosh');
+      this.later(1.0, () => this.sfx('pop')); this.later(2.0, () => { this.sfx('pop'); this.sfx('ding'); this.sfx('sparkle'); });
+      await this.sleep(END_DURATION); this.overlay.end = null;
     }
     this.overlay.fadeTarget = 1; await this.sleep(0.6); this.overlay.fadeTarget = 0;
     return !this.aborted;

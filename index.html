@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta property="og:type" content="website"><meta property="og:title" content="Toonforge — turn an idea into a cartoon"><meta property="og:description" content="Type an idea, get an animated cartoon with voices. Free."><meta name="twitter:card" content="summary">
   <title>Toonforge — idea to animated cartoon</title>
   <meta name="description" content="Type an idea. Toonforge writes the script, directs cartoon characters at a whiteboard or on location, voices them and records the video.">
   <meta name="theme-color" content="#0b0d12">
@@ -129,6 +130,19 @@
         </div>
 
         <div class="field-group">
+          <span class="label">Post it on <span class="muted">sets the frame size &amp; safe areas</span></span>
+          <select id="fmtSel" class="cast-search" aria-label="Video format" style="margin:0">
+            <option value="youtube">YouTube · wide 16:9</option>
+            <option value="shorts">YouTube Shorts · tall 9:16</option>
+            <option value="tiktok">TikTok · tall 9:16</option>
+            <option value="reels">Instagram Reels / WhatsApp status · tall 9:16</option>
+            <option value="facebook">Facebook feed · 4:5</option>
+          </select>
+          <label class="check" style="display:flex;gap:8px;align-items:center;margin:8px 0 4px;font-size:13px"><input type="checkbox" id="endCard" checked> End with an animated Follow / Subscribe button</label>
+          <input id="endHandle" class="cast-search" style="margin:0" maxlength="40" placeholder="Your channel name or @handle (optional, shown on the end screen)" aria-label="Channel name">
+        </div>
+
+        <div class="field-group">
           <span class="label">Length</span>
           <div class="segmented" data-seg="length">
             <button type="button" data-value="short">Short · 2 scenes</button>
@@ -241,6 +255,7 @@
           <button class="btn soft" id="btnStop" type="button" disabled><svg><use href="#i-stop"/></svg> Stop</button>
           <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
           <a class="btn soft" id="btnDownloadVideo" hidden download><svg><use href="#i-download"/></svg> Video</a>
+          <button class="btn soft" id="btnShareVideo" type="button" hidden>Share…</button>
         </div>
 
         <p class="voice-status" id="voiceStatus" hidden></p>

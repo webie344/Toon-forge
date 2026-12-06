@@ -25,6 +25,7 @@ import { Music, Sfx, MOODS } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
+import { FORMATS } from './formats.js';
 import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
 import { OBJECTS, OBJECT_IDS } from './objects.js';
 import { HAT3D, HELD3D } from './puppet3d.js';
@@ -513,11 +514,11 @@ const state = {
   user: null, authReady: false, projects: [], projectId: null,
   look: 'auto', ref: null, refMode: 'exact', seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
-  voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5,
+  voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5, format: 'youtube', endCard: true, endHandle: '',
 };
 const PREFS_KEY = 'toonforge.prefs.v1';
 try { Object.assign(state, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* */ }
-const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicVol: state.musicVol })); } catch { /* */ } };
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle })); } catch { /* */ } };
 const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
 const musicGain = () => 0.08 + state.musicVol * 0.45;
@@ -961,17 +962,23 @@ async function loadFFmpeg() {
   })().catch((e) => { ffmpegReady = null; throw e; });
   return ffmpegReady;
 }
+/** Always hands back a normal, seekable MP4 (moov up front, AAC audio). Chrome's own MediaRecorder MP4 is "fragmented"
+    and has no duration, which is why WhatsApp & co. only played the first few seconds of it. */
 async function toMp4(blob, onProgress) {
   const ff = await loadFFmpeg();
   const handler = ({ progress }) => { if (progress >= 0 && progress <= 1) onProgress?.(progress); };
   ff.on('progress', handler);
+  const isMp4 = blob.type.includes('mp4'), inName = isMp4 ? 'in.mp4' : 'in.webm';
   try {
-    await ff.writeFile('in.webm', new Uint8Array(await blob.arrayBuffer()));
-    const code = await ff.exec(['-i', 'in.webm', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', 'out.mp4']);
+    await ff.writeFile(inName, new Uint8Array(await blob.arrayBuffer()));
+    const enc = ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-pix_fmt', 'yuv420p', '-r', '30'], tail = ['-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-movflags', '+faststart', 'out.mp4'];
+    let code = 1;
+    if (isMp4) code = await ff.exec(['-fflags', '+genpts', '-i', inName, '-c:v', 'copy', ...tail]);    // fast path: only re-wrap
+    if (code !== 0) code = await ff.exec(['-fflags', '+genpts', '-i', inName, ...enc, ...tail]);
     if (code !== 0) throw new Error('The converter failed.');
     const data = await ff.readFile('out.mp4');
     return new Blob([data], { type: 'video/mp4' });
-  } finally { ff.off('progress', handler); try { await ff.deleteFile('in.webm'); await ff.deleteFile('out.mp4'); } catch { /* */ } }
+  } finally { ff.off('progress', handler); try { await ff.deleteFile(inName); await ff.deleteFile('out.mp4'); } catch { /* */ } }
 }
 
 /* =====================================================================
@@ -1142,6 +1149,18 @@ function initComposer() {
     state[seg.dataset.seg] = b.dataset.value; savePrefs();
   }));
   $('#lookSel').addEventListener('change', (e) => { state.look = e.target.value; });
+  $('#fmtSel').value = FORMATS[state.format] ? state.format : 'youtube'; $('#endCard').checked = !!state.endCard; $('#endHandle').value = state.endHandle || '';
+  $('#fmtSel').addEventListener('change', (e) => { if (state.busy) { e.target.value = state.format; return; } state.format = e.target.value; savePrefs(); applyFormat(); });
+  $('#endCard').addEventListener('change', (e) => { state.endCard = e.target.checked; savePrefs(); });
+  $('#endHandle').addEventListener('input', (e) => { state.endHandle = e.target.value.slice(0, 40); savePrefs(); });
+  $('#btnShareVideo')?.addEventListener('click', async () => {
+    if (!state.videoBlob) return;
+    try {
+      const file = new File([state.videoBlob], $('#btnDownloadVideo').download || 'cartoon.mp4', { type: 'video/mp4' });
+      if (navigator.canShare?.({ files: [file] })) await navigator.share({ files: [file], title: state.script?.title || 'My cartoon' });
+      else toast('Sharing files is not supported here. Use Download, then send the MP4.', 'info', 6000);
+    } catch (e) { if (e.name !== 'AbortError') toast('Could not open the share sheet. Use Download instead.', 'info', 6000); }
+  });
   $('#idea').addEventListener('input', updateCount);
   $('#imgInput').addEventListener('change', async (e) => { const f = [...e.target.files]; e.target.value = ''; await addImages(f); });
   $('#imgGrid').addEventListener('click', async (e) => {
@@ -1340,6 +1359,8 @@ async function produce({ record, override = null }) {
   try {
     const script = override || await ensureScript();
     if (!script) return;
+    applyFormat();
+    stage.endCfg = state.endCard ? { platform: FORMATS[state.format]?.platform || 'youtube', handle: state.endHandle } : null;
     stage.setCast(castFor(script));
 
     // voices
@@ -1372,20 +1393,20 @@ async function produce({ record, override = null }) {
     setStatus('Finishing video…');
     let blob = await recorder.stop();
     recorder = null;
-    if (!blob.type.includes('mp4')) {
+    {
       try {
-        setStatus('Converting to MP4 so you can share it…'); setProgress(0.02);
+        setStatus('Making a shareable MP4…'); setProgress(0.02);
         blob = await toMp4(blob, (f) => setProgress(0.02 + f * 0.96));
       } catch (err) {
         console.warn(err);
-        toast('Could not make an MP4 in this browser, so the download is a WebM file. Chrome, Edge and Safari save shareable MP4s directly.', 'info', 10000);
+        toast(blob.type.includes('mp4') ? 'Could not finish the MP4 clean-up (needs internet), so this file may only play a few seconds on WhatsApp. Try again while online.' : 'Could not make an MP4, so the download is a WebM file. WhatsApp cannot play WebM; try again while online.', 'info', 10000);
       }
     }
     state.videoBlob = blob;
     state.videoUrl = URL.createObjectURL(blob);
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
     const dl = $('#btnDownloadVideo');
-    dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false;
+    dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false; $('#btnShareVideo').hidden = !(navigator.canShare && ext === 'mp4');
     toast('Your video is ready.', 'ok');
     await uploadVideo(blob, script, ext);
   } catch (e) {
@@ -1418,7 +1439,13 @@ async function uploadVideo(blob, script, ext) {
 function clearVideo() {
   if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
   state.videoUrl = null; state.videoBlob = null;
-  $('#btnDownloadVideo').hidden = true;
+  $('#btnDownloadVideo').hidden = true; const sh = $('#btnShareVideo'); if (sh) sh.hidden = true;
+}
+
+function applyFormat() {
+  if (!stageReady || !stage) return;
+  const f = FORMATS[state.format] || FORMATS.youtube; stage.setFormat(f);
+  const w = document.querySelector('.stage-wrap'); if (w) w.style.setProperty('--ar', String(f.w / f.h));
 }
 
 /* ---------- Library ---------- */
@@ -1945,6 +1972,7 @@ async function boot() {
     stage.setCast(castFor(null));
     stage.setActive(true);
     stageReady = true;
+    applyFormat();
     hideStageLoading();
     renderOutput();
   } catch (e) {

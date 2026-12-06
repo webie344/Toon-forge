@@ -28,6 +28,8 @@ export class Cast3D {
     this.puppets = new Map();
   }
 
+  resize(w, h) { this.W = w; this.H = h; this.renderer.setSize(w, h, false); }
+
   /** forget cached puppets (after custom characters change) */
   reset() { for (const p of this.puppets.values()) this.scene.remove(p.root); this.puppets.clear(); }
 

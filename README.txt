@@ -57,3 +57,14 @@ v8 - Cartoon look + expressiveness
     while passing and returns afterwards; idle characters turn to face whoever is talking.
   * NOTE: tested with a software stand-in for three.js (real WebGL toon/outline materials are not tested here).
     If outlines look too thick/thin, change the widths in puppet3d.js (add(..., ow = 0.011) and inked()).
+
+v9 - Post-for formats, end screen, shareable MP4
+  * "Post it on" picker: YouTube 16:9 (1280x720), YouTube Shorts / TikTok / Reels / WhatsApp status 9:16 (720x1280),
+    Facebook feed 4:5 (720x900). Each sets frame size, floor height, character size and a bottom "safe area" so
+    captions stay clear of the app's own buttons.
+  * Optional end screen (tick box + channel name): an avatar, name and a Subscribe (YouTube) / Follow (TikTok,
+    Instagram, Facebook) button; a cursor taps it, it flips to Subscribed/Following, bell rings, hearts/thumbs burst.
+  * Why shared videos only played ~4 seconds: Chrome's MediaRecorder MP4 is "fragmented" (no duration). Every video is
+    now re-wrapped into a normal MP4 (faststart, AAC audio) with ffmpeg.wasm. This needs internet once to load
+    ffmpeg; if it can't load you get a warning and the raw file. A Share... button opens the phone share sheet.
+  * Presenter/board (explainer) layouts were laid out for 16:9; check them in 9:16 before relying on them.
