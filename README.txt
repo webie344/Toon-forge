@@ -74,3 +74,16 @@ v9.1 - the "only 4 seconds on WhatsApp" fix no longer depends on the internet
     instantly, offline, without re-encoding. Tested against ffmpeg-made fragmented files (frame/audio data identical,
     full duration, decodes cleanly). ffmpeg.wasm is now only the fallback for WebM recordings (Firefox/older browsers).
   * If something still fails, the toast now shows the real reason.
+
+v10 - livelier, funnier avatars + director
+  * Independent body motion: head, neck, chest, hips, shoulders, elbows, wrists and feet each move on their own rhythm
+    (breathing, weight shift, torso twist, head tilts/nods, talking gestures per arm, wrist flicks, foot taps), with
+    anticipation (small wind-up) and overshoot when an action changes, and head/hands that lag the body (follow-through).
+  * Cuter proportions: bigger head, shorter legs, bigger hands, rosy cheeks.
+  * Auto-director: first beat establishes, then hard cuts to close-ups on shouts/questions/reactions, "talk" shots
+    for dialogue, "punch" = crash zoom + shake. The AI can request camera "talk"/"punch".
+  * 25 synthesised comedy sounds (boing, bonk, vine boom, record scratch, wah-wah, buzzer, crickets, drum roll,
+    ka-ching, level-up, heartbeat, bruh...). The AI picks them per beat ("sfx"); punchline sounds play after the line.
+    Jumps, hits, punches and falls get automatic sounds.
+  * Prompt: skit structure (hook in 2s, escalate, twist, punchline), short lines, something visible every beat.
+  * Characters are larger in frame (wide shot scale up ~35%).

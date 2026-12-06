@@ -1,5 +1,6 @@
 /* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
 import { FORMATS, drawEndCard, END_DURATION } from './formats.js';
+import { SFX_AFTER } from './music.js';
 import { CHARACTERS, ACTION_INFO, drawCharacter, drawBackground, GROUND, setGround, GRADIENT_BG_NAMES, setClock, drawExtra, HELD_NAMES } from './rig.js';
 import { CAST_BY_ID } from './cast.js';
 import { drawObject, OBJECTS } from './objects.js';
@@ -75,6 +76,7 @@ export class Stage {
   }
 
   setupScene(sc) {
+    this._beatNo = 0; this._closeRun = 0;
     const W = this.W;
     this.scene = sc; this.board = sc.board || null;
     this.presenter = sc.layout === 'presenter';
@@ -92,7 +94,7 @@ export class Stage {
     const cs = this.fmt.cs; this.charScale = CHAR_SCALE * cs;
     if (this.presenter) {
       const sides = new Set(this.cards.map((c) => c.side)), cx = sides.size === 1 ? (sides.has('left') ? W * 0.58 : W * 0.42) : W / 2;
-      this.charScale = (n === 1 ? 1.5 : n === 2 ? 1.4 : 1.2) * cs;
+      this.charScale = (n === 1 ? 1.9 : n === 2 ? 1.75 : n === 3 ? 1.45 : 1.25) * cs;
       const half = n === 1 ? 0 : n === 2 ? 150 : 215; lo = cx - half; hi = cx + half;
     }
     this.range = [lo, hi];
@@ -130,9 +132,39 @@ export class Stage {
       const px = xs.length ? xs.reduce((s2, v) => s2 + v, 0) / xs.length : W / 2;
       if (kind === 'medium') { z = 1.14; cx = px; cy = H * 0.53; } else if (kind === 'close' && a) { z = 1.4; cx = a.x; cy = this.groundY - 215; }
     } else if (kind === 'medium') { z = 1.3; cx = this.board || !xs.length ? W / 2 : xs.reduce((s, v) => s + v, 0) / xs.length; }
-    else if (kind === 'close' && a) { z = 1.75; cx = a.x; cy = this.groundY - 130; }
+    else if (kind === 'close' && a) { z = 1.75; cx = a.x; cy = this.groundY - 112 * this.charScale; }
+    else if (kind === 'talk' && a) { z = 1.45; cx = xs.length > 1 ? (xs.reduce((s, v) => s + v, 0) / xs.length) * 0.42 + a.x * 0.58 : a.x; cy = this.groundY - 98 * this.charScale; }
+    else if (kind === 'punch' && a) { z = 2.15; cx = a.x; cy = this.groundY - 150 * this.charScale; }
     this.camT = { z, cx, cy };
     if (snap) this.cam = { ...this.camT };
+    if (kind === 'punch') { this.cam = { z: z * 1.22, cx, cy }; this.shake = 1; }                // crash zoom: slam in, settle back
+  }
+
+  /** the director: picks a camera shot for the beat when the script didn't ask for one (hard cuts to close-ups on shouts, reactions and questions) */
+  directShot(beat, a) {
+    let kind = beat.camera, snap = kind === 'close' || kind === 'punch';
+    if (!kind) {
+      const solo = this.presenter || this.board;
+      if (solo) kind = this.scene.camera;
+      else {
+        const first = (this._beatNo || 0) === 0, txt = beat.line || '';
+        const strong = /[!?]\s*$/.test(txt) || ['surprised', 'angry', 'sad', 'excited', 'worried'].includes(beat.emotion) || ['hit', 'fall', 'surprised', 'angry', 'sad', 'laugh'].includes(beat.action);
+        if (first) kind = this.scene.camera || 'wide';
+        else if (strong && (this._closeRun || 0) < 2) { kind = 'close'; snap = true; }
+        else kind = txt ? 'talk' : (this.scene.camera || 'wide');
+      }
+    }
+    this._closeRun = kind === 'close' || kind === 'punch' ? (this._closeRun || 0) + 1 : 0; this._beatNo = (this._beatNo || 0) + 1;
+    this.setShot(kind, a, snap);
+  }
+
+  /** sound effects for a beat: the script's own "sfx" (punchlines land after the line) plus small automatic ones for jumps, hits and falls */
+  beatSfx(beat, a, speech) {
+    if (beat.sfx) this.later(beat.line && SFX_AFTER.has(beat.sfx) ? speech + 0.14 : 0.08, () => this.sfx(beat.sfx));
+    else if (beat.action === 'jump') this.later(0.12, () => this.sfx('boing'));
+    else if (beat.action === 'punch') this.later(0.34, () => this.sfx('punch'));
+    else if (beat.action === 'fall') this.later(0.1, () => this.sfx('slide'));
+    else if (beat.action === 'hit') this.later(0.1, () => this.sfx('bonk'));
   }
 
   /* ----- frame loop ----- */
@@ -459,7 +491,7 @@ export class Stage {
     let action = beat.action;
     if (beat.line && action === 'idle') action = 'talk';
     const tg = this.actors.get(beat.target), target = tg && tg.present ? tg : this.nearestOther(a);
-    this.setShot(beat.camera || this.scene.camera, a);
+    this.directShot(beat, a);
 
     let moveTime = 0;
     const faceBoard = !!this.boardRect && action === 'point';
@@ -509,6 +541,7 @@ export class Stage {
       a.line = { text: beat.line, t0: this.time, dur: speech || 1.5 }; this.speaker = a; a.fakeMouth = !buf; if (!buf) a.speaking = true;
     }
 
+    this.beatSfx(beat, a, speech);
     if (beat.reaction) {
       this.sleep(0.34).then(() => {
         if (this.aborted) return;

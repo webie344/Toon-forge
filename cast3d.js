@@ -53,7 +53,7 @@ export class Cast3D {
       const k = PX * (it.scale || 1) * p.sc, front = it.facing === 'front', yaw = front ? 0.42 : (it.yaw ?? 0.8);
       const headYaw = front ? (it.flip ? 1 : -1) * yaw * 0.9 : (it.flip ? 1 : -1) * 0.22;
       p.root.visible = true; p.root.scale.setScalar(k);
-      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front, motion: it.motion, viseme: it.viseme });
+      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front, motion: it.motion, viseme: it.viseme, listen: it.emotion === 'listen' });
       p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
       p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
       heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip });

@@ -21,7 +21,7 @@
 
 import { CHARACTERS, ACTION_INFO, ACTION_NAMES, BACKGROUND_NAMES, HELD_NAMES, HAT_NAMES, EMOTIONS, GRADIENT_BG_NAMES } from './rig.js';
 import { normFx } from './fx.js';
-import { Music, Sfx, MOODS } from './music.js';
+import { Music, Sfx, MOODS, SFX_NAMES } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
@@ -122,6 +122,7 @@ const DEFAULT_PREVIEW = ['tom', 'girl'];
 
 const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
 const CAMERAS = ['wide', 'medium', 'close'];
+const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
   idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
@@ -228,7 +229,7 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
       "props": [ { "object": "an object id", "at": "position", "to": "optional position", "scale": 1 } ],
       "cards": [],
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional: wide|talk|close|punch or empty", "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
       ]
     }
   ]
@@ -263,6 +264,14 @@ fx is for ANY topic, not only maths: illustrate whatever is being said. "music" 
 RULES
 - ${sceneCount} scenes, ${ref?.scenes?.length ? '2 to 10' : '3 to 8'} beats each.
 - Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
+- DIRECT IT LIKE A VIRAL SKIT, not a stage play:
+  * The FIRST beat is the hook: something funny, shocking or intriguing happens in the first 2 seconds. Never start with "Hello" or small talk.
+  * Structure each story as: hook -> escalation -> twist -> peak -> punchline/payoff. Keep scenes short (4-6 seconds of action) and cut often.
+  * Keep lines SHORT (3-9 words). Something visible should happen in almost every beat: a move, a reaction, a prop, a fall, a jump.
+  * Use camera "close" for emotional reactions and punchlines, "punch" (a sudden crash zoom) for the single biggest shock or joke of the story, "talk" for normal dialogue, "wide" to establish a new place.
+  * Add "sfx" on the beats that need a sound. Pick from: ${SFX_NAMES.join(', ')}.
+    Guide: wahwah/buzzer/crickets = a failed joke or embarrassment; vineboom/scratch = a shock or sudden stop; bruh = disbelief; boing = a jump or bounce; bonk/punch/splat = hits and falls; slide = a fall; kaching = money; drumroll = before a reveal; heartbeat/clock = tension; tada/levelup/cheer = a win; gasp = surprise; censor = something rude. Use 3-6 sound effects in a video, never on every beat. A punchline sound plays right AFTER the line.
+  * Give characters strong emotions and big actions (jump, fall, point, laugh, angry) so they are never just standing and talking.
 - Explainers and promos: use layout "presenter", camera "medium" (use "close" for emphasis moments), and 2 or 3 scenes with different backdrops. A friendly outfit helps (e.g. hat "cap" or none); no held item needed because the host points with a hand.
 - Stories: choose a fitting background (farm, market, classroom, office, kitchen, pitch, city, forest, desert, snow, arena, studio). Fill the scene with catalogue objects (houses, trees, cars, a school, a police station…) so every place looks real. Characters already wear their outfits, so you rarely need "outfits".
 - Fights are cartoonish and non-graphic: first a beat with action "run", move "toward", target; then "punch" or "kick" with the victim reacting {"character":"id","action":"hit"}. "fall" only as a character's last beat.
@@ -358,7 +367,8 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
       if ((move === 'toward' || move === 'away') && !target && cast.length < 2) move = null;
-      const camera = CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
+      const camera = BEAT_CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
+      const sfx = SFX_NAMES.includes(String(b?.sfx || '').toLowerCase()) ? String(b.sfx).toLowerCase() : '';
       const em = String(b?.emotion || '').toLowerCase(), emotion = EMOTIONS.includes(em) ? em : '';
       const fx = normFx(b?.fx);
       const motion = cleanMotion(b?.motion);
@@ -369,7 +379,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, duration, reaction, emotion, fx, motion, card: !!b?.card };
+      return { character, action, line, move, target, camera, duration, reaction, emotion, fx, motion, sfx, card: !!b?.card };
     });
 
     // attackers step up to their target first

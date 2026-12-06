@@ -3,10 +3,10 @@
 // ground = where the floor sits (fraction of height), cs = character size multiplier, safeB = pixels at the bottom the app's own UI covers
 export const FORMATS = {
   youtube:  { id: 'youtube',  label: 'YouTube · 16:9',                     w: 1280, h: 720,  ground: 0.74, cs: 1,    safeB: 0,   platform: 'youtube' },
-  shorts:   { id: 'shorts',   label: 'YouTube Shorts · 9:16',              w: 720,  h: 1280, ground: 0.66, cs: 1.22, safeB: 190, platform: 'youtube' },
-  tiktok:   { id: 'tiktok',   label: 'TikTok · 9:16',                      w: 720,  h: 1280, ground: 0.64, cs: 1.22, safeB: 250, platform: 'tiktok' },
-  reels:    { id: 'reels',    label: 'Instagram Reels / WhatsApp status · 9:16', w: 720, h: 1280, ground: 0.65, cs: 1.22, safeB: 220, platform: 'instagram' },
-  facebook: { id: 'facebook', label: 'Facebook feed · 4:5',                w: 720,  h: 900,  ground: 0.7,  cs: 1.1,  safeB: 60,  platform: 'facebook' },
+  shorts:   { id: 'shorts',   label: 'YouTube Shorts · 9:16',              w: 720,  h: 1280, ground: 0.66, cs: 1.0, safeB: 190, platform: 'youtube' },
+  tiktok:   { id: 'tiktok',   label: 'TikTok · 9:16',                      w: 720,  h: 1280, ground: 0.64, cs: 1.0, safeB: 250, platform: 'tiktok' },
+  reels:    { id: 'reels',    label: 'Instagram Reels / WhatsApp status · 9:16', w: 720, h: 1280, ground: 0.65, cs: 1.0, safeB: 220, platform: 'instagram' },
+  facebook: { id: 'facebook', label: 'Facebook feed · 4:5',                w: 720,  h: 900,  ground: 0.7,  cs: 0.95,  safeB: 60,  platform: 'facebook' },
 };
 export const FORMAT_IDS = Object.keys(FORMATS);
 

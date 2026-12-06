@@ -131,17 +131,55 @@ export class Sfx {
     g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(this.bus); o.start(t); o.stop(t + dur + 0.03);
   }
+  /** filtered noise burst */
+  nz(t, dur, f0, f1, vol, type = 'bandpass', q = 0.9) {
+    const { ctx } = this, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = this.noise; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + Math.min(0.02, dur / 4)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(f); f.connect(g); g.connect(this.bus); s.start(t, Math.random() * 0.4); s.stop(t + dur + 0.03);
+  }
+  /** vowel-ish "voice": sawtooth through two formant filters */
+  vox(f0, f1, t, dur, vol, fa, fb) {
+    const { ctx } = this, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(vol, t + 0.03); g.gain.setValueAtTime(vol, t + dur * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    for (const fq of [fa, fb]) { const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = fq; f.Q.value = 4; o.connect(f); f.connect(g); }
+    g.connect(this.bus); o.start(t); o.stop(t + dur + 0.03);
+  }
   play(kind) {
     const { ctx } = this, t = ctx.currentTime + 0.01;
-    if (kind === 'whoosh') {
-      const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
-      s.buffer = this.noise; f.type = 'bandpass'; f.Q.value = 0.9; f.frequency.setValueAtTime(350, t); f.frequency.exponentialRampToValueAtTime(2800, t + 0.32);
-      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5, t + 0.12); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
-      s.connect(f); f.connect(g); g.connect(this.bus); s.start(t, Math.random() * 0.4); s.stop(t + 0.42);
-    } else if (kind === 'pop') this.tone(380, 820, t, 0.1, 0.5);
-    else if (kind === 'ding') { this.tone(880, 880, t, 0.7, 0.28); this.tone(1318, 1318, t + 0.02, 0.6, 0.18); }
-    else if (kind === 'thud') { this.tone(130, 38, t, 0.24, 0.9); }
+    if (kind === 'whoosh') this.nz(t, 0.4, 350, 2800, 0.5);
+    else if (kind === 'pop') this.tone(380, 820, t, 0.1, 0.5);
+    else if (kind === 'ding' || kind === 'bell') { this.tone(880, 880, t, 0.7, 0.28); this.tone(1318, 1318, t + 0.02, 0.6, 0.18); }
+    else if (kind === 'thud') this.tone(130, 38, t, 0.24, 0.9);
     else if (kind === 'tick') this.tone(1900, 1900, t, 0.03, 0.18, 'square');
     else if (kind === 'sparkle') for (let i = 0; i < 5; i++) this.tone(1400 + Math.random() * 1600, 2600, t + i * 0.05, 0.12, 0.2);
+    // ---- comedy / meme sounds
+    else if (kind === 'boing') { this.tone(180, 620, t, 0.14, 0.5, 'triangle'); this.tone(620, 220, t + 0.14, 0.32, 0.45, 'triangle'); this.tone(240, 420, t + 0.45, 0.16, 0.3, 'triangle'); }
+    else if (kind === 'bonk') { this.tone(520, 160, t, 0.12, 0.7, 'square'); this.tone(900, 300, t, 0.07, 0.4); this.nz(t, 0.08, 2500, 800, 0.3); }
+    else if (kind === 'vineboom') { this.tone(95, 34, t, 0.9, 1.0); this.tone(190, 60, t, 0.35, 0.5, 'triangle'); this.nz(t, 0.25, 500, 90, 0.6, 'lowpass'); }
+    else if (kind === 'scratch') { this.nz(t, 0.38, 3200, 600, 0.7, 'bandpass', 3); this.tone(1800, 300, t, 0.3, 0.2, 'sawtooth'); }
+    else if (kind === 'wahwah') { [[311, 0], [293, 0.42], [277, 0.84]].forEach(([f, d]) => this.tone(f, f * 0.98, t + d, 0.38, 0.4, 'sawtooth')); this.tone(233, 150, t + 1.26, 0.9, 0.42, 'sawtooth'); }
+    else if (kind === 'buzzer') { this.tone(125, 120, t, 0.7, 0.55, 'sawtooth'); this.tone(131, 126, t, 0.7, 0.4, 'square'); }
+    else if (kind === 'crickets') { for (let i = 0; i < 9; i++) this.tone(4300, 4300, t + i * 0.13, 0.05, 0.09, 'square'); }
+    else if (kind === 'drumroll') { for (let i = 0; i < 30; i++) this.nz(t + i * 0.055, 0.05, 220, 220, 0.18 + i * 0.012, 'lowpass', 0.5); }
+    else if (kind === 'kaching') { this.nz(t, 0.06, 4000, 4000, 0.4, 'highpass'); this.tone(1568, 1568, t + 0.07, 0.5, 0.3); this.tone(2093, 2093, t + 0.07, 0.6, 0.22); }
+    else if (kind === 'levelup') { [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(f, f, t + i * 0.08, 0.16, 0.32, 'square')); }
+    else if (kind === 'heartbeat') { for (let i = 0; i < 4; i++) { this.tone(70, 40, t + i * 0.75, 0.16, 0.8); this.tone(65, 38, t + i * 0.75 + 0.22, 0.16, 0.6); } }
+    else if (kind === 'censor') this.tone(1000, 1000, t, 0.9, 0.35, 'sine');
+    else if (kind === 'bruh') this.vox(150, 85, t, 0.7, 0.5, 600, 1100);
+    else if (kind === 'sting') { [220, 196, 147].forEach((f, i) => { this.tone(f, f * 0.995, t + i * 0.34, 0.5, 0.5, 'sawtooth'); this.tone(f / 2, f / 2, t + i * 0.34, 0.5, 0.6); }); }
+    else if (kind === 'tada') { [392, 523, 659, 784].forEach((f, i) => this.tone(f, f, t + i * 0.1, 0.5, 0.25, 'triangle')); this.tone(1047, 1047, t + 0.4, 0.8, 0.3, 'triangle'); }
+    else if (kind === 'slide') this.tone(1500, 160, t, 0.9, 0.4, 'sine');
+    else if (kind === 'slideup') this.tone(200, 1700, t, 0.5, 0.35, 'sine');
+    else if (kind === 'gasp') this.nz(t, 0.4, 600, 2600, 0.5, 'bandpass', 1.2);
+    else if (kind === 'punch') { this.tone(160, 50, t, 0.14, 0.9); this.nz(t, 0.1, 1800, 400, 0.6); }
+    else if (kind === 'splat') { this.nz(t, 0.25, 900, 150, 0.8, 'lowpass', 0.7); this.tone(200, 80, t, 0.15, 0.5); }
+    else if (kind === 'clock') { for (let i = 0; i < 6; i++) this.tone(i % 2 ? 1500 : 1900, i % 2 ? 1500 : 1900, t + i * 0.5, 0.04, 0.25, 'square'); }
+    else if (kind === 'laugh') { for (let i = 0; i < 6; i++) this.vox(330 - i * 12, 300 - i * 12, t + i * 0.16, 0.12, 0.35, 700, 1500); }
+    else if (kind === 'cheer') { this.nz(t, 1.2, 1200, 2200, 0.5, 'bandpass', 0.6); this.nz(t + 0.1, 1.0, 900, 1800, 0.4, 'bandpass', 0.6); }
   }
 }
+
+export const SFX_NAMES = ['boing','bonk','vineboom','scratch','wahwah','buzzer','crickets','drumroll','kaching','levelup','heartbeat','censor','bruh','sting','tada','slide','slideup','gasp','punch','splat','clock','laugh','cheer','whoosh','pop','ding','thud','sparkle'];
+/** which sounds belong AFTER the line (punchline stingers) rather than at its start */
+export const SFX_AFTER = new Set(['vineboom','scratch','wahwah','buzzer','crickets','bruh','sting','tada','kaching','levelup','ding','laugh','cheer','censor','heartbeat','drumroll','slide','bonk']);

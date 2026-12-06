@@ -115,7 +115,8 @@ class PB {
   }
 }
 
-const HK = 1.68;            // head is drawn bigger than life so faces read at video size
+const LEGK = 0.8;
+const HK = 1.8;            // head is drawn bigger than life so faces read at video size
 const H0 = 0.99;            // hip height when standing
 
 /* ---------- looks: defaults ---------- */
@@ -411,13 +412,14 @@ export function createKit(THREE) {
       const bk = O.bulk;
       mk('hips', this.pivot, 0, H0, 0); mk('spine', j.hips, 0, 0.06, 0); mk('chest', j.spine, 0, 0.1, 0); mk('neck', j.chest, 0, 0.44, 0); mk('head', j.neck, 0, 0.13, 0);
       mk('uaL', j.chest, -0.235 * bk, 0.335, 0); mk('uaR', j.chest, 0.235 * bk, 0.335, 0); mk('faL', j.uaL, 0, -0.3, 0); mk('faR', j.uaR, 0, -0.3, 0); mk('hL', j.faL, 0, -0.28, 0); mk('hR', j.faR, 0, -0.28, 0);
-      mk('thL', j.hips, -0.1, -0.02, 0); mk('thR', j.hips, 0.1, -0.02, 0); mk('shL', j.thL, 0, -0.46, 0); mk('shR', j.thR, 0, -0.46, 0); mk('ftL', j.shL, 0, -0.44, 0); mk('ftR', j.shR, 0, -0.44, 0);
+      mk('thL', j.hips, -0.1, -0.02, 0); mk('thR', j.hips, 0.1, -0.02, 0); mk('shL', j.thL, 0, -0.46 * LEGK, 0); mk('shR', j.thR, 0, -0.46 * LEGK, 0); mk('ftL', j.shL, 0, -0.44 * LEGK, 0); mk('ftR', j.shR, 0, -0.44 * LEGK, 0);
       const m = puppetMat(); this.parts = {};
       const add = (n, geo, ow = 0.011) => { const me = new THREE.Mesh(geo, m); me.frustumCulled = false; j[n].add(me); this.parts[n] = me; me.userData.ink = inked(geo, ow, j[n]); return me; };
       add('hips', buildHips(L, O)); add('chest', buildChest(L, O));
       const head = add('head', buildHead(L, O), 0.0085); head.scale.setScalar(O.hk); head.userData.ink.scale.setScalar(O.hk);
-      const aR = buildArm(L, O, 'r'), aL = buildArm(L, O, 'l'); add('uaR', aR[0]); add('faR', aR[1]); add('hR', aR[2]); add('uaL', aL[0]); add('faL', aL[1]); add('hL', aL[2]);
+      const aR = buildArm(L, O, 'r'), aL = buildArm(L, O, 'l'); add('uaR', aR[0]); add('faR', aR[1]); add('hR', aR[2]).scale.setScalar(1.3); this.parts.hR.userData.ink.scale.setScalar(1.3); add('uaL', aL[0]); add('faL', aL[1]); add('hL', aL[2]).scale.setScalar(1.3); this.parts.hL.userData.ink.scale.setScalar(1.3);
       const lR = buildLeg(L, O, 'r'), lL = buildLeg(L, O, 'l'); add('thR', lR[0]); add('shR', lR[1]); add('ftR', lR[2]); add('thL', lL[0]); add('shL', lL[1]); add('ftL', lL[2]);
+      for (const n of ['thL', 'thR', 'shL', 'shR']) { this.parts[n].scale.y = LEGK; this.parts[n].userData.ink.scale.y = LEGK; }
       if (L.cape) { const cg = new PB(THREE).B(L.cape, 0, -0.38, 0, 0.42 * bk, 0.84, 0.03).B(shade(L.cape, 0.7), 0, 0.0, 0.0, 0.46 * bk, 0.05, 0.06); this.cape = new THREE.Mesh(cg.geometry(), m); this.cape.position.set(0, 0.42, 0.16 * bk); this.cape.frustumCulled = false; j.chest.add(this.cape); }
       if (L.glass) { const gm = new THREE.Mesh(SPH, mat('glass', () => new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.28, depthWrite: false }))); gm.scale.setScalar(0.155); gm.position.set(0, 0.0, 0); head.add(gm); this.glass = gm; const ring = new THREE.Mesh(new PB(THREE).Y('#e9edf3', 0, -0.13, 0, 0.1, 0.04, 0.1).geometry(), m); head.add(ring); }
       this.buildFace(head);
@@ -442,6 +444,12 @@ export function createKit(THREE) {
         const br = new THREE.Mesh(boxGeo, basic(L.animal === 'alien' || robot ? '#00000000' : shade(L.hairC && L.hair !== 'none' ? L.hairC : '#3a2a20', 1)));
         br.scale.set(0.062, 0.014, 0.014); br.position.set(s * ex, ey + 0.066, ez - 0.006); br.visible = !(robot || L.animal === 'alien'); head.add(br); F.brows.push(br);
       }
+      // rosy cheeks on everyone + a glossy shine on the forehead: friendlier, toy-like appeal
+      if (!robot && !L.animal) {
+        const hx = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)), mixc = (c, d, k) => '#' + hx(c).map((v, i) => Math.round(v + (hx(d)[i] - v) * k).toString(16).padStart(2, '0')).join('');
+        const cheek = /^#[0-9a-f]{6}$/i.test(L.skin || '') ? mixc(L.skin, '#ff4f78', 0.38) : '#ff8fa3';
+        if (!(L.face || []).includes('blush')) for (const s2 of [-1, 1]) { const ch = new THREE.Mesh(SPH, basic(cheek)); ch.scale.set(0.026, 0.016, 0.006); ch.position.set(s2 * 0.078, -0.022, ez + 0.002); head.add(ch); }
+      }
       const mg = new THREE.Group(); mg.position.set(0, my, mz); head.add(mg); F.mouth = mg;
       const ink = robot ? L.hat2 : '#5a1f26';
       F.line = new THREE.Mesh(boxGeo, basic(ink)); F.line.scale.set(0.05, 0.008, 0.01); mg.add(F.line);
@@ -463,7 +471,7 @@ export function createKit(THREE) {
       const p = getPose(action, t, fx), j = this.j, L = this.look, nearR = !flip;
       if (opt.motion) applyMotion(p, opt.motion, opt.motion.t);
       if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; p.lift += mouth * 2.4; p.tilt += sin(t * 9) * mouth * 0.03; }
-      const leg = (l) => 0.46 * cos(l[0]) + 0.44 * cos(l[0] - l[1]);
+      const leg = (l) => LEGK * (0.46 * cos(l[0]) + 0.44 * cos(l[0] - l[1]));
       const down = max(leg(p.lL), leg(p.lR)) + 0.085;
       j.hips.position.y = down + p.lift * 0.01 + (L.float ? 0.16 + sin(this.t + t * 2) * 0.04 : 0);
       this.roll.rotation.z = -p.rot; this.yaw.rotation.y = PI + (flip ? -yaw : yaw);
@@ -479,15 +487,55 @@ export function createKit(THREE) {
       // held item in the near hand
       this.setHeld(held);
       if (this.held) { const hb = j[nearR ? 'hR' : 'hL']; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(-1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
+      this.life(p, t, action, opt);
       // face
       this.applyFace(p, t, gaze, opt.viseme);
       if (this._act !== action) { if (this._act !== undefined) { this._age = 0; this._popA = 1; } this._act = action; }
       return p;
     }
+    /** every body part moves on its own rhythm (different speeds and phases), so nothing ever freezes and parts overlap like a real animator's work */
+    life(p, t, action, opt) {
+      const j = this.j, T = t + this.t, big = ['walk', 'run', 'dance', 'jump', 'punch', 'kick', 'hit', 'fall'].includes(action), calm = big ? 0.3 : 1, sn = Math.sin;
+      const talk = this._talk = (this._talk || 0) + ((p.mouth || 0) - (this._talk || 0)) * 0.18, e = Math.min(1, talk * 1.6) * (big ? 0.35 : 1);
+      const listening = opt.listen ? 1 : 0, ex = this._exag = 1.0;
+      // anticipation + overshoot whenever the action changes (small wind-up, then springy settle)
+      const age = this._age ?? 9, ant = age < 0.14 ? -(age / 0.14) * 0.16 : 0.16 * Math.exp(-(age - 0.14) * 7) * sn((age - 0.14) * 17) * (big ? 0.5 : 1);
+      // breathing + weight shift (hips and chest swing against each other)
+      const br = sn(T * 2.3), ws = sn(T * 0.55 + 1.3) * calm;
+      j.spine.rotation.x += br * 0.014 * calm + ant;
+      j.spine.rotation.z = -ws * 0.04 + sn(T * 1.4) * 0.012 * calm;
+      j.hips.rotation.z = ws * 0.05; j.hips.rotation.y = sn(T * 0.8 + 2) * 0.05 * calm + e * sn(T * 2.9) * 0.05; j.hips.position.x = ws * 0.014;
+      // chest twists on its own (a bit after the hips), more when speaking
+      j.chest.rotation.y = sn(T * 0.9 - 0.6) * 0.07 * calm + e * sn(T * 3.1 - 0.5) * 0.12 + listening * 0.05; j.chest.rotation.x = br * 0.012 * calm; j.chest.rotation.z = sn(T * 1.1) * 0.02 * calm;
+      // head: looks around, tilts, nods on stressed syllables - slightly out of step with the body
+      j.head.rotation.y += sn(T * 0.7 + 0.8) * 0.12 * calm + e * sn(T * 2.2) * 0.09;
+      j.head.rotation.z = sn(T * 0.9 + 0.3) * 0.045 * calm + e * sn(T * 3.7 + 1) * 0.08 + (p.mood === 'sad' ? 0.08 : 0);
+      j.head.rotation.x += e * (sn(T * 5.3) * 0.05 + 0.03) + sn(T * 1.3) * 0.015 * calm;
+      j.neck.rotation.x += sn(T * 1.7 + 0.4) * 0.025 * calm; j.neck.rotation.y = sn(T * 0.6 + 1) * 0.04 * calm;
+      // shoulders shrug / breathe
+      const sh = 0.335 + br * 0.006 * calm + e * Math.max(0, sn(T * 2.6)) * 0.02 + (p.mood === 'sad' ? -0.015 : 0);
+      j.uaL.position.y = sh; j.uaR.position.y = sh + sn(T * 0.9 + 1) * 0.004 * calm;
+      // arms: sway sideways and across the body; when talking, big gestures that differ per arm
+      const g1 = sn(T * 2.7), g2 = sn(T * 3.9 + 1), g3 = sn(T * 2.1 + 2);
+      j.uaR.rotation.x += -e * (0.45 + 0.35 * g1) + sn(T * 1.3) * 0.04 * calm;
+      j.faR.rotation.x += -e * (0.55 + 0.45 * g2);
+      j.uaR.rotation.z += e * 0.28 * g3 + sn(T * 0.9) * 0.03 * calm;
+      j.uaL.rotation.x += -e * (0.28 + 0.25 * sn(T * 2.4 + 2)) + sn(T * 1.1 + 1) * 0.04 * calm;
+      j.faL.rotation.x += -e * (0.35 + 0.3 * sn(T * 3.3 + 3));
+      j.uaL.rotation.z += -e * 0.22 * sn(T * 1.9) - sn(T * 0.8) * 0.03 * calm;
+      // wrists flick, thumbs wiggle
+      j.hR.rotation.x = sn(T * 6 + 1) * 0.3 * e + sn(T * 1.6) * 0.08 * calm; j.hR.rotation.z = sn(T * 4.3) * 0.25 * e;
+      j.hL.rotation.x = sn(T * 5.2 + 2) * 0.22 * e + sn(T * 1.4 + 1) * 0.08 * calm; j.hL.rotation.z = -sn(T * 3.6) * 0.2 * e;
+      if (j.thL && !big) { /* legs: relaxed stance shifts with the weight, one foot taps now and then */
+        const tap = sn(T * 0.45) > 0.75 ? Math.max(0, sn(T * 9)) * 0.22 : 0;
+        j.thL.rotation.z = -0.04 - Math.max(0, ws) * 0.05; j.thR.rotation.z = 0.04 + Math.max(0, -ws) * 0.05;
+        j.ftR.rotation.x += tap; j.shL.rotation.x += Math.max(0, ws) * 0.04;
+      }
+    }
     applyFace(p, t, gaze, vis) {
       const F = this.F, mode = p.eyes, alien = this.look.animal === 'alien' ? 1.5 : 1;
       const blink = (Math.floor(t * 0.7 + this.t) % 5 === 0 && (t * 0.7 + this.t) % 1 < 0.1) ? 0.1 : 1;
-      const es = mode === 'wide' ? 1.32 : mode === 'angry' ? 0.78 : mode === 'sad' ? 0.9 : mode === 'ouch' ? 1.1 : 1;
+      const es = mode === 'wide' ? 1.45 : mode === 'angry' ? 0.7 : mode === 'sad' ? 0.9 : mode === 'ouch' ? 1.1 : 1;
       const lid = mode === 'closed' || mode === 'happy' || mode === 'x' || mode === 'ouch';
       const gx = gaze == null ? 0 : (typeof gaze === 'number' ? gaze : gaze.x || 0), gy = gaze && gaze.y ? gaze.y : 0;
       for (let i = 0; i < 2; i++) {
@@ -501,7 +549,7 @@ export function createKit(THREE) {
       const tilt = (mode === 'angry' ? 1.25 : mode === 'sad' ? -1.15 : p.bt || 0), raise = p.brow || 0;
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1, b = F.brows[i];
-        b.position.y = 0.02 + 0.066 + raise * 0.026 + (mode === 'angry' ? -0.016 : 0) + (mode === 'sad' ? 0.004 : 0) + (mode === 'wide' ? 0.022 : 0);
+        b.position.y = 0.02 + 0.066 + raise * 0.04 + (mode === 'angry' ? -0.016 : 0) + (mode === 'sad' ? 0.004 : 0) + (mode === 'wide' ? 0.022 : 0);
         b.rotation.z = -s * tilt * 0.5;
       }
       // mouth: visemes (A E O U M F) while speaking, emotion shapes otherwise
@@ -529,8 +577,9 @@ export function createKit(THREE) {
     /** Critically-damped smoothing of every joint towards the pose just applied, so actions blend instead of snapping. */
     smooth(dt, fresh) {
       if (!this._sm) { this._sm = [this.roll, this.yaw, this.pivot, ...Object.values(this.j)]; this._st = new Map(); }
-      const k = fresh ? 1 : 1 - Math.exp(-Math.min(dt || 0.016, 0.1) * 20);
+      const dts = Math.min(dt || 0.016, 0.1), kBase = fresh ? 1 : 1 - Math.exp(-dts * 20), kLag = fresh ? 1 : 1 - Math.exp(-dts * 11), kHand = fresh ? 1 : 1 - Math.exp(-dts * 14), J = this.j;
       for (const o of this._sm) {
+        const k = o === J.head || o === J.neck ? kLag : (o === J.hL || o === J.hR || o === J.faL || o === J.faR) ? kHand : kBase;
         const r = o.rotation, s = o.scale, hip = o === this.j.hips;
         let st = this._st.get(o); if (!st) { st = { x: r.x, y: r.y, z: r.z, sx: s.x, sy: s.y, sz: s.z, py: o.position.y }; this._st.set(o, st); }
         st.x += (r.x - st.x) * k; st.y += (r.y - st.y) * k; st.z += (r.z - st.z) * k;
