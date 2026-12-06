@@ -68,3 +68,9 @@ v9 - Post-for formats, end screen, shareable MP4
     now re-wrapped into a normal MP4 (faststart, AAC audio) with ffmpeg.wasm. This needs internet once to load
     ffmpeg; if it can't load you get a warning and the raw file. A Share... button opens the phone share sheet.
   * Presenter/board (explainer) layouts were laid out for 16:9; check them in 9:16 before relying on them.
+
+v9.1 - the "only 4 seconds on WhatsApp" fix no longer depends on the internet
+  * mp4fix.js rebuilds Chrome's fragmented MediaRecorder MP4 into a normal MP4 (moov + sample tables) in pure JS,
+    instantly, offline, without re-encoding. Tested against ffmpeg-made fragmented files (frame/audio data identical,
+    full duration, decodes cleanly). ffmpeg.wasm is now only the fallback for WebM recordings (Firefox/older browsers).
+  * If something still fails, the toast now shows the real reason.

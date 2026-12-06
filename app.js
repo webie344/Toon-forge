@@ -26,6 +26,7 @@ import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
 import { FORMATS } from './formats.js';
+import { fixFragmentedMp4 } from './mp4fix.js';
 import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
 import { OBJECTS, OBJECT_IDS } from './objects.js';
 import { HAT3D, HELD3D } from './puppet3d.js';
@@ -1394,12 +1395,15 @@ async function produce({ record, override = null }) {
     let blob = await recorder.stop();
     recorder = null;
     {
+      let note = '';
       try {
         setStatus('Making a shareable MP4…'); setProgress(0.02);
-        blob = await toMp4(blob, (f) => setProgress(0.02 + f * 0.96));
+        const fixed = blob.type.includes('mp4') ? await fixFragmentedMp4(blob) : null;          // instant, offline, no re-encode
+        if (fixed) blob = fixed;
+        else blob = await toMp4(blob, (f) => setProgress(0.02 + f * 0.96));                    // WebM (or odd MP4) -> needs ffmpeg
       } catch (err) {
-        console.warn(err);
-        toast(blob.type.includes('mp4') ? 'Could not finish the MP4 clean-up (needs internet), so this file may only play a few seconds on WhatsApp. Try again while online.' : 'Could not make an MP4, so the download is a WebM file. WhatsApp cannot play WebM; try again while online.', 'info', 10000);
+        console.warn(err); note = err && err.message ? ` (${String(err.message).slice(0, 120)})` : '';
+        toast((blob.type.includes('mp4') ? 'Could not repair the MP4, so it may only play a few seconds on WhatsApp.' : 'Could not convert to MP4, so the download is a WebM file that WhatsApp cannot play.') + note, 'info', 12000);
       }
     }
     state.videoBlob = blob;
