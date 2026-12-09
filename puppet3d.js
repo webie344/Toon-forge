@@ -495,7 +495,7 @@ export function createKit(THREE) {
     }
     /** every body part moves on its own rhythm (different speeds and phases), so nothing ever freezes and parts overlap like a real animator's work */
     life(p, t, action, opt) {
-      const j = this.j, T = t + this.t, big = ['walk', 'run', 'dance', 'jump', 'punch', 'kick', 'hit', 'fall'].includes(action), calm = big ? 0.3 : 1, sn = Math.sin;
+      const j = this.j, T = t + this.t, big = ['walk', 'run', 'dance', 'jump', 'punch', 'kick', 'hit', 'fall'].includes(action), calm = big ? 0.3 : 0.5, sn = Math.sin;
       const talk = this._talk = (this._talk || 0) + ((p.mouth || 0) - (this._talk || 0)) * 0.18, e = Math.min(1, talk * 1.6) * (big ? 0.35 : 1);
       const listening = opt.listen ? 1 : 0, ex = this._exag = 1.0;
       // anticipation + overshoot whenever the action changes (small wind-up, then springy settle)
@@ -504,7 +504,7 @@ export function createKit(THREE) {
       const br = sn(T * 2.3), ws = sn(T * 0.55 + 1.3) * calm;
       j.spine.rotation.x += br * 0.014 * calm + ant;
       j.spine.rotation.z = -ws * 0.04 + sn(T * 1.4) * 0.012 * calm;
-      j.hips.rotation.z = ws * 0.05; j.hips.rotation.y = sn(T * 0.8 + 2) * 0.05 * calm + e * sn(T * 2.9) * 0.05; j.hips.position.x = ws * 0.014;
+      j.hips.rotation.z = ws * 0.05; j.hips.rotation.y = sn(T * 0.8 + 2) * 0.05 * calm + e * sn(T * 2.9) * 0.05; j.hips.position.x = ws * 0.006;
       // chest twists on its own (a bit after the hips), more when speaking
       j.chest.rotation.y = sn(T * 0.9 - 0.6) * 0.07 * calm + e * sn(T * 3.1 - 0.5) * 0.12 + listening * 0.05; j.chest.rotation.x = br * 0.012 * calm; j.chest.rotation.z = sn(T * 1.1) * 0.02 * calm;
       // head: looks around, tilts, nods on stressed syllables - slightly out of step with the body

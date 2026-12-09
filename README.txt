@@ -87,3 +87,8 @@ v10 - livelier, funnier avatars + director
     Jumps, hits, punches and falls get automatic sounds.
   * Prompt: skit structure (hook in 2s, escalate, twist, punchline), short lines, something visible every beat.
   * Characters are larger in frame (wide shot scale up ~35%).
+
+v11
+- Idea box now takes long stories (about 2,500 words). Very long ideas are condensed by the AI first so nothing is cut off.
+- Downloadable prompt rewritten: a ready-to-paste video prompt with global style, a character sheet (skin, hair, clothes, colours), then shot-by-shot camera, action, lines and sound. Matches the chosen format (16:9, 9:16, 4:5). No internal ids.
+- Characters standing and talking to each other no longer shuffle or drift; idle sway reduced.

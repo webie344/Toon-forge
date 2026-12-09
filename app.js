@@ -27,6 +27,7 @@ import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
 import { FORMATS } from './formats.js';
 import { fixFragmentedMp4 } from './mp4fix.js';
+import { buildVideoPrompt } from './videoprompt.js';
 import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
 import { OBJECTS, OBJECT_IDS } from './objects.js';
 import { HAT3D, HELD3D } from './puppet3d.js';
@@ -42,16 +43,14 @@ import { registerCharacter, sanitizeSvg, cleanSprites, LOOK_OPTIONS } from './cu
    --------------------------------------------------------------------- */
 const CONFIG = {
   firebase: {
-  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
-    authDomain: "crypto-6517d.firebaseapp.com",
-    projectId: "crypto-6517d",
-    storageBucket: "crypto-6517d.firebasestorage.app",
-    messagingSenderId: "60263975159",
-    appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-},
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID',
+  },
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
     folder: 'toonforge',
   },
   groq: {
@@ -460,15 +459,29 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
   };
 }
 
+/** A long story (up to ~2,500 words) is first boiled down to a tight brief that keeps every character, event and the ending, so it fits the AI's free-tier limits. */
+async function condenseIdea(idea, length) {
+  if (idea.length <= 3200) return idea;
+  const scenes = { short: 2, standard: 4, long: 6 }[length] || 4;
+  setStatus('Reading your long story…');
+  const text = await groqChat([
+    { role: 'system', content: `You are a story editor. The user wrote a long story or script. Boil it down into a tight production brief of at most 450 words for a ${scenes}-scene cartoon. KEEP: every named character with a one-line description of who they are and how they behave, the setting(s), the key events in order, the funniest/most dramatic moments, any exact lines or catchphrases worth keeping, the tone, and the ending. CUT: repetition and minor detail. Write plain prose, not a summary of "the user's request". Return ONLY JSON: {"brief": "..."}` },
+    { role: 'user', content: idea.slice(0, 16000) },
+  ]);
+  try { const b = parseJsonLoose(text)?.brief; if (b && String(b).length > 80) return String(b).slice(0, 4000); } catch { /* fall through */ }
+  return idea.slice(0, 3200);
+}
+
 async function generateScript({ idea, genre, length, cast, images, energy, ref = null }) {
   const ids = images.map((i) => i.id);
   if (!hasGroqAccess()) {
     toast('No Groq key yet, so this is a demo script. Add your key in Settings for real AI scripts.', 'info', 6500);
     return normalizeScript(demoScript(idea, cast.length ? cast : ['teacher_woman', 'farmer'], images), cast, idea, ids);
   }
+  const brief = await condenseIdea(idea, length);
   const text = await groqChat([
     { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy, ref) },
-    { role: 'user', content: idea },
+    { role: 'user', content: brief },
   ]);
   const out = normalizeScript(parseJsonLoose(text), cast, idea, ids);
   applyForcedStyle(out);
@@ -1205,7 +1218,7 @@ function initComposer() {
     ? 'Local demo mode: projects stay in this browser until Firebase is configured.'
     : 'Tip: "Generate prompt" gives you the script and a downloadable prompt. "Create video" records the full cartoon.';
 }
-function updateCount() { $('#charCount').textContent = `${$('#idea').value.length} / 600`; }
+function updateCount() { const v = $('#idea').value, w = (v.trim().match(/\S+/g) || []).length; $('#charCount').textContent = `${w.toLocaleString()} / 2,500 words`; }
 
 function boardSummary(b) {
   if (!b) return '';
@@ -1223,8 +1236,9 @@ function promptText() {
     s.title.toUpperCase(), '='.repeat(Math.max(8, s.title.length)), '',
     'IDEA', idea, '',
     'LOGLINE', s.logline, '',
-    'MASTER PROMPT (paste into any AI video tool)', s.master_prompt || '(none)', '',
-    `CAST: ${names}`, `MUSIC: ${s.music || 'upbeat'}`, '', 'SHOT LIST',
+    '=== READY-TO-PASTE VIDEO PROMPT (Sora, Veo, Kling, Runway, Pika...) ===', '',
+    buildVideoPrompt(s, { nameOf: (id) => castById(id)?.name || id, charOf: (id) => castById(id), aspect: { youtube: '16:9 widescreen', facebook: '4:5 portrait' }[state.format] || '9:16 vertical', styleId: s.style, bgName: (b) => String(b).replace(/_/g, ' ') }), '',
+    '=== STORYBOARD (what Toonforge acts out) ===', `CAST: ${names}`, `MUSIC: ${s.music || 'upbeat'}`, '',
   ];
   s.scenes.forEach((sc, i) => {
     lines.push(`\nSCENE ${i + 1} — ${sc.background}, ${sc.camera} shot${sc.caption ? ` ("${sc.caption}")` : ''}`);
@@ -1235,7 +1249,7 @@ function promptText() {
       const who = castById(b.character)?.name || b.character;
       const mv = b.move ? ` (moves ${b.move}${b.target ? ' ' + (castById(b.target)?.name || b.target) : ''})` : '';
       const fxs = b.fx ? `  ✦ ${b.fx.type}${b.fx.steps ? ': ' + b.fx.steps.map((x) => x.join(' ')).join(' → ') : b.fx.items ? ': ' + b.fx.items.map((x) => x.label || x).join(', ') : b.fx.text ? ': ' + b.fx.text : ''}` : '';
-      lines.push(`  ${who} [${b.action}${b.emotion ? ', ' + b.emotion : ''}]${b.card ? ' ◀ card pops up' : ''}${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}${fxs}`);
+      lines.push(`  ${who} [${b.action}${b.emotion && b.emotion !== b.action ? ', ' + b.emotion : ''}]${b.card ? ' ◀ card pops up' : ''}${mv}${b.line ? ` — "${b.line}"` : ''}${b.reaction ? `  → ${castById(b.reaction.character)?.name}: ${b.reaction.action}` : ''}${fxs}`);
     });
   });
   return lines.join('\n');
@@ -1889,7 +1903,7 @@ async function useExternalAnswer(text) {
   if (!raw || typeof raw !== 'object' || !Array.isArray(raw.scenes)) return toast('I could not find a Toonforge script in that. Paste the whole reply, including the { } JSON.', 'error', 7000);
   try {
     const ids = state.images.map((i) => i.id);
-    if (!$('#idea').value.trim()) { $('#idea').value = String(raw.logline || raw.title || 'My cartoon').slice(0, 600); updateCount(); }
+    if (!$('#idea').value.trim()) { $('#idea').value = String(raw.logline || raw.title || 'My cartoon').slice(0, 16000); updateCount(); }
     const idea = $('#idea').value.trim();
     const script = applyForcedStyle(normalizeScript(raw, state.cast, idea, ids));
     if (state.ref?.scenes?.length === script.scenes.length) script.scenes.forEach((sc, i) => { sc.targetDur = +(state.ref.scenes[i].end - state.ref.scenes[i].start).toFixed(1); });

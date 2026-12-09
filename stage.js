@@ -192,7 +192,7 @@ export class Stage {
       if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
     }
     this.avoidOverlap(dt);
-    if (this.speaker && !this.presenter) for (const o of this.actors.values()) if (o.present && o !== this.speaker && !o.move && (o.action === 'idle' || o.emotion === 'listen')) o.flip = this.speaker.x < o.x;
+    if (this.speaker && !this.presenter) for (const o of this.actors.values()) if (o.present && o !== this.speaker && !o.move && (o.action === 'idle' || o.emotion === 'listen')) { const dxs = this.speaker.x - o.x; if (Math.abs(dxs) > 28) o.flip = dxs < 0; }
     this.level += (this.getLevel() - this.level) * 0.55;
     this.shake = max(0, this.shake - dt * 2.6);
     this.shown += clamp(this.shownTarget - this.shown, -dt * 3, dt * 3);
@@ -414,16 +414,17 @@ export class Stage {
       (or the later one) steps into a free depth lane (nearer / farther) and comes back once the way is clear. */
   avoidOverlap(dt) {
     const here = this.here ? this.here() : [...this.actors.values()].filter((a) => a.present);
-    const k = 1 - Math.exp(-dt * 4.5), gap = 82 * this.charScale;
+    const k = 1 - Math.exp(-dt * 4.5), gap = 70 * this.charScale, touch = 34 * this.charScale;
     for (const a of here) {
       if (a.zb == null) a.zb = a.z || 0;
       let zt = a.zb;
       if (!this.presenter) for (const o of here) {
         if (o === a) continue; if (o.zb == null) o.zb = o.z || 0;
         const dx = Math.abs(a.x - o.x);
-        if (dx >= gap * (a.move ? 1.25 : 1) || Math.abs((o.z || 0) - zt) > 0.34) continue;
         const aMoves = !!a.move, oMoves = !!o.move;
-        if (aMoves === oMoves && a.id > o.id) continue;                    // both idle/moving: only one of the pair gives way
+        // two characters standing and talking never shuffle: only a walker steps round someone, or two that are literally on top of each other
+        if (dx >= (aMoves || oMoves ? gap : touch) || Math.abs((o.z || 0) - zt) > 0.34) continue;
+        if (aMoves === oMoves && a.id > o.id) continue;                    // only one of a pair gives way
         if (!aMoves && oMoves) continue;                                    // the walker steps round the stander
         const side = (o.z || 0) >= 0.2 ? -1 : (o.z || 0) <= -0.3 ? 1 : (a.x >= o.x ? 1 : -1);
         zt = Math.max(-0.8, Math.min(0.9, (o.z || 0) + side * 0.62));
