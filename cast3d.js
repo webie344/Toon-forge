@@ -42,12 +42,14 @@ export class Cast3D {
   }
 
   /** items: [{id, x, y, scale, flip, action, t, mouth, emotion, energy, gaze, aim, held, hat, facing, z}] ; cam {cx,cy,z} */
-  render(items, cam, dt = 0.016) {
-    this.frame = (this.frame || 0) + 1;
+  beginFrame() { this.frame = (this.frame || 0) + 1; }
+  /** pass=true: another render in the same frame (depth-of-field layers) - does not advance the frame counter */
+  render(items, cam, dt = 0.016, pass = false) {
+    if (!pass) this.frame = (this.frame || 0) + 1;
     const { W, H } = this, z = cam.z, c = this.camera;
     c.left = cam.cx - W / (2 * z); c.right = cam.cx + W / (2 * z); c.top = -(cam.cy - H / (2 * z)); c.bottom = -(cam.cy + H / (2 * z)); c.updateProjectionMatrix?.();
     for (const p of this.puppets.values()) p.root.visible = false;
-    const heads = [];
+    const heads = []; this.measured = this.measured || new Map();
     items.forEach((it, i) => {
       const p = this.puppetFor(it.id, it.hat, it.slot); if (!p) return;
       const k = PX * (it.scale || 1) * p.sc, front = it.facing === 'front', yaw = front ? 0.42 : (it.yaw ?? 0.8);

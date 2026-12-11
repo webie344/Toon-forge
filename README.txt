@@ -92,3 +92,25 @@ v11
 - Idea box now takes long stories (about 2,500 words). Very long ideas are condensed by the AI first so nothing is cut off.
 - Downloadable prompt rewritten: a ready-to-paste video prompt with global style, a character sheet (skin, hair, clothes, colours), then shot-by-shot camera, action, lines and sound. Matches the chosen format (16:9, 9:16, 4:5). No internal ids.
 - Characters standing and talking to each other no longer shuffle or drift; idle sway reduced.
+- Fixed: AI writing character names instead of ids made every line use one character; names now match properly.
+
+v12 - real skeleton, face muscles and skin (anatomy.js)
+- Human characters now have an 80-bone skeleton: pelvis, 3-part spine, neck, head, jaw, collar bones (shoulders shrug), upper arm, forearm, wrist,
+  every finger with 3 joints (thumb too), thigh, knee, ankle, ball of foot and toe (foot rolls when walking), plus eyes, eyelids, brows, cheeks, nose, lips, tongue.
+- Skin: all body, clothes, hair and hats are bound to the nearest bones with smooth weights and bent every frame (so elbows, knees, waist and neck curve instead of sliding rigid blocks).
+- Face muscles drive expressions: jaw, smile (zygomaticus), frown, pucker, lip press, upper-lip lift, lower-lip tuck, brow raise and inner-brow pull, lid close and squint, sneer, cheek lift.
+  Lips, teeth, tongue and the mouth opening are rebuilt from those muscles every frame.
+- Animals, robots and aliens still use the older simple puppet. To force the old puppet everywhere: set globalThis.__TF_NORIG = true before the page loads.
+- Also in v11.x: name matching for AI-written characters (stops "one actor plays every role"), ready-to-paste video prompt, 2,500-word idea box.
+- v12.1: fixed skin not moving in real three.js (it copies the arrays it is given; the skin now writes into the arrays it really draws from).
+
+
+v13 - CINEMA (director mode)
+- Characters now STAND STILL to talk. Walking/running only happens when a character really travels somewhere, and they stop and talk the moment they arrive.
+- Auto-director (cinema.js): picks a shot for every line - establishing/wide, two-shot, over-the-shoulder, medium close-up, close-up, extreme close-up - with slow push-ins on emotion, pull-outs at the end, tracking shots for movement, handheld shake for chases/hits, low/high/dutch angles.
+- Depth of field: the background blurs (bokeh) when the camera is close; rack focus between speaker and listener; the listener's shoulder is soft in the foreground on over-the-shoulder shots. Backdrop moves less than the characters (parallax).
+- Film look: colour grades (Natural, Warm, Teal&orange, Cool night, Noir, Dreamy, Neon, Spooky, Vintage; Auto picks from the scene), glow, vignette, grain, optional widescreen cinema bars.
+- Acting: silent beats before hard lines, listener reaction shots after punchlines, scene transitions (dissolve, fade, wipe, whip-pan, smash cut, iris).
+- The AI script now also writes director notes (shot, angle, camera move, focus, pause, look, transition). The downloadable video prompt uses real lens/camera/bokeh/grade language that matches what you see on screen.
+- Studio > Direction: Cinematic / Simple, colour grade, cinema bars.
+- Not tested in a real browser with real WebGL: only a mock 3D renderer in headless Chromium.

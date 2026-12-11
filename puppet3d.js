@@ -4,6 +4,7 @@
    All geometry is generated here in plain JS, so only a few THREE classes are needed. */
 import { getPose } from './rig.js';
 import { applyMotion } from './choreo.js';
+import { buildRigged } from './anatomy.js';
 
 const { sin, cos, PI, max, min, abs } = Math;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -410,20 +411,31 @@ export function createKit(THREE) {
       this.root.add(this.roll); this.roll.add(this.yaw); this.yaw.add(this.pivot);
       const j = this.j = {}, mk = (n, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); j[n] = g; return g; };
       const bk = O.bulk;
+      const m = puppetMat(); let head = null, rigged = false;
+      if (opt.rig !== false && !L.animal && !globalThis.__TF_NORIG) {
+        try {
+          const armL = buildArm(L, O, 'l'), armR = buildArm(L, O, 'r'), legL = buildLeg(L, O, 'l'), legR = buildLeg(L, O, 'r');
+          this.rig = buildRigged({ THREE, L, O, pivot: this.pivot, j, toonMat: m, inkMat: inkMat(), basic, PB, prim, shade, hex2lin, SPH, boxGeo, H0, LEGK, HK,
+            B: { hips: buildHips(L, O), chest: buildChest(L, O), armL, armR, legL, legR, head: { hairBack, hairFront, beardOf, HATS, FACEWEAR } } });
+          rigged = true; head = j.headS;
+        } catch (err) { console.warn('[toonforge] skeleton build failed, using the simple puppet', err); this.rig = null; for (const k of Object.keys(j)) delete j[k]; while (this.pivot.children.length) this.pivot.remove(this.pivot.children[0]); }
+      }
+      if (!rigged) {
       mk('hips', this.pivot, 0, H0, 0); mk('spine', j.hips, 0, 0.06, 0); mk('chest', j.spine, 0, 0.1, 0); mk('neck', j.chest, 0, 0.44, 0); mk('head', j.neck, 0, 0.13, 0);
       mk('uaL', j.chest, -0.235 * bk, 0.335, 0); mk('uaR', j.chest, 0.235 * bk, 0.335, 0); mk('faL', j.uaL, 0, -0.3, 0); mk('faR', j.uaR, 0, -0.3, 0); mk('hL', j.faL, 0, -0.28, 0); mk('hR', j.faR, 0, -0.28, 0);
       mk('thL', j.hips, -0.1, -0.02, 0); mk('thR', j.hips, 0.1, -0.02, 0); mk('shL', j.thL, 0, -0.46 * LEGK, 0); mk('shR', j.thR, 0, -0.46 * LEGK, 0); mk('ftL', j.shL, 0, -0.44 * LEGK, 0); mk('ftR', j.shR, 0, -0.44 * LEGK, 0);
-      const m = puppetMat(); this.parts = {};
+      this.parts = {};
       const add = (n, geo, ow = 0.011) => { const me = new THREE.Mesh(geo, m); me.frustumCulled = false; j[n].add(me); this.parts[n] = me; me.userData.ink = inked(geo, ow, j[n]); return me; };
       add('hips', buildHips(L, O)); add('chest', buildChest(L, O));
-      const head = add('head', buildHead(L, O), 0.0085); head.scale.setScalar(O.hk); head.userData.ink.scale.setScalar(O.hk);
+      head = add('head', buildHead(L, O), 0.0085); head.scale.setScalar(O.hk); head.userData.ink.scale.setScalar(O.hk);
       const aR = buildArm(L, O, 'r'), aL = buildArm(L, O, 'l'); add('uaR', aR[0]); add('faR', aR[1]); add('hR', aR[2]).scale.setScalar(1.3); this.parts.hR.userData.ink.scale.setScalar(1.3); add('uaL', aL[0]); add('faL', aL[1]); add('hL', aL[2]).scale.setScalar(1.3); this.parts.hL.userData.ink.scale.setScalar(1.3);
       const lR = buildLeg(L, O, 'r'), lL = buildLeg(L, O, 'l'); add('thR', lR[0]); add('shR', lR[1]); add('ftR', lR[2]); add('thL', lL[0]); add('shL', lL[1]); add('ftL', lL[2]);
       for (const n of ['thL', 'thR', 'shL', 'shR']) { this.parts[n].scale.y = LEGK; this.parts[n].userData.ink.scale.y = LEGK; }
+      }
       if (L.cape) { const cg = new PB(THREE).B(L.cape, 0, -0.38, 0, 0.42 * bk, 0.84, 0.03).B(shade(L.cape, 0.7), 0, 0.0, 0.0, 0.46 * bk, 0.05, 0.06); this.cape = new THREE.Mesh(cg.geometry(), m); this.cape.position.set(0, 0.42, 0.16 * bk); this.cape.frustumCulled = false; j.chest.add(this.cape); }
       if (L.glass) { const gm = new THREE.Mesh(SPH, mat('glass', () => new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.28, depthWrite: false }))); gm.scale.setScalar(0.155); gm.position.set(0, 0.0, 0); head.add(gm); this.glass = gm; const ring = new THREE.Mesh(new PB(THREE).Y('#e9edf3', 0, -0.13, 0, 0.1, 0.04, 0.1).geometry(), m); head.add(ring); }
-      this.buildFace(head);
-      this.held = null; this.heldName = null; this.hat3 = null;
+      if (!rigged) this.buildFace(head); else this.F = null;
+      this.rig = this.rig || null; this.held = null; this.heldName = null; this.hat3 = null;
       this.t = Math.random() * 10;
       this.pivot.scale.set(1, 1, 1);
     }
@@ -486,10 +498,11 @@ export function createKit(THREE) {
       if (this.cape) this.cape.rotation.x = 0.15 + max(0, p.speed) * 0.5 + sin(this.t * 3 + t * 5) * 0.05;
       // held item in the near hand
       this.setHeld(held);
-      if (this.held) { const hb = j[nearR ? 'hR' : 'hL']; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(-1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
+      if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(-1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
       this.life(p, t, action, opt);
       // face
-      this.applyFace(p, t, gaze, opt.viseme);
+      if (this.rig) { this.rig.face(p, t, gaze, opt.viseme, this.t); this.rig.body(p, t, action, Math.min(1, (this._talk || 0) * 1.6) * (['walk', 'run', 'dance', 'jump', 'punch', 'kick', 'hit', 'fall'].includes(action) ? 0.35 : 1), t + this.t); }
+      else this.applyFace(p, t, gaze, opt.viseme);
       if (this._act !== action) { if (this._act !== undefined) { this._age = 0; this._popA = 1; } this._act = action; }
       return p;
     }
@@ -514,7 +527,8 @@ export function createKit(THREE) {
       j.neck.rotation.x += sn(T * 1.7 + 0.4) * 0.025 * calm; j.neck.rotation.y = sn(T * 0.6 + 1) * 0.04 * calm;
       // shoulders shrug / breathe
       const sh = 0.335 + br * 0.006 * calm + e * Math.max(0, sn(T * 2.6)) * 0.02 + (p.mood === 'sad' ? -0.015 : 0);
-      j.uaL.position.y = sh; j.uaR.position.y = sh + sn(T * 0.9 + 1) * 0.004 * calm;
+      if (this.rig) { const kk = (sh - 0.335) * 5; j.clL.rotation.z = -kk; j.clR.rotation.z = kk + sn(T * 0.9 + 1) * 0.02 * calm; }
+      else { j.uaL.position.y = sh; j.uaR.position.y = sh + sn(T * 0.9 + 1) * 0.004 * calm; }
       // arms: sway sideways and across the body; when talking, big gestures that differ per arm
       const g1 = sn(T * 2.7), g2 = sn(T * 3.9 + 1), g3 = sn(T * 2.1 + 2);
       j.uaR.rotation.x += -e * (0.45 + 0.35 * g1) + sn(T * 1.3) * 0.04 * calm;
@@ -588,6 +602,7 @@ export function createKit(THREE) {
         if (hip) { st.py += (o.position.y - st.py) * k; o.position.y = st.py; }
       }
       this.squash(dt || 0.016, fresh);
+      if (this.rig) this.rig.skin(dt || 0.016);
     }
     /** automatic squash & stretch: stretch while rising/falling fast, squash on landing, springy pop whenever the action changes */
     squash(dt, fresh) {

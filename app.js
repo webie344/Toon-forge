@@ -25,6 +25,7 @@ import { Music, Sfx, MOODS, SFX_NAMES } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
+import { normSize, normMove, normAngle, normFocus, normTransition, normLook, LOOKS, LOOK_IDS } from './cinema.js';
 import { FORMATS } from './formats.js';
 import { fixFragmentedMp4 } from './mp4fix.js';
 import { buildVideoPrompt } from './videoprompt.js';
@@ -43,16 +44,14 @@ import { registerCharacter, sanitizeSvg, cleanSprites, LOOK_OPTIONS } from './cu
    --------------------------------------------------------------------- */
 const CONFIG = {
   firebase: {
-  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
-    authDomain: "crypto-6517d.firebaseapp.com",
-    projectId: "crypto-6517d",
-    storageBucket: "crypto-6517d.firebasestorage.app",
-    messagingSenderId: "60263975159",
-    appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-},
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID',
+  },
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
     folder: 'toonforge',
   },
   groq: {
@@ -123,7 +122,7 @@ const DEFAULT_PREVIEW = ['tom', 'girl'];
 
 const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
 const CAMERAS = ['wide', 'medium', 'close'];
-const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];
+const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
   idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
@@ -193,6 +192,7 @@ OBJECT CATALOGUE (scenery, vehicles and buildings for "props"):
 ${objList}
 
 CASTING RULES
+- In "cast", scenes and every beat's "character"/"target", write the EXACT id (e.g. teacher_man, or the id of your custom character), never a display name. Give every speaker in the story their own character: never let one character voice several roles.
 - Cast the story properly: a police chase needs policeman or policewoman + thief + police_car; a school story needs teacher_woman/teacher_man + student_boy/student_girl + school/classroom; a village story needs villager_man, villager_woman, village_chief, farmer, village_hut; a hospital story needs doctor, nurse, ambulance.
 - At most ${MAX_CAST} named characters in the whole video and at most ${MAX_SCENE_CAST} per scene (2-4 is usual). Characters who speak need dialogue lines.
 - Different scenes may use different characters. List who is on screen in each scene's "cast".
@@ -225,12 +225,14 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
       "camera": "wide|medium|close",
       "caption": "optional short label such as 'On the farm' or empty",
       "style": "optional art style for this scene",
+      "look": "optional colour grade: natural|warm|teal_orange|cool|noir|dream|neon|horror|vintage",
+      "transition": "optional way INTO this scene: dissolve|fade|wipe|whip|smash|iris|cut",
       "cast": ["ids on screen in this scene"],
       "extras": [ { "id": "a catalogue character id", "action": "idle|cheer" } ],
       "props": [ { "object": "an object id", "at": "position", "to": "optional position", "scale": 1 } ],
       "cards": [],
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional: wide|talk|close|punch or empty", "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional shot: establishing|wide|full|two|medium|mcu|close|ecu|ots", "angle": "optional: eye|low|high|dutch", "cam_move": "optional: static|push_in|pull_out|pan_left|pan_right|crane_up|track|handheld|dolly_zoom|orbit", "focus": "optional: speaker|listener|both", "pause": 0, "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
       ]
     }
   ]
@@ -270,6 +272,11 @@ RULES
   * Structure each story as: hook -> escalation -> twist -> peak -> punchline/payoff. Keep scenes short (4-6 seconds of action) and cut often.
   * Keep lines SHORT (3-9 words). Something visible should happen in almost every beat: a move, a reaction, a prop, a fall, a jump.
   * Use camera "close" for emotional reactions and punchlines, "punch" (a sudden crash zoom) for the single biggest shock or joke of the story, "talk" for normal dialogue, "wide" to establish a new place.
+  * ACT AND SHOOT IT LIKE A FEATURE ANIMATION (DC / Pixar craft). Characters STAND STILL to talk: use "move" ONLY when someone really travels somewhere, never "walk"/"run" without a move. Give the camera meaning:
+    - "establishing"/"wide" opens a new place, "two" for a shared moment, "ots" (over-the-shoulder) for tense or intimate talk, "mcu" for normal dialogue, "close" for emotion, "ecu" only for the biggest shock. Vary the shots; never use the same size three times in a row.
+    - "cam_move": push_in slowly on rising emotion or a secret, pull_out on loss, isolation or the end, handheld for chaos and chases, dolly_zoom for a horrifying realisation, crane_up for a big reveal. "angle": low makes someone powerful, high makes them small, dutch means something is wrong.
+    - "focus": whoever matters in the shot is sharp and the rest softly blurs (rack focus). Use "listener" to hold on a reaction.
+    - Acting: show subtext (what they feel differs from what they say), use "pause" (0.3-1 second of silence) before a hard truth or a joke, let the listener react (surprised/laugh/sad) after a punchline, escalate beat by beat, pay off setups. Contrast big and small acting.
   * Add "sfx" on the beats that need a sound. Pick from: ${SFX_NAMES.join(', ')}.
     Guide: wahwah/buzzer/crickets = a failed joke or embarrassment; vineboom/scratch = a shock or sudden stop; bruh = disbelief; boing = a jump or bounce; bonk/punch/splat = hits and falls; slide = a fall; kaching = money; drumroll = before a reveal; heartbeat/clock = tension; tada/levelup/cheer = a win; gasp = surprise; censor = something rude. Use 3-6 sound effects in a video, never on every beat. A punchline sound plays right AFTER the line.
   * Give characters strong emotions and big actions (jump, fall, point, laugh, angry) so they are never just standing and talking.
@@ -338,13 +345,24 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
   const idMap = {}, characters = [];
   (Array.isArray(raw?.characters) ? raw.characters : []).slice(0, 6).forEach((d) => {
     const e = registerCharacter(d); if (!e) return;
-    idMap[String(d?.id || d?.name || '').toLowerCase().trim()] = e.id; idMap[e.id] = e.id;
+    const snake = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    [d?.id, d?.name, e.name, e.id].forEach((v) => { if (v) { idMap[String(v).toLowerCase().trim()] = e.id; idMap[snake(v)] = e.id; } });
     if (!CAST_MAP.has(e.id)) CAST.push({ id: e.id, name: e.name, role: e.role, group: 'Custom', voice: e.voice, color: e.color, pitch: e.pitch || 1, rate: 1 });
     CAST_MAP.set(e.id, { id: e.id, name: e.name, role: e.role, group: 'Custom', voice: e.voice, color: e.color, pitch: e.pitch || 1, rate: 1 });
     characters.push({ id: e.id, name: e.name, role: e.role, voice: e.voice, held: e.held, look: e.look });
   });
   if (characters.length) { stage?.c3?.reset?.(); }
-  const cid = (x) => castId(idMap[String(x || '').toLowerCase().trim()] || x);
+  const snk = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+  // AI sometimes writes a name ("Mr Brutus", "the teacher") instead of the id: match names, roles and first words before giving up
+  const fuzzy = (x) => {
+    const k = snk(typeof x === 'object' ? x?.id || x?.name : x); if (!k) return null;
+    const pool = [...CAST_MAP.values()];
+    const hit = pool.find((c) => snk(c.name) === k || snk(c.id) === k)
+      || pool.find((c) => k.length > 2 && (snk(c.name).startsWith(k + '_') || snk(c.name).endsWith('_' + k) || snk(c.id).includes(k)))
+      || pool.find((c) => k.length > 3 && snk(c.role).startsWith(k));
+    return hit ? hit.id : null;
+  };
+  const cid = (x) => castId(idMap[String(x || '').toLowerCase().trim()] || idMap[snk(x)] || x) || castId(fuzzy(x));
   const cast = [];
   const addCast = (id) => { const c = cid(typeof id === 'object' ? id?.id : id); if (c && !cast.includes(c) && cast.length < MAX_CAST) { cast.push(c); return c; } return c && cast.includes(c) ? c : null; };
   (pinnedIds || []).forEach(addCast);
@@ -356,7 +374,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
   const scenes = (Array.isArray(raw?.scenes) ? raw.scenes : []).slice(0, 12).map((sc) => {
     const sCast = sceneIds(sc);
     let beats = (Array.isArray(sc?.beats) ? sc.beats : []).slice(0, 14).map((b) => {
-      const character = pickChar(b?.character) || sCast[0] || cast[0] || addCast('tom');
+      const character = pickChar(b?.character) || (b?.character ? pickChar(fuzzy(b.character)) : null) || sCast[0] || cast[0] || addCast('tom');
       const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 175);
       let action = resolveAction(b?.action) || (line ? 'talk' : 'idle');
       let move = MOVES.includes(String(b?.move || '').toLowerCase()) ? String(b.move).toLowerCase() : null;
@@ -368,7 +386,9 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
       if ((move === 'toward' || move === 'away') && !target && cast.length < 2) move = null;
-      const camera = BEAT_CAMERAS.includes(String(b?.camera || '').toLowerCase()) ? String(b.camera).toLowerCase() : '';
+      const camRaw = String(b?.camera || '').toLowerCase(), camera = BEAT_CAMERAS.includes(camRaw) ? camRaw : (normSize(camRaw) || '');
+      const angle = normAngle(b?.angle) || '', cam_move = normMove(b?.cam_move) || '', focus = normFocus(b?.focus) || '', pause = clamp(Number(b?.pause) || 0, 0, 1.5);
+      if (action === 'walk' || action === 'run') { if (!move) action = line ? 'talk' : 'idle'; }
       const sfx = SFX_NAMES.includes(String(b?.sfx || '').toLowerCase()) ? String(b.sfx).toLowerCase() : '';
       const em = String(b?.emotion || '').toLowerCase(), emotion = EMOTIONS.includes(em) ? em : '';
       const fx = normFx(b?.fx);
@@ -380,7 +400,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, duration, reaction, emotion, fx, motion, sfx, card: !!b?.card };
+      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, duration, reaction, emotion, fx, motion, sfx, card: !!b?.card };
     });
 
     // attackers step up to their target first
@@ -437,7 +457,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
     const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 6);
     return {
-      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', caption: String(sc?.caption || '').slice(0, 48),
+      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48),
       style: STYLE_NAMES.includes(sc?.style) ? sc.style : '', targetDur: clamp(Number(sc?.targetDur) || 0, 0, 40), art: sanitizeSvg(sc?.art, 90000), sprites: cleanSprites(sc?.sprites), props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
       layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };
@@ -540,11 +560,11 @@ const state = {
   user: null, authReady: false, projects: [], projectId: null,
   look: 'auto', ref: null, refMode: 'exact', seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
-  voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5, format: 'youtube', endCard: true, endHandle: '',
+  voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5, format: 'youtube', endCard: true, endHandle: '', cine: 'on', grade: 'auto', bars: false,
 };
 const PREFS_KEY = 'toonforge.prefs.v1';
 try { Object.assign(state, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* */ }
-const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle })); } catch { /* */ } };
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle, cine: state.cine, grade: state.grade, bars: state.bars })); } catch { /* */ } };
 const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
 const musicGain = () => 0.08 + state.musicVol * 0.45;
@@ -1177,6 +1197,12 @@ function initComposer() {
   $('#lookSel').addEventListener('change', (e) => { state.look = e.target.value; });
   $('#fmtSel').value = FORMATS[state.format] ? state.format : 'youtube'; $('#endCard').checked = !!state.endCard; $('#endHandle').value = state.endHandle || '';
   $('#fmtSel').addEventListener('change', (e) => { if (state.busy) { e.target.value = state.format; return; } state.format = e.target.value; savePrefs(); applyFormat(); });
+  $('#cineSel').value = state.cine === 'off' ? 'off' : 'on';
+  $('#gradeSel').innerHTML = '<option value="auto">Auto (matches the scene mood)</option>' + LOOK_IDS.map((k) => `<option value="${k}">${LOOKS[k].label}</option>`).join('');
+  $('#gradeSel').value = state.grade || 'auto'; $('#barsChk').checked = !!state.bars;
+  $('#cineSel').addEventListener('change', (e) => { state.cine = e.target.value; savePrefs(); applyCine(); });
+  $('#gradeSel').addEventListener('change', (e) => { state.grade = e.target.value; savePrefs(); applyCine(); });
+  $('#barsChk').addEventListener('change', (e) => { state.bars = e.target.checked; savePrefs(); applyCine(); });
   $('#endCard').addEventListener('change', (e) => { state.endCard = e.target.checked; savePrefs(); });
   $('#endHandle').addEventListener('input', (e) => { state.endHandle = e.target.value.slice(0, 40); savePrefs(); });
   $('#btnShareVideo')?.addEventListener('click', async () => {
@@ -1476,6 +1502,11 @@ function applyFormat() {
   if (!stageReady || !stage) return;
   const f = FORMATS[state.format] || FORMATS.youtube; stage.setFormat(f);
   const w = document.querySelector('.stage-wrap'); if (w) w.style.setProperty('--ar', String(f.w / f.h));
+  applyCine();
+}
+function applyCine() {
+  if (!stageReady || !stage?.setCinema) return;
+  stage.setCinema({ on: state.cine !== 'off', look: state.grade || 'auto', bars: !!state.bars });
 }
 
 /* ---------- Library ---------- */

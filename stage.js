@@ -10,6 +10,7 @@ import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
+import { planScene, framing, moveOffsets, handheld, Blur, Post, lookFor, normTransition, ease as cEase } from './cinema.js';
 
 const { abs, min, max } = Math;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -38,10 +39,12 @@ export class Stage {
     this.scene = null; this.board = null; this.boardRect = null;
     this.shown = 0; this.shownTarget = 0; this.boardIn = 0;
     this.range = [140, this.W - 140];
-    this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2 }; this.camT = { ...this.cam };
+    this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2, roll: 0 }; this.camT = { ...this.cam };
     this.overlay = { line: null, title: '', titleT: 0, titleDur: 2.2, caption: '', captionT: 0, fade: 0, fadeTarget: 0, wipe: null };
     this.level = 0; this.time = 0; this.last = 0; this.shake = 0;
     this.fx = new Fx();
+    this.cine = { on: true, look: 'auto', bars: false, amt: 1 }; this.blurTool = new Blur(); this.postTool = new Post(); this.plan = null; this.shot = null; this.mv = null; this.lookId = 'natural'; this.fgId = null; this.follow = null;
+    this.dof = 0; this.dofT = 0; this.hand = 0; this.handT = 0; this.camRate = 3; this.view = { ...this.cam }; this.barPx = 0; this._layers = {};
     this.active = false; this.aborted = false; this._cancels = new Set();
     this.loop = this.loop.bind(this);
     this.scene = { background: 'aurora', layout: 'presenter', camera: 'wide', beats: [], cards: [] };
@@ -54,7 +57,7 @@ export class Stage {
     if (this.fmt === fmt && this.canvas.width === fmt.w && this.canvas.height === fmt.h) return;
     this.fmt = fmt; this.canvas.width = fmt.w; this.canvas.height = fmt.h; this.W = fmt.w; this.H = fmt.h;
     setGround(fmt.ground); this.groundY = this.H * fmt.ground + 36; this.bgCache.clear(); this.wc = null; this._svg = null;
-    this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2 }; this.camT = { ...this.cam }; this.c3?.resize?.(fmt.w, fmt.h);
+    this.cam = { z: 1, cx: this.W / 2, cy: this.H / 2, roll: 0 }; this.camT = { ...this.cam }; this.c3?.resize?.(fmt.w, fmt.h);
     this.range = [this.W < 900 ? 120 : 140, this.W - (this.W < 900 ? 120 : 140)];
     for (const a of this.actors.values()) a.y = this.groundY;
     this.setupScene(this.scene);
@@ -114,7 +117,19 @@ export class Stage {
       });
     }
     this.overlay.line = null; this.fx.clear();
+    this.plan = this.cine.on && !this.presenter && !this.board ? planScene(sc) : null;
+    this.lookId = this.cine.look && this.cine.look !== 'auto' ? this.cine.look : lookFor(sc, 'natural');
+    this.mv = null; this.fgId = null; this.follow = null; this.dofT = this.dof = 0; this.handT = this.hand = 0; this.camRate = 3;
+    for (const a of this.actors.values()) { a.focus = a.focusT = 1; }
     this.setShot('wide', null, true);
+  }
+
+  /** letterbox + film look settings from the UI: {on, look, bars, amt} */
+  setCinema(o = {}) {
+    Object.assign(this.cine, o);
+    this.barPx = this.cine.on && this.cine.bars && this.W > this.H * 1.2 ? Math.round((this.H - this.W / 2.39) / 2) : 0;
+    this.lookId = this.cine.look && this.cine.look !== 'auto' ? this.cine.look : lookFor(this.scene, 'natural');
+    if (this.scene) this.plan = this.cine.on && !this.presenter && !this.board ? planScene(this.scene) : null;
   }
 
   setAction(a, action) { a.action = action; a.t0 = this.time; a.motion = null; }
@@ -140,8 +155,49 @@ export class Stage {
     if (kind === 'punch') { this.cam = { z: z * 1.22, cx, cy }; this.shake = 1; }                // crash zoom: slam in, settle back
   }
 
+  /** one character's height on screen (px) */
+  hcOf(a, q) { return (a.hc || 1.96 * 112 * this.charScale * 0.95) * (q ? q.s : 1); }
+  estimate(beat) { const w = (beat.line || '').split(/\s+/).filter(Boolean).length; return Math.max(1.6, w * 0.36 + 0.7); }
+
+  /** turn a planned shot (size / angle / move / focus) into camera targets, focus targets and depth of field */
+  applyPlan(p, beat, a) {
+    const { W, H } = this, here = this.here(), spk = this.actors.get(p.speaker) || a, lis = p.listener ? this.actors.get(p.listener) : null;
+    const pos = (x) => { const q = this.proj(x.x, x.z || 0); return { x: q.x, y: q.y, hc: this.hcOf(x, q) }; };
+    let size = p.size, subj = [pos(spk)], look = spk.flip ? -1 : 1, fr;
+    if (size === 'ots' && lis && lis !== spk) {
+      fr = framing('mcu', subj, W, H, this.groundY, 0); fr.z *= 0.88;
+      const side = lis.x < spk.x ? -1 : 1; fr.cx = subj[0].x + side * 0.2 * (W / fr.z); this.otsSide = side; this.fgId = lis.id;
+    } else {
+      this.fgId = null;
+      if ((size === 'two' || (size === 'full' && p.focus !== 'speaker')) && lis && lis !== spk) subj = [pos(spk), pos(lis)];
+      else if (size === 'wide' || size === 'establishing') subj = here.map(pos);
+      fr = framing(size === 'ots' ? 'mcu' : size, subj, W, H, this.groundY, look);
+    }
+    const Hv = H / fr.z; let roll = 0;
+    if (p.angle === 'low') { fr.cy += 0.05 * Hv; fr.z *= 1.04; } else if (p.angle === 'high') { fr.cy -= 0.05 * Hv; fr.z *= 0.97; } else if (p.angle === 'dutch') roll = (spk.flip ? -1 : 1) * 0.085;
+    if (p.move === 'handheld' && roll === 0) roll = 0;
+    const snap = p.cut === 'hard';
+    this.camT = { z: fr.z, cx: fr.cx, cy: fr.cy, roll };
+    this.camRate = snap ? 6 : p.move === 'track' ? 2.4 : 1.7;
+    if (snap) { this.cam = { ...this.camT }; }
+    // movement on top of the framing
+    const dur = Math.max(2.2, beat.line ? this.estimate(beat) + 0.6 : 2.6);
+    const mt = p.move === 'track' || p.move === 'handheld' ? 'static' : p.move;
+    this.mv = mt && mt !== 'static' ? { type: mt, t0: this.time, dur, amt: size === 'wide' || size === 'establishing' ? 1.15 : 1, dir: spk.flip ? -1 : 1 } : null;
+    this.follow = p.move === 'track' ? spk.id : null; this.handT = p.move === 'handheld' ? 1 : 0;
+    // who is in focus
+    const set = new Set(p.focus === 'all' ? here.map((x) => x.id) : p.focus === 'both' ? [spk.id, lis && lis.id] : p.focus === 'listener' && lis ? [lis.id] : [spk.id]);
+    for (const x of here) { x.focusT = set.has(x.id) ? 1 : (size === 'ots' && x === lis ? 0 : 0.18); if (snap) x.focus = x.focusT; }
+    // background blur follows the lens: tight shots have a shallow depth of field
+    const dofBy = { establishing: 0, wide: 0, full: 1.2, two: 3, medium: 4.5, mcu: 7, close: 9, ecu: 11, ots: 8 };
+    this.dofT = (dofBy[size] ?? 0) * (this.fmt.w / 1280) * (p.dof ?? 1); if (snap) this.dof = this.dofT;
+    this.shot = { ...p, size };
+  }
+
   /** the director: picks a camera shot for the beat when the script didn't ask for one (hard cuts to close-ups on shouts, reactions and questions) */
-  directShot(beat, a) {
+  directShot(beat, a, bi = -1) {
+    const p = this.plan && bi >= 0 ? this.plan[bi] : null;
+    if (p) { this._beatNo = (this._beatNo || 0) + 1; this.applyPlan(p, beat, a); return; }
     let kind = beat.camera, snap = kind === 'close' || kind === 'punch';
     if (!kind) {
       const solo = this.presenter || this.board;
@@ -186,7 +242,7 @@ export class Stage {
     for (const a of this.actors.values()) {
       if (a.move) {
         a.move.t += dt; const k = clamp(a.move.t / a.move.dur, 0, 1);
-        a.x = a.move.from + (a.move.to - a.move.from) * ramp(k); if (k >= 1) a.move = null;
+        a.x = a.move.from + (a.move.to - a.move.from) * ramp(k); if (k >= 1) { a.move = null; if (ACTION_INFO[a.action]?.move) this.setAction(a, a.speaking ? 'talk' : 'idle'); }
       }
       const info = ACTION_INFO[a.action] || {};
       if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
@@ -198,27 +254,46 @@ export class Stage {
     this.shown += clamp(this.shownTarget - this.shown, -dt * 3, dt * 3);
     if (this.board) this.boardIn = min(1, this.boardIn + dt * 2.2);
     if (this.cards.length) { let last = -1; this.cards.forEach((c, i) => { if (c.shownAt != null && c.clearAt == null) last = i; }); this.cards.forEach((c, i) => { c.focus += ((i === last ? 1 : 0) - c.focus) * Math.min(1, dt * 6); }); }
+    if (this.overlay.trans) { this.overlay.trans.t += dt; if (this.overlay.trans.t > this.overlay.trans.dur) this.overlay.trans = null; }
     if (this.overlay.wipe) { this.overlay.wipe.t += dt; if (this.overlay.wipe.t > this.overlay.wipe.dur) this.overlay.wipe = null; }
-    const k = 1 - Math.exp(-dt * 3), c = this.cam, t = this.camT;
-    c.z += (t.z - c.z) * k; c.cx += (t.cx - c.cx) * k; c.cy += (t.cy - c.cy) * k;
+    // follow a walker with a little lead room
+    if (this.follow) { const f = this.actors.get(this.follow); if (f && f.present) { const q = this.proj(f.x, f.z || 0), Wv = this.W / this.camT.z; this.camT.cx = q.x + (f.flip ? -1 : 1) * 0.12 * Wv * (f.move ? 1 : 0.4); } }
+    const k = 1 - Math.exp(-dt * this.camRate), c = this.cam, t = this.camT;
+    c.z += (t.z - c.z) * k; c.cx += (t.cx - c.cx) * k; c.cy += (t.cy - c.cy) * k; c.roll += ((t.roll || 0) - (c.roll || 0)) * k;
+    this.hand += (this.handT - this.hand) * Math.min(1, dt * 3); this.dof += (this.dofT - this.dof) * Math.min(1, dt * 3.2);
+    const mo = moveOffsets(this.mv, this.time, this.W, this.H, c.z), hh = handheld(this.time, this.cine.on ? this.hand + 0.1 : 0);
+    this.view = { z: c.z * mo.zm, cx: c.cx + mo.dx + hh[0], cy: c.cy + mo.dy + hh[1], roll: (c.roll || 0) + mo.roll + hh[2], bgz: mo.bgz };
+    for (const a of this.actors.values()) if (a.focusT != null) a.focus += (a.focusT - (a.focus ?? 1)) * Math.min(1, dt * 7);
     const o = this.overlay;
     o.titleT = max(0, o.titleT - dt); o.captionT = max(0, o.captionT - dt);
     o.fade += clamp(o.fadeTarget - o.fade, -dt * 3.5, dt * 3.5);
   }
 
   /* ----- drawing ----- */
+  rollTf(ctx, v = this.view) {
+    const r = v.roll || 0; if (!r) return;
+    const k = 1 + Math.abs(Math.sin(r)) * (this.W / this.H + this.H / this.W) + Math.abs(r) * 0.04;
+    ctx.translate(this.W / 2, this.H / 2); ctx.rotate(r); ctx.scale(k, k); ctx.translate(-this.W / 2, -this.H / 2);
+  }
+  camTf(ctx, v, shk = true) {
+    const { W, H } = this, z = v.z;
+    const cx = clamp(v.cx, W / (2 * z), W - W / (2 * z)), cy = clamp(v.cy, H / (2 * z), H - H / (2 * z));
+    ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    if (shk) ctx.translate(this._shk[0], this._shk[1]);
+    return { cx, cy, z };
+  }
+
   draw() {
     const main = this.ctx, filt = needsWorldCanvas(this.style);
     if (filt) { this.wc ||= document.createElement('canvas'); this.wc.width = this.W; this.wc.height = this.H; this.ctx = this.wc.getContext('2d'); }
-    const { ctx, W, H } = this, z = this.cam.z;
-    const cx = clamp(this.cam.cx, W / (2 * z), W - W / (2 * z)), cy = clamp(this.cam.cy, H / (2 * z), H - H / (2 * z));
-    ctx.save();
-    ctx.translate(W / 2, H / 2); ctx.scale(z, z); ctx.translate(-cx, -cy);
-    this._cam = { cx, cy, z }; this._shk = [0, 0];
-    if (this.shake > 0.01) { this._shk = [(Math.random() - 0.5) * this.shake * 16, (Math.random() - 0.5) * this.shake * 12]; ctx.translate(this._shk[0], this._shk[1]); }
-    this.drawWorld();
+    const { ctx, W, H } = this, v = this.view || { ...this.cam, bgz: 1 };
+    this._shk = [0, 0];
+    if (this.shake > 0.01) this._shk = [(Math.random() - 0.5) * this.shake * 16, (Math.random() - 0.5) * this.shake * 12];
+    ctx.save(); this.rollTf(ctx, v);
+    this.drawWorld(v);
     ctx.restore();
     if (filt) { this.ctx = main; main.clearRect(0, 0, W, H); applyStyle(main, this.wc, W, H, this.style, this.time); }
+    if (this.cine.on && !this.presenter) this.postTool.apply(main, W, H, this.lookId, this.time, this.cine.amt, this.barPx);
     const free = this.boardRect ? (this.boardRect.x > W / 2 ? [0, this.boardRect.x - 30] : [this.boardRect.x + this.boardRect.w + 30, W]) : [0, W];
     if (this.presenter) {
       this.cards.forEach((c) => {
@@ -253,9 +328,22 @@ export class Stage {
     ctx.drawImage(im, -w / 2, p.spin ? -h / 2 : -h, w, h); ctx.restore();
   }
 
-  drawWorld() {
+  layer(name) {
+    const L = this._layers; let c = L[name];
+    if (!c || c.width !== this.W || c.height !== this.H) { c = document.createElement('canvas'); c.width = this.W; c.height = this.H; L[name] = c; }
+    const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.W, this.H); return c;
+  }
+
+  drawBackdrop(v) {
     const { ctx, W, H } = this, sc = this.scene, bg = sc?.background || 'studio';
     const img = this.images.get(bg);
+    ctx.save();
+    // the backdrop is far away: it moves and grows less than the characters (parallax)
+    const par = this.presenter ? 1 : 0.8, zb = 1 + (v.z * (v.bgz || 1) - 1) * par + (this.presenter ? 0 : 0), kx = this.presenter ? 1 : 0.85;
+    const cxb0 = W / 2 + (v.cx - W / 2) * kx, cyb0 = H / 2 + (v.cy - H / 2) * kx;
+    const cxb = clamp(cxb0, W / (2 * zb), W - W / (2 * zb)), cyb = clamp(cyb0, H / (2 * zb), H - H / (2 * zb));
+    ctx.translate(W / 2, H / 2); ctx.scale(zb, zb); ctx.translate(-cxb, -cyb);
+    if (this._shk) ctx.translate(this._shk[0] * 0.5, this._shk[1] * 0.5);
     ctx.save(); if (!this.presenter) { ctx.translate(W / 2, H / 2); ctx.scale(1.09, 1.09); ctx.translate(-W / 2 + this.orbit * 46, -H / 2); }
     const art = !this.presenter && sc?.art ? this.svgImg(sc.art) : null;
     if (art) { const rr2 = max(W / 1280, H / 720), iw = 1280 * rr2, ih = 720 * rr2; ctx.drawImage(art, (W - iw) / 2, (H - ih) / 2, iw, ih); }
@@ -264,36 +352,73 @@ export class Stage {
       ctx.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih);
       const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.35)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     } else this.background(bg);
-    ctx.restore();
+    ctx.restore(); ctx.restore();
+  }
 
-    // props and objects standing on the ground (back layer)
+  drawWorld(v) {
+    const main = this.ctx, { W, H } = this, sc = this.scene, fmtK = W / 1280;
+    const dofPx = this.cine.on && !this.presenter ? this.dof : 0;     // background blur in pixels
     const props = this.presenter ? [] : sc?.props || [];
-    props.forEach((p) => { if (!this.propFront(p)) this.drawProp(p); });
     const sprites = this.presenter ? [] : sc?.sprites || [];
-    sprites.forEach((p) => { if (!p.front) this.drawSprite(p); });
 
+    // ---- 1) backdrop + props that stand behind the cast (blurred when the lens is focused on the actors)
+    const bgOut = dofPx > 0.8 ? this.layer('bg') : null;
+    if (bgOut) this.ctx = bgOut.getContext('2d');
+    this.drawBackdrop(v);
+    this.ctx.save(); this.camTf(this.ctx, v);
+    props.forEach((p) => { if (!this.propFront(p)) this.drawProp(p); });
+    sprites.forEach((p) => { if (!p.front) this.drawSprite(p); });
     if (this.board && this.boardIn > 0) {
-      const r = this.boardRect, e = ease(this.boardIn), slide = (1 - e) * (r.x > W / 2 ? 180 : -180);
+      const r = this.boardRect, e = ease(this.boardIn), slide = (1 - e) * (r.x > W / 2 ? 180 : -180), ctx = this.ctx;
       ctx.save(); ctx.globalAlpha = e; ctx.translate(slide, 0);
       drawBoard(ctx, this.board, r.x, r.y, r.w, r.h, this.shown, this.images);
       ctx.restore();
     }
+    this.ctx.restore();
+    if (bgOut) { this.ctx = main; this.blurTool.blit(main, bgOut, W, H, dofPx); }
 
-    const here = this.here(), g = this.c3, yawO = 0.8 + this.orbit * 0.4;
-    const P = (o) => this.proj(o.x, o.z || 0);
+    // ---- 2) the cast
+    const cam = this.camTf(main.save() || main, v), here = this.here(), g = this.c3, yawO = 0.8 + this.orbit * 0.4;
+    this._cam = { ...cam, z: v.z }; this._cam.cx = cam.cx; this._cam.cy = cam.cy;
+    this._camLayer = cam;
+    const ctx = main, P = (o) => this.proj(o.x, o.z || 0);
+    const focusPx = (f) => dofPx * 0.85 * (1 - clamp(f ?? 1, 0, 1));
     if (g) {
       try {
+        g.beginFrame?.();
         const exP = this.extras.map((e) => ({ e, q: P(e) }));
-        const ex = exP.map(({ e, q }, i) => ({ id: e.id, slot: e.slot, x: q.x, y: q.y, scale: this.charScale * 0.78 * q.s, flip: e.flip, action: e.action, t: this.time - e.t0, yaw: yawO, z: (e.z || 0) * 25 }));
         exP.forEach(({ q }) => this.softShadow(q.x, q.y, 42 * q.s, 0.16));
         const hP = here.map((a) => ({ a, q: P(a) }));
-        const items = ex.concat(hP.map(({ a, q }, i) => ({ id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO, z: (a.z || 0) * 25 + i * 0.1 })));
-        hP.forEach(({ a, q }) => this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22));
-        const heads = g.render(items, this._cam, this._dt);
-        if (this.style === 'stickman') heads.forEach((h) => drawStick(ctx, h));
-        else { ctx.save(); ctx.setTransform(1, 0, 0, 1, this._shk[0] * this._cam.z, this._shk[1] * this._cam.z); ctx.drawImage(g.canvas, 0, 0, this.W, this.H); ctx.restore(); }
+        hP.forEach(({ a, q }) => { if (a.id !== this.fgId) this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22); });
+        const mk = (a, q, i) => ({ id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO, z: (a.z || 0) * 25 + i * 0.1 });
+        const ex = this.extras.map((e, i) => { const q = P(e); return { id: e.id, slot: e.slot, x: q.x, y: q.y, scale: this.charScale * 0.78 * q.s, flip: e.flip, action: e.action, t: this.time - e.t0, yaw: yawO, z: (e.z || 0) * 25 }; });
+        const soft = [], sharp = [], fgItems = [];
+        hP.forEach(({ a, q }, i) => {
+          const it = mk(a, q, i);
+          if (this.cine.on && a.id === this.fgId && !this.presenter) {
+            // over-the-shoulder: the listener's back/shoulder frames the shot, big and soft in the foreground
+            const side = this.otsSide || 1, sx = W / 2 + side * W * 0.40, wx = v.cx + (sx - W / 2) / v.z;
+            it.x = wx; it.scale = this.charScale * 1.5; it.y = this.groundY + H * 0.34 / v.z * 1.0; it.flip = side > 0; it.yaw = Math.PI - 0.5; it.facing = null; it.z = 40; it.mouth = 0; it.gaze = null;
+            fgItems.push(it);
+          } else if (this.cine.on && (a.focus ?? 1) < 0.55 && dofPx > 0.8) soft.push({ it, px: focusPx(a.focus) });
+          else sharp.push(it);
+        });
+        const out = (items, px) => {
+          if (!items.length) return [];
+          const heads = g.render(items, this._cam, this._dt, true);
+          if (this.style === 'stickman') { heads.forEach((h) => drawStick(ctx, h)); return heads; }
+          ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); this.rollTf(ctx, v);
+          if (px > 0.8) this.blurTool.blit(ctx, g.canvas, W, H, px); else { ctx.translate(this._shk[0] * v.z, this._shk[1] * v.z); ctx.drawImage(g.canvas, 0, 0, W, H); }
+          ctx.restore(); return heads;
+        };
+        let heads = out(ex, dofPx > 0.8 ? dofPx * 0.9 : 0);
+        for (const s2 of soft) heads = heads.concat(out([s2.it], s2.px));
+        heads = heads.concat(out(sharp, 0));
+        // measure real body height from the head joint so framing is exact
+        heads.forEach((h) => { const a = this.actors.get(h.id); if (a && !h.slot && h.y != null && v.z) { const q = P(a); const hc = (q.y - h.y) / 0.88; if (hc > 20 && hc < 900) a.hc = hc / (q.s || 1); } });
+        this._fgOut = () => out(fgItems, Math.max(dofPx * 1.3, fgItems.length ? 5 * fmtK : 0));
         heads.forEach((h) => !h.slot && drawExtra(ctx, h.pose, { x: h.x, y: h.y }, this.time, h.r));
-      } catch (e) { console.warn('[toonforge] 3D render failed, switching to 2D characters', e); this.c3 = null; }
+      } catch (e) { console.warn('[toonforge] 3D render failed, switching to 2D characters', e); this.c3 = null; this._fgOut = null; }
     }
     if (!this.c3) {
       this.extras.forEach((e) => { const q = P(e); this.softShadow(q.x, q.y, 40 * q.s, 0.16); this.draw2D({ ...e, held: null, hat: null, speaking: false, emotion: null, gaze: null, aim: 0 }, this.charScale * 0.74 * q.s, q.x, q.y, e.action, this.time - e.t0); });
@@ -301,6 +426,9 @@ export class Stage {
     }
     props.forEach((p) => { if (this.propFront(p)) this.drawProp(p); });
     sprites.forEach((p) => { if (p.front) this.drawSprite(p); });
+    main.restore();
+    // foreground over-the-shoulder layer sits in front of everything
+    if (this._fgOut) { const f = this._fgOut; this._fgOut = null; f(); }
   }
 
   /** pseudo-3D: depth z (-1 far .. +0.6 near) -> screen x, y, scale, with orbit parallax */
@@ -343,7 +471,7 @@ export class Stage {
     if (o.captionT > 0 && o.caption) {
       const a = clamp(min(o.captionT, 0.5) * 2 * min(1, (this.overlay.captionDur - o.captionT) * 3 + 0.01), 0, 1);
       ctx.save(); ctx.globalAlpha = clamp(a, 0, 1); ctx.font = '700 30px "DM Sans", system-ui, sans-serif';
-      const tw = ctx.measureText(o.caption).width, w = tw + 100, x = (W - w) / 2, y = 38;
+      const tw = ctx.measureText(o.caption).width, w = tw + 100, x = (W - w) / 2, y = 38 + this.barPx;
       ctx.fillStyle = 'rgba(8,10,16,.8)'; this.roundRect(x, y, w, 62, 31); ctx.fill();
       drawIcon(ctx, 'pin', x + 38, y + 31, 34);
       ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(o.caption, x + 66, y + 33); ctx.restore();
@@ -364,7 +492,7 @@ export class Stage {
       ctx.save(); ctx.font = '600 33px "DM Sans", system-ui, sans-serif';
       const narrow = W < 900, maxW = W - (narrow ? 70 : 240), lines = this.wrap(text, maxW), lh = 44, padX = 30, padY = 20;
       const boxW = min(maxW, max(...lines.map((l) => ctx.measureText(l).width))) + padX * 2, boxH = lines.length * lh + padY * 2;
-      const x = (W - boxW) / 2, y = H - 40 - (this.fmt.safeB || 0) - boxH;
+      const x = (W - boxW) / 2, y = H - 40 - this.barPx - (this.fmt.safeB || 0) - boxH;
       ctx.fillStyle = 'rgba(8,10,16,.82)'; this.roundRect(x, y, boxW, boxH, 20); ctx.fill();
       ctx.font = '800 20px "DM Sans", system-ui, sans-serif';
       const tw = ctx.measureText(name).width + 30;
@@ -377,6 +505,23 @@ export class Stage {
       ctx.restore();
     }
 
+    if (o.trans) {
+      const tr = o.trans, p = clamp(tr.t / tr.dur, 0, 1), tri = 1 - Math.abs(p * 2 - 1), k = tr.kind;
+      ctx.save();
+      if (k === 'dissolve' && tr.snap) { ctx.globalAlpha = 1 - ease(p); ctx.drawImage(tr.snap, 0, 0, W, H); ctx.globalAlpha = 1; }
+      else if (k === 'fade') { ctx.fillStyle = `rgba(0,0,0,${clamp(tri * 1.6, 0, 1)})`; ctx.fillRect(0, 0, W, H); }
+      else if (k === 'smash') { ctx.fillStyle = `rgba(255,255,255,${Math.pow(tri, 2.2)})`; ctx.fillRect(0, 0, W, H); }
+      else if (k === 'whip') {
+        const g = ctx.createLinearGradient(0, 0, W, 0), c = Math.pow(tri, 1.4);
+        g.addColorStop(0, `rgba(255,255,255,${0.15 * c})`); g.addColorStop(0.5, `rgba(255,255,255,${0.75 * c})`); g.addColorStop(1, `rgba(255,255,255,${0.15 * c})`);
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = `rgba(20,24,40,${0.5 * c})`; for (let i = 0; i < 7; i++) { const y = ((i * 0.37 + 0.1) % 1) * H; ctx.fillRect(0, y, W, 5 + (i % 3) * 7); }
+      } else if (k === 'iris') {
+        const r = Math.hypot(W, H) / 2 * (1 - clamp(tri * 1.15, 0, 1)); ctx.fillStyle = '#000'; ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.arc(W / 2, H / 2, Math.max(0, r), 0, Math.PI * 2, true); ctx.fill('evenodd');
+      }
+      ctx.restore();
+    }
+    if (this.barPx > 0 && !this.presenter) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, this.barPx); ctx.fillRect(0, H - this.barPx, W, this.barPx); }
     if (o.wipe) {
       const w = o.wipe, p = clamp(w.t / w.dur, 0, 1), sl = 220;
       const layer = (q0, col) => {
@@ -492,7 +637,10 @@ export class Stage {
     let action = beat.action;
     if (beat.line && action === 'idle') action = 'talk';
     const tg = this.actors.get(beat.target), target = tg && tg.present ? tg : this.nearestOther(a);
-    this.directShot(beat, a);
+    const bi = +String(key).split(':')[1]; const bp = this.plan && this.plan[bi];
+    this.directShot(beat, a, Number.isFinite(bi) ? bi : -1);
+    // stand still to talk/explain: a walk/run with nowhere to go becomes talk/idle
+    if (ACTION_INFO[action]?.move && !beat.move) action = beat.line ? 'talk' : 'idle';
 
     let moveTime = 0;
     const faceBoard = !!this.boardRect && action === 'point';
@@ -502,7 +650,7 @@ export class Stage {
         const act = ACTION_INFO[action]?.move ? action : 'walk';
         moveTime = max(0.7, dist / ACTION_INFO[act].speed);
         a.move = { from: a.x, to: dest, t: 0, dur: moveTime }; action = act; a.flip = dest < a.x;
-      } else if (target) a.flip = target.x < a.x;
+      } else { if (target) a.flip = target.x < a.x; if (ACTION_INFO[action]?.move) action = beat.line ? 'talk' : 'idle'; }
     } else if (faceBoard) a.flip = this.boardRect.x < this.W / 2;
     else if (target) a.flip = target.x < a.x;
     else if (this.boardRect) a.flip = this.boardRect.x < this.W / 2;
@@ -534,6 +682,8 @@ export class Stage {
     if (beat.line) for (const o of this.here()) if (o !== a && o.action === 'idle' && !o.emotion) { o.emotion = 'listen'; listeners.push(o); }
 
     let speech = 0;
+    const pz = beat.pause != null ? +beat.pause : (this.cine.on && beat.line && (/^\s*(hmm|well|um|uh|but|so)\b|\.\.\.|…/i.test(beat.line) || ['sad', 'worried', 'curious', 'sly', 'scared', 'nervous'].includes(emo)) ? 0.32 : 0);
+    if (pz > 0 && !moveTime) await this.sleep(Math.min(pz, 1.5));
     if (beat.line) {
       this.overlay.line = { name: a.ch.name, text: beat.line, color: a.ch.color };
       const buf = voice.buffers.get(key);
@@ -569,6 +719,14 @@ export class Stage {
     if (beat.fx) { dur = max(dur, this.fx.need(beat.fx)); this.fx.add(beat.fx, this.time, dur); this.fxSounds(beat.fx, dur); }
 
     await this.sleep(dur);
+    if (bp && bp.reaction && !this.aborted && this.cine.on) {
+      const l = bp.listener && this.actors.get(bp.listener) || target;
+      if (l && l !== a && l.present && !ACTION_INFO[l.action]?.move) {
+        const rid = bp.reaction.id === 'laugh' ? 'laugh' : 'surprised';
+        l.flip = a.x < l.x; this.setAction(l, rid); await this.sleep(bp.reaction.dur || 0.85);
+        if (!this.aborted && l.action === rid) this.setAction(l, 'idle');
+      }
+    }
     this.overlay.line = null; a.speaking = false; a.line = null; if (this.speaker === a) this.speaker = null; a.emotion = null; if (this.presenter && a.seq === seq) { a.gaze = 0; a.aim = 0; } listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
     if (!this.aborted && info.move) this.setAction(a, 'idle');
   }
@@ -590,8 +748,17 @@ export class Stage {
         this.fx.items.forEach((it) => { it.ending ||= this.time; });
         if (this.cards.length) await this.sleep(0.45);
         const cols = ['#7c5cff', '#ff8a3d', '#12b886', '#ff5d8f', '#3b82f6'];
-        this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] };
-        await this.sleep(0.45); this.setupScene(sc); await this.sleep(0.45);
+        const kind = this.cine.on && !this.presenter ? (normTransition(sc.transition) || 'dissolve') : 'wipe';
+        if (kind === 'wipe') { this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] }; await this.sleep(0.45); this.setupScene(sc); await this.sleep(0.45); }
+        else if (kind === 'cut') this.setupScene(sc);
+        else {
+          let snap = null;
+          if (kind === 'dissolve') { try { snap = document.createElement('canvas'); snap.width = this.W; snap.height = this.H; snap.getContext('2d').drawImage(this.ctx.canvas, 0, 0); } catch { snap = null; } }
+          const dur = kind === 'smash' ? 0.5 : kind === 'dissolve' ? 0.9 : 1.0;
+          if (kind === 'whip' || kind === 'smash') this.sfx('whoosh'); else if (kind === 'dissolve') this.sfx('whoosh');
+          this.overlay.trans = { kind: snap || kind !== 'dissolve' ? kind : 'fade', t: 0, dur, snap };
+          await this.sleep(kind === 'dissolve' ? 0.02 : dur / 2); this.setupScene(sc); await this.sleep(kind === 'dissolve' ? dur : dur / 2);
+        }
       }
       if (sc.caption) { this.overlay.caption = sc.caption; this.overlay.captionDur = this.overlay.captionT = 2.2; }
       await this.sleep(sc.caption ? 1.4 : 0.5);

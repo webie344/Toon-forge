@@ -1,3 +1,4 @@
+import { planScene, lookFor, LOOKS } from './cinema.js';
 /* Builds a ready-to-paste text-to-video prompt (Sora / Veo / Kling / Runway...) straight from the script,
    so it never depends on the chat AI's mood: exact looks of every character, then shot-by-shot directions. */
 import { STYLE_INFO } from './styles.js';
@@ -36,6 +37,10 @@ export function describeLook(ch) {
   return bits.join(', ');
 }
 
+const SIZE_TXT = { establishing: 'Extreme wide establishing shot (24mm lens), tiny figures in a rich environment', wide: 'Wide shot (28mm), full environment visible', full: 'Full-body shot (35mm)', two: 'Two-shot, both characters framed together (40mm)', medium: 'Medium shot, waist up (50mm)', mcu: 'Medium close-up, chest up (65mm)', close: 'Close-up on the face (85mm), shallow depth of field', ecu: 'Extreme close-up on the eyes (100mm macro feel)', ots: 'Over-the-shoulder shot, listener\'s shoulder soft in the foreground (65mm)' };
+const MOVE_TXT = { static: 'locked-off camera', push_in: 'slow push-in', pull_out: 'slow pull-back', pan_left: 'gentle pan left', pan_right: 'gentle pan right', crane_up: 'crane up revealing the scene', crane_down: 'crane down', track: 'tracking shot following the movement', handheld: 'energetic handheld camera', dolly_zoom: 'dolly-zoom (vertigo effect)', orbit: 'slow orbit around the characters' };
+const ANGLE_TXT = { low: 'low angle (hero framing)', high: 'high angle (makes them feel small)', dutch: 'tilted dutch angle', eye: '' };
+const LOOK_TXT = { natural: 'natural colour', warm: 'warm golden-hour light', teal_orange: 'teal-and-orange blockbuster grade', cool: 'cool moonlit palette', noir: 'high-contrast noir, deep shadows', dream: 'soft dreamy glow, pastel haze', neon: 'neon-lit saturated colours', horror: 'desaturated eerie green shadows', vintage: 'faded vintage film stock' };
 const CAM = { wide: 'Wide establishing shot', medium: 'Medium shot', close: 'Close-up on the face', talk: 'Medium over-the-shoulder shot', punch: 'Sudden crash-zoom on the face' };
 const ACT = {
   idle: 'stands still, breathing', talk: 'talks animatedly with big hand gestures', walk: 'walks', run: 'runs', wave: 'waves', point: 'points', laugh: 'bursts out laughing, doubled over', sad: 'slumps, eyes watering', angry: 'fumes, fists clenched, brows lowered', dance: 'dances wildly', surprised: 'freezes, jaw dropped, eyes huge', jump: 'jumps into the air', punch: 'throws a punch', kick: 'throws a kick', hit: 'gets hit and reels back', fall: 'falls flat on the ground', cheer: 'cheers with both arms raised', clap: 'claps', think: 'rubs chin, thinking', shrug: 'shrugs', sleep: 'dozes off', cry: 'cries loudly',
@@ -46,7 +51,7 @@ const SFX = { boing: 'cartoon boing', bonk: 'bonk', vineboom: 'deep boom hit', s
 export function buildVideoPrompt(s, { nameOf, charOf, aspect = '16:9 widescreen', styleId = 'puppet', bgName = (x) => x } = {}) {
   const out = [];
   const styleLine = styleId && styleId !== 'puppet' && STYLE_INFO[styleId] ? STYLE_INFO[styleId] : 'polished 3D cartoon animation, cel-shaded with thick dark outlines, rounded chunky shapes, big glossy expressive eyes, exaggerated squash-and-stretch acting, bright saturated colours, soft studio lighting';
-  out.push('GLOBAL STYLE (put this at the start of every shot you generate)', `${styleLine}. Aspect ratio ${aspect}. Smooth 24-30 fps motion, clean readable silhouettes, funny exaggerated body language. No watermarks, no on-screen text except captions.`, '');
+  out.push('GLOBAL STYLE (put this at the start of every shot you generate)', `${styleLine}. Aspect ratio ${aspect}. Cinematic feature-animation look: motivated camera moves, shallow depth of field with soft bokeh backgrounds, rim lighting, rich colour grade, subtle film grain. Characters stay planted while talking and only move when they travel with purpose; acting is subtle and specific (eye darts, brow, breath) with big moments reserved for punchlines. Smooth 24-30 fps motion, clean readable silhouettes, funny exaggerated body language. No watermarks, no on-screen text except captions.`, '');
   out.push('CHARACTER SHEET (paste the matching line into every shot so each character always looks the same)');
   for (const id of s.cast) { const ch = charOf(id); out.push(`- ${nameOf(id)}${ch?.role ? ` (${ch.role.toLowerCase()})` : ''}: ${describeLook(ch)}. Oversized round head, big expressive eyes.`); }
   out.push('');
@@ -55,8 +60,12 @@ export function buildVideoPrompt(s, { nameOf, charOf, aspect = '16:9 widescreen'
     const place = bgName(sc.background);
     out.push(`SCENE ${si + 1}${sc.caption ? ` — "${sc.caption}"` : ''}: ${place}${sc.props?.length ? `; props: ${sc.props.map((p) => String(p.object || p.icon).replace(/_/g, ' ')).join(', ')}` : ''}`);
     // one generated clip per 1-2 beats keeps each clip short and controllable
+    let plan = []; try { plan = planScene(sc); } catch { plan = []; }
+    const look = LOOK_TXT[lookFor(sc, 'natural')] || '';
+    if (sc.transition && sc.transition !== 'cut') out.push(`  Transition into this scene: ${sc.transition}.`);
     for (let i = 0; i < sc.beats.length; i += 2) {
-      const grp = sc.beats.slice(i, i + 2), first = grp[0], cam = CAM[first.camera || (i === 0 ? sc.camera : 'talk')] || CAM.medium;
+      const grp = sc.beats.slice(i, i + 2), first = grp[0], pl = plan[i];
+      const cam = pl ? [SIZE_TXT[pl.size], MOVE_TXT[pl.move] !== 'locked-off camera' && pl.move ? MOVE_TXT[pl.move] : '', ANGLE_TXT[pl.angle] || '', pl.focus && pl.focus !== 'all' ? `rack focus: ${pl.focus === 'listener' ? 'sharp on the listener' : pl.focus === 'both' ? 'both characters sharp' : 'sharp on the speaker'}, background softly blurred (bokeh)` : 'background softly blurred (bokeh)'].filter(Boolean).join(', ') : (CAM[first.camera || (i === 0 ? sc.camera : 'talk')] || CAM.medium);
       n++;
       const acts = grp.map((b) => {
         const who = nameOf(b.character), act = ACT[b.action] || b.action, emo = b.emotion && EMO[b.emotion] && b.emotion !== b.action ? ` ${EMO[b.emotion]}` : '';
@@ -66,7 +75,8 @@ export function buildVideoPrompt(s, { nameOf, charOf, aspect = '16:9 widescreen'
         return `${who} ${act}${b.line ? '' : emo}${mv}.${line}${rx}`;
       }).join(' ');
       const sfx = grp.map((b) => b.sfx && SFX[b.sfx]).filter(Boolean);
-      out.push(`  SHOT ${n} (4-6 s) — ${cam}. ${acts}${sfx.length ? ` Sound: ${sfx.join(', ')}.` : ''}`);
+      const hold = grp.some((b) => b.pause > 0.2) || (pl && pl.reaction) ? ' Hold a beat of silence before the line; the listener reacts with a visible expression.' : '';
+      out.push(`  SHOT ${n} (4-6 s) — ${cam}. ${acts}${hold}${sfx.length ? ` Sound: ${sfx.join(', ')}.` : ''}${look ? ` Grade: ${look}.` : ''}`);
     }
     out.push('');
   });

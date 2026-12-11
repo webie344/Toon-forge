@@ -143,6 +143,16 @@
         </div>
 
         <div class="field-group">
+          <span class="label">Direction <span class="muted">camera, focus &amp; acting like a film</span></span>
+          <select id="cineSel" class="cast-search" style="margin:0 0 8px" aria-label="Cinematic direction">
+            <option value="on">Cinematic · director's shots, depth of field, camera moves</option>
+            <option value="off">Simple · classic fixed camera</option>
+          </select>
+          <select id="gradeSel" class="cast-search" style="margin:0" aria-label="Colour grade"></select>
+          <label class="check" style="display:flex;gap:8px;align-items:center;margin:8px 0 4px;font-size:13px"><input type="checkbox" id="barsChk"> Widescreen cinema bars (YouTube 16:9 only)</label>
+        </div>
+
+        <div class="field-group">
           <span class="label">Length</span>
           <div class="segmented" data-seg="length">
             <button type="button" data-value="short">Short · 2 scenes</button>
