@@ -19,7 +19,7 @@ const ANIMATED_BG = new Set(['snow', 'arena', ...GRADIENT_BG_NAMES]);
 export const CHAR_SCALE = 1.4;
 const HAT2D = new Set(['straw', 'cap', 'hardhat', 'chef', 'graduation', 'crown']);
 const ramp = (k) => { k = clamp(k, 0, 1); return 0.45 * k + 0.55 * ease(k); };
-const NEAR_CATS = new Set(['vehicle', 'indoor', 'fun']);
+const NEAR_CATS = new Set(['vehicle', 'indoor', 'fun', 'food', 'magic', 'toy', 'kitchen', 'tools']);
 const PROP_X = { off_left: -0.35, far_left: 0.07, left: 0.2, center: 0.5, right: 0.8, far_right: 0.93, off_right: 1.35 };
 
 export class Stage {

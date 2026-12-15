@@ -29,6 +29,7 @@ import { normSize, normMove, normAngle, normFocus, normTransition, normLook, LOO
 import { FORMATS } from './formats.js';
 import { fixFragmentedMp4 } from './mp4fix.js';
 import { buildVideoPrompt } from './videoprompt.js';
+import { cacheKey, cacheGet, cachePut, cacheClear, quotaUsed, quotaBump, quotaFull, kokoroSpeak, KOKORO_MAP } from './voices.js';
 import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
 import { OBJECTS, OBJECT_IDS } from './objects.js';
 import { HAT3D, HELD3D } from './puppet3d.js';
@@ -97,7 +98,7 @@ const settingsDefaults = () => ({
   groqKey: '',
   groqBase: '',
   chatModel: CONFIG.groq.chatModel,
-  ttsProvider: 'groq',
+  ttsProvider: 'groq', ttsFallback: true, ttsDailyLimit: 100,
   ttsModel: CONFIG.groq.ttsModel,
   cloudName: isPlaceholder(CONFIG.cloudinary.cloudName) ? '' : CONFIG.cloudinary.cloudName,
   uploadPreset: isPlaceholder(CONFIG.cloudinary.uploadPreset) ? '' : CONFIG.cloudinary.uploadPreset,
@@ -805,7 +806,7 @@ async function groqError(res, prefix) {
 
 
 /* ---- Text-to-speech ---- */
-async function groqTTS(text, member, tries = 2) {
+async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
   let res;
   try {
     res = await fetch(`${groqBase()}/audio/speech`, {
@@ -816,12 +817,18 @@ async function groqTTS(text, member, tries = 2) {
   } catch {
     throw new Error(networkMessage());
   }
-  if (res.status === 429 && tries > 1) {
-    const wait = clamp(Number(res.headers.get('retry-after')) || 2, 1, 15);
-    await new Promise((r) => setTimeout(r, wait * 1000));
-    return groqTTS(text, member, tries - 1);
+  if (res.status === 429) {
+    let msg = ''; try { const j = await res.clone().json(); msg = j.error?.message || ''; } catch { /* */ }
+    if (/per day|\bRPD\b|\bTPD\b|daily/i.test(msg)) { quotaFull(Number(state.settings.ttsDailyLimit) || 100); throw Object.assign(new Error('Groq\'s daily voice limit is used up (it resets every day).'), { daily: true }); }
+    if (tries > 1) { // per-minute limit: wait and slow down for the rest of this video
+      const wait = clamp(Number(res.headers.get('retry-after')) || 7, 2, 30);
+      gap.s = Math.max(gap.s, 6.3);
+      await new Promise((r) => setTimeout(r, wait * 1000));
+      return groqTTS(text, member, tries - 1, gap);
+    }
   }
   if (!res.ok) throw new Error(await groqError(res, 'Voice generation failed'));
+  quotaBump();
   const data = await res.arrayBuffer();
   try { return await audio.decode(data); }
   catch { throw new Error('Groq sent back audio this browser could not decode.'); }
@@ -876,29 +883,65 @@ function speakBrowser(text, member) {
 const estimateSpeech = (text) => Math.max(1.3, text.trim().split(/\s+/).length * 0.4);
 
 // Pre-generates every line so playback never stalls waiting on the network.
-async function prepareVoices(script, onProgress) {
+// Order of attack: 1) lines already made before (free, instant)  2) Groq voices until its daily limit  3) the free built-in voice.
+const toBuffer = (sr, data) => { const b = audio.ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); return b; };
+async function prepareVoices(script, onProgress, note = () => {}) {
   const jobs = [];
-  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), member: { voice: voiceFor(b.character) } }); }));
-  const buffers = new Map();
-  let failed = 0, done = 0, firstError = '';
-  const useGroq = state.settings.ttsProvider === 'groq' && hasGroqAccess();
-  if (useGroq && jobs.length) {
-    let i = 0;
-    const worker = async () => {
-      while (i < jobs.length) {
-        const job = jobs[i++];
-        try { buffers.set(job.key, await groqTTS(job.text, job.member)); }
-        catch (e) { failed++; firstError ||= e.message; }
-        onProgress?.(++done / jobs.length);
+  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), voice: voiceFor(b.character) }); }));
+  const buffers = new Map(), S = state.settings, provider = S.ttsProvider;
+  let failed = 0, done = 0, firstError = '', cached = 0, free = 0;
+  const tick = () => onProgress?.(++done / Math.max(1, jobs.length));
+  const useGroq = provider === 'groq' && hasGroqAccess();
+  let pending = jobs.slice();
+  if (provider !== 'browser') {
+    // 1) saved lines
+    const rest = [];
+    for (const j of pending) {
+      const hit = (provider !== 'kokoro' && useGroq && await cacheGet(cacheKey('groq', `${S.ttsModel}|${j.voice}`, j.text))) || (await cacheGet(cacheKey('kokoro', KOKORO_MAP[j.voice] || j.voice, j.text)));
+      if (hit) { buffers.set(j.key, toBuffer(hit.sr, hit.data)); cached++; tick(); } else rest.push(j);
+    }
+    pending = rest;
+  }
+  const doFree = async (list) => {
+    for (const j of list) {
+      try {
+        let lastPct = -1;
+        const r = await kokoroSpeak(j.text, j.voice, (p) => { if (p !== lastPct && p % 10 === 0) { lastPct = p; note(`Downloading the free built-in voice (first time only): ${p}%`); } });
+        const buf = r.wav ? await audio.decode(r.wav instanceof Blob ? await r.wav.arrayBuffer() : r.wav) : toBuffer(r.sr, r.data);
+        buffers.set(j.key, buf); free++;
+        cachePut(cacheKey('kokoro', KOKORO_MAP[j.voice] || j.voice, j.text), buf.sampleRate, buf.getChannelData(0));
+      } catch (e) { failed++; firstError ||= `The free built-in voice could not start (${e.message || e}). It needs an internet connection the first time and a recent Chrome, Edge, Firefox or Safari.`; }
+      tick();
+    }
+  };
+  let overflow = [];
+  if (provider === 'kokoro') { if (pending.length) note('Making voices on your device…'); await doFree(pending); pending = []; }
+  else if (useGroq && pending.length) {
+    const limit = Number(S.ttsDailyLimit) || 100, left = Math.max(0, limit - quotaUsed());
+    if (pending.length > left) { note(S.ttsFallback !== false ? `Groq has about ${left} voice request${left === 1 ? '' : 's'} left today. The other ${pending.length - left} lines will use the free built-in voice.` : `Groq has about ${left} voice request${left === 1 ? '' : 's'} left today but this video needs ${pending.length}.`); }
+    const gap = { s: 0 }; let stop = false;
+    for (let i = 0; i < pending.length; i++) {
+      const j = pending[i];
+      if (stop || (S.ttsFallback !== false && i >= left)) { overflow.push(j); continue; }
+      try {
+        const buf = await groqTTS(j.text, { voice: j.voice }, 4, gap);
+        buffers.set(j.key, buf); tick();
+        cachePut(cacheKey('groq', `${S.ttsModel}|${j.voice}`, j.text), buf.sampleRate, buf.getChannelData(0));
+        if (gap.s) await new Promise((r) => setTimeout(r, gap.s * 1000));
+      } catch (e) {
+        if (e.daily) { stop = true; overflow.push(j); note(S.ttsFallback !== false ? 'Groq\'s daily voice limit is used up. Finishing with the free built-in voice…' : 'Groq\'s daily voice limit is used up.'); if (S.ttsFallback === false) firstError ||= e.message; }
+        else { failed++; firstError ||= e.message; tick(); if (/rejected the API key/.test(e.message)) stop = true; }
       }
-    };
-    await Promise.all([worker(), worker()]);
-  } else failed = jobs.length;
+    }
+    if (overflow.length) {
+      if (S.ttsFallback !== false) await doFree(overflow);
+      else { failed += overflow.length; firstError ||= 'Groq\'s daily voice limit is used up. Turn on the free built-in voice in Settings, or try again tomorrow.'; overflow.forEach(tick); }
+    }
+  } else if (provider !== 'browser' && pending.length) { failed += pending.length; pending.forEach(tick); }
+  if (provider === 'browser') failed = jobs.length;
   let reason = firstError;
-  if (!useGroq && jobs.length) reason = state.settings.ttsProvider !== 'groq'
-    ? 'Voices are set to browser mode in Settings. Browser voices play live but cannot be recorded into the video.'
-    : 'No Groq key yet (add it in Settings), so there are no recordable voices.';
-  return { buffers, failed, reason, total: jobs.length };
+  if (!reason && failed) reason = provider === 'browser' ? 'Voices are set to browser mode in Settings. Browser voices play live but cannot be recorded into the video.' : 'No Groq key yet (add it in Settings), so there are no recordable voices.';
+  return { buffers, failed, reason, total: jobs.length, cached, free };
 }
 const makeVoice = (prep) => ({
   buffers: prep.buffers, silent: 0,
@@ -1420,7 +1463,7 @@ async function produce({ record, override = null }) {
 
     // voices
     setStatus('Recording voices…');
-    const prep = await prepareVoices(script, (f) => setProgress(f * 0.25));
+    const prep = await prepareVoices(script, (f) => setProgress(f * 0.25), (m) => toast(m, 'ok', 6000));
     const voice = makeVoice(prep);
     reportVoices(prep);
     if (record && prep.total && prep.failed) {
@@ -1889,7 +1932,16 @@ function externalPrompt() {
   const images = state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id }));
   const ref = state.ref ? { ...state.ref, mode: state.refMode } : null;
   const sys = buildSystemPrompt(state.cast, state.genre, state.length, images, state.voiceEnergy, ref, { custom: true });
-  return `${sys}
+  const craft = `YOU ARE THE SCREENWRITER AND DIRECTOR. Toonforge is only the animator: it will play exactly what you write, so the quality is up to you. Write like a top animation studio (Pixar, DC Animation, Cartoon Network):
+- A real story: a character who WANTS something, an obstacle, escalating trouble, a surprising twist, a satisfying ending or a killer punchline. No generic "friends meet and learn a lesson".
+- Specific, funny, human dialogue with subtext. Characters have different voices and attitudes. Never explain the joke. Short lines.
+- Cast with purpose: pick characters from the catalogue whose look and personality fit their role (a grumpy old man should not be a cheerful kid). Give each a clear want and a flaw.
+- Scenes that move the story and vary the place. Every beat shows something: a reaction, a prop, a mistake, a fall.
+- Characters stand still to talk. Use "move" only when someone really travels. Use pauses, listener reactions, and director fields (camera, angle, cam_move, focus, pause, look, transition) with intent.
+- Use ONLY ids from the lists below for cast, backgrounds, actions and objects; anything else is thrown away.
+
+`;
+  return `${craft}${sys}
 
 ---
 THE USER'S IDEA:
@@ -1962,7 +2014,7 @@ function readSettingsForm() {
     groqKey: $('#setGroqKey').value.trim(),
     groqBase: $('#setGroqBase').value.trim().replace(/\/+$/, ''),
     chatModel: $('#setChatModel').value.trim() || CONFIG.groq.chatModel,
-    ttsProvider: $('#setTtsProvider').value,
+    ttsProvider: $('#setTtsProvider').value, ttsFallback: $('#setTtsFallback').checked, ttsDailyLimit: Math.max(1, Number($('#setTtsLimit').value) || 100),
     ttsModel: $('#setTtsModel').value.trim() || CONFIG.groq.ttsModel,
     cloudName: $('#setCloudName').value.trim(),
     uploadPreset: $('#setUploadPreset').value.trim(),
@@ -1972,7 +2024,7 @@ function fillSettings() {
   const s = state.settings;
   $('#setGroqKey').value = s.groqKey; $('#setGroqBase').value = s.groqBase || '';
   $('#setChatModel').value = s.chatModel;
-  $('#setTtsProvider').value = s.ttsProvider; $('#setTtsModel').value = s.ttsModel;
+  $('#setTtsProvider').value = s.ttsProvider; $('#setTtsModel').value = s.ttsModel; $('#setTtsFallback').checked = s.ttsFallback !== false; $('#setTtsLimit').value = s.ttsDailyLimit || 100; $('#ttsUsed').textContent = String(quotaUsed());
   $('#setCloudName').value = s.cloudName; $('#setUploadPreset').value = s.uploadPreset;
 }
 // Runs `fn` with the (unsaved) values currently typed into the form.
@@ -1982,6 +2034,7 @@ async function withFormSettings(fn) {
   try { return await fn(); } finally { state.settings = prev; }
 }
 function initSettings() {
+  $('#btnClearVoices')?.addEventListener('click', async () => { await cacheClear(); toast('Saved voices cleared.', 'ok', 2500); });
   $('#settingsForm').addEventListener('submit', (e) => {
     e.preventDefault();
     state.settings = readSettingsForm();

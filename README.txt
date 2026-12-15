@@ -114,3 +114,13 @@ v13 - CINEMA (director mode)
 - The AI script now also writes director notes (shot, angle, camera move, focus, pause, look, transition). The downloadable video prompt uses real lens/camera/bokeh/grade language that matches what you see on screen.
 - Studio > Direction: Cinematic / Simple, colour grade, cinema bars.
 - Not tested in a real browser with real WebGL: only a mock 3D renderer in headless Chromium.
+
+v13.1 - Claude writes the story
+- The "Best stories: let Claude write it" panel now sits right under the idea box. Copy the brief, send it to Claude, paste the answer back, press "Use this script".
+- The brief now starts with screenwriter/director instructions (real story, twist, subtext, casting with purpose, stillness while talking).
+- Pasted scripts are cleaned up: unknown characters are dropped, walk/run with no destination becomes talking.
+
+v14 - more objects + voices that don't run out
+- 61 new objects: food (cookie, cookie jar, cake, cupcake, pizza, burger, ice cream, donut, apple, banana, watermelon, bread, lollipop, juice, popcorn), magic (wand, crystal ball, potion, spell book, magic lamp, cauldron, portal, magic mirror, crown, golden key, dragon egg, gold coins, gem, shooting star), toys & fun (football, teddy bear, drum, guitar, skateboard, umbrella, fireworks, light bulb, candle, lantern, bone, money bag, sword, shield), everyday (clock, suitcase, backpack, camera, globe, microscope, frying pan, pot, kettle, hammer, toolbox, ladder, fire hydrant, satellite dish, scarecrow, pumpkin, mushroom, snow pile). They show up automatically in the AI prompt and in the editor's "+ add object" list.
+- Voices: every line is saved on the device (IndexedDB) after it is made once, so Preview / re-record never spends Groq requests again. Groq's free plan allows only 100 voice requests per day (and 10 per minute): the app now counts them, slows down for the per-minute limit, stops the moment the daily limit is hit, and finishes the remaining lines with a free built-in voice (Kokoro, runs on the device, ~90 MB first download, no key, no limit). Settings > Voices.
+- Not tested: the real Kokoro download/generation (needs internet and a real browser).
