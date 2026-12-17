@@ -1,3 +1,4 @@
+import { PLACE_NAMES, drawPlace } from './places.js';
 /* Toonforge 2D rig: procedural skeleton animation for stick & cartoon actors.
    One shared skeleton, five looks, 16 actions. No image files needed. */
 import { drawIcon } from './icons.js';
@@ -514,10 +515,11 @@ function drawGradientBg(ctx, name, W, H, t) {
   const vg = ctx.createLinearGradient(0, gy + 30, 0, H); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.16)'); ctx.fillStyle = vg; ctx.fillRect(0, gy + 30, W, H);
 }
 
-export const BACKGROUND_NAMES = ['city', 'forest', 'desert', 'snow', 'arena', 'farm', 'studio', 'market', 'classroom', 'office', 'kitchen', 'pitch', ...GRADIENT_BG_NAMES];
+export const BACKGROUND_NAMES = ['city', 'forest', 'desert', 'snow', 'arena', 'farm', 'studio', 'market', 'classroom', 'office', 'kitchen', 'pitch', ...PLACE_NAMES, ...GRADIENT_BG_NAMES];
 
 export function drawBackground(ctx, name, W, H, t = 0) {
   if (GRADS[name]) return drawGradientBg(ctx, name, W, H, t);
+  if (PLACE_NAMES.includes(name)) return drawPlace(ctx, name, W, H, H * GROUND, t);
   const gy = H * GROUND, r = rng(name.length * 77 + name.charCodeAt(1));
   if (name === 'city') {
     grad(ctx, W, H, [[0, '#1b2147'], [0.6, '#6d4a86'], [1, '#f4a35f']]);

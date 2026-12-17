@@ -25,6 +25,8 @@ import { Music, Sfx, MOODS, SFX_NAMES } from './music.js';
 import { ICON_NAMES } from './icons.js';
 import { BOARD_TYPES } from './board.js';
 import { Stage } from './stage.js';
+import { RIDE_IDS } from './vehicles.js';
+import { normHouse, isHouseMove, ROOM_WORDS } from './house.js';
 import { normSize, normMove, normAngle, normFocus, normTransition, normLook, LOOKS, LOOK_IDS } from './cinema.js';
 import { FORMATS } from './formats.js';
 import { fixFragmentedMp4 } from './mp4fix.js';
@@ -207,6 +209,8 @@ ${actions}
 
 BACKGROUNDS: ${BACKGROUND_NAMES.join(', ')}
 CAMERAS: ${CAMERAS.join(', ')}
+VEHICLES (people can really get in): give the scene a prop {"object":"<vehicle>","at":"left|center|right","park":true,"scale":1.3}. Beat "enter":"<vehicle>" (character walks to it, door opens, sits inside), "drive":"off_right" (the vehicle drives/flies/sails away with passengers), "exit":true (gets out). Rideable: ${RIDE_IDS.join(', ')}. Good places: dock, airport, garage, station, highway.
+HOUSES: scene "house":{"rooms":["hall","living","kitchen"],"upstairs":["bedroom","bathroom"]} shows a cutaway home (max 4 rooms downstairs; room types: ${ROOM_WORDS.join(', ')}). Beat "move":"kitchen" walks through the open doors to that room; "upstairs"/"downstairs" use the stairs; "outside" leaves via the front door.
 MOVES (optional, a character travels while doing walk or run): ${MOVES.join(', ')} ("toward"/"away" go up to or away from "target")
 HATS: ${HAT3D.join(', ')}.  HELD ITEMS: ${HELD3D.join(', ')}.
 ICONS (for boards and props): ${ICON_NAMES.join(', ')}
@@ -380,7 +384,8 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       const character = pickChar(b?.character) || (b?.character ? pickChar(fuzzy(b.character)) : null) || sCast[0] || cast[0] || addCast('tom');
       const line = String(b?.line || '').replace(/\s+/g, ' ').trim().slice(0, 175);
       let action = resolveAction(b?.action) || (line ? 'talk' : 'idle');
-      let move = MOVES.includes(String(b?.move || '').toLowerCase()) ? String(b.move).toLowerCase() : null;
+      const hz = normHouse(sc?.house), mvRaw = String(b?.move || '').toLowerCase().replace(/[\s-]+/g, '_');
+      let move = MOVES.includes(mvRaw) ? mvRaw : hz && isHouseMove(hz, mvRaw) ? mvRaw : null;
       if (move && ATTACKS.includes(action)) move = null;
       if (move && !ACTION_INFO[action].move) action = 'walk';
       // speaking: stand and talk, never punch/jump/fall while speaking
@@ -391,7 +396,9 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       if ((move === 'toward' || move === 'away') && !target && cast.length < 2) move = null;
       const camRaw = String(b?.camera || '').toLowerCase(), camera = BEAT_CAMERAS.includes(camRaw) ? camRaw : (normSize(camRaw) || '');
       const angle = normAngle(b?.angle) || '', cam_move = normMove(b?.cam_move) || '', focus = normFocus(b?.focus) || '', pause = clamp(Number(b?.pause) || 0, 0, 1.5);
-      if (action === 'walk' || action === 'run') { if (!move) action = line ? 'talk' : 'idle'; }
+      const enterId = String(b?.enter || '').toLowerCase().replace(/[\s-]+/g, '_'), enter = RIDE_IDS.includes(enterId) ? enterId : '';
+      const drive = PROP_POS.includes(String(b?.drive || '')) ? String(b.drive) : '', exitV = !!b?.exit, seatN = Number.isInteger(b?.seat) ? b.seat : undefined;
+      if ((action === 'walk' || action === 'run') && !move && !enter && !exitV) { action = line ? 'talk' : 'idle'; }
       const sfx = SFX_NAMES.includes(String(b?.sfx || '').toLowerCase()) ? String(b.sfx).toLowerCase() : '';
       const em = String(b?.emotion || '').toLowerCase(), emotion = EMOTIONS.includes(em) ? em : '';
       const fx = normFx(b?.fx);
@@ -403,7 +410,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, duration, reaction, emotion, fx, motion, sfx, card: !!b?.card };
+      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card };
     });
 
     // attackers step up to their target first
@@ -444,11 +451,15 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const bgOk = BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
     const cam = String(sc?.camera || '').toLowerCase();
     const propPos = (v, d) => (PROP_POS.includes(String(v)) ? String(v) : d);
-    const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 6).map((p) => {
+    const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 8).map((p) => {
       const obj = String(p?.object || p?.icon || '').toLowerCase().replace(/[\s-]+/g, '_');
       if (OBJECT_IDS.includes(obj)) {
         const q = { object: obj, at: propPos(p?.at, 'far_right'), scale: clamp(Number(p?.scale) || 1, 0.5, 2.2) };
         if (p?.to && PROP_POS.includes(String(p.to)) && p.to !== q.at) q.to = String(p.to);
+        if (p?.park || RIDE_IDS.includes(obj) && p?.park !== false && p?.enter) q.park = true;
+        if (p?.flip) q.flip = true;
+        if (Number.isFinite(Number(p?.lift))) q.lift = clamp(Number(p.lift), -50, 700);
+        if (Number.isFinite(Number(p?.dur))) q.dur = clamp(Number(p.dur), 1, 20);
         return q;
       }
       return ICON_NAMES.includes(obj) ? { icon: obj, at: propPos(p?.at, 'far_right') } : null;
@@ -460,7 +471,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
     const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 6);
     return {
-      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48),
+      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', house: normHouse(sc?.house) || undefined, look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48),
       style: STYLE_NAMES.includes(sc?.style) ? sc.style : '', targetDur: clamp(Number(sc?.targetDur) || 0, 0, 40), art: sanitizeSvg(sc?.art, 90000), sprites: cleanSprites(sc?.sprites), props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
       layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };

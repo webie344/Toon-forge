@@ -227,6 +227,12 @@ Object.assign(DRAW, {
   snow_pile: (c) => { c.beginPath(); c.moveTo(-90, 0); c.bezierCurveTo(-80, -50, -30, -62, 0, -56); c.bezierCurveTo(40, -66, 86, -44, 90, 0); c.closePath(); fin(c, '#f4f9ff', 3, '#c9d6ea'); },
 });
 const META2 = [
+  ['stove', 'Cooker', 'indoor', 'Kitchen stove', 100, 100, 'front'], ['sink', 'Sink', 'indoor', 'Sink with tap', 110, 120, 'front'], ['bathtub', 'Bathtub', 'indoor', 'Bath', 170, 110, 'front'], ['toilet', 'Toilet', 'indoor', 'Toilet', 70, 100, 'front'],
+  ['wardrobe', 'Wardrobe', 'indoor', 'Big wardrobe', 110, 190, 'back'], ['lamp_floor', 'Floor lamp', 'indoor', 'Glowing standing lamp', 70, 190, 'front'], ['plant', 'House plant', 'indoor', 'Potted plant', 70, 110, 'front'], ['coat_stand', 'Coat stand', 'indoor', 'Coat stand with coats', 70, 150, 'front'],
+  ['picture_frame', 'Picture frame', 'indoor', 'Framed picture', 70, 50, 'back'], ['rug', 'Rug', 'indoor', 'Floor rug', 180, 20, 'front'],
+  ['jeep', 'Jeep', 'vehicle', 'Open-top safari jeep', 190, 120, 'back'], ['limo', 'Limousine', 'vehicle', 'Long black limousine', 300, 100, 'back'], ['pickup', 'Pickup truck', 'vehicle', 'Red pickup truck', 230, 105, 'back'], ['van', 'Van', 'vehicle', 'Purple minibus van', 224, 115, 'back'],
+  ['speedboat', 'Speedboat', 'vehicle', 'Fast speedboat', 210, 90, 'back'], ['ship', 'Cruise ship', 'vehicle', 'Big passenger ship', 430, 200, 'back'], ['cargo_ship', 'Cargo ship', 'vehicle', 'Ship loaded with containers', 450, 180, 'back'],
+  ['submarine', 'Submarine', 'vehicle', 'Yellow submarine', 340, 160, 'back'], ['hot_air_balloon', 'Hot air balloon', 'vehicle', 'Balloon with a basket', 240, 360, 'back'],
   ['cookie', 'Cookie', 'food', 'Chocolate-chip cookie', 100, 100, 'front'], ['cookie_jar', 'Cookie jar', 'food', 'Glass jar full of cookies', 100, 130, 'front'],
   ['cake', 'Birthday cake', 'food', 'Cake with flickering candles', 130, 130, 'front'], ['cupcake', 'Cupcake', 'food', 'Frosted cupcake with a cherry', 70, 120, 'front'],
   ['pizza', 'Pizza', 'food', 'Whole pizza', 130, 60, 'front'], ['burger', 'Burger', 'food', 'Big burger', 100, 100, 'front'], ['ice_cream', 'Ice cream', 'food', 'Triple scoop cone', 70, 130, 'front'],
@@ -250,6 +256,37 @@ const META2 = [
   ['fire_hydrant', 'Fire hydrant', 'street', 'Red fire hydrant', 90, 100, 'back'], ['satellite_dish', 'Satellite dish', 'street', 'Dish on a pole', 110, 130, 'back'],
   ['scarecrow', 'Scarecrow', 'nature', 'Farm scarecrow', 150, 180, 'back'], ['pumpkin', 'Pumpkin', 'nature', 'Big orange pumpkin', 100, 70, 'front'], ['mushroom', 'Mushroom', 'nature', 'Red toadstool', 100, 90, 'front'], ['snow_pile', 'Snow pile', 'nature', 'Heap of snow', 190, 60, 'front'],
 ];
+
+/* ---------- v15: rideable vehicles (new ones + roomier plane). People sit in the windows (see vehicles.js). ---------- */
+const hullWater = (c, t, y = -6) => { c.save(); c.globalAlpha = 0.5; c.strokeStyle = '#fff'; c.lineWidth = 4; for (const x of [-120, 0, 120]) { c.beginPath(); c.moveTo(x - 40, y + 2); c.quadraticCurveTo(x - 20, y - 8 + sin(t * 3 + x) * 3, x, y + 2); c.stroke(); } c.restore(); };
+Object.assign(DRAW, {
+  jeep: (c, t, o) => { carBody(c, o.color || '#6b8e23', t, o.moving, { len: 190 }); L(c, [[-60, -92], [-60, -112], [40, -112], [40, -92]], 6, '#3b3f4e'); O(c, -104, -50, 20, '#2b2f3a', 3); O(c, -104, -50, 10, '#b9c0cc', 2); },
+  limo: (c, t, o) => carBody(c, o.color || '#1f232e', t, o.moving, { len: 300 }),
+  pickup: (c, t, o) => { const col = o.color || '#c0392b'; wheel(c, -70, -22, 22, t, o.moving); wheel(c, 74, -22, 22, t, o.moving); R(c, -116, -66, 120, 30, 4, '#8a2a20'); R(c, -112, -62, 112, 8, 2, 'rgba(0,0,0,.25)', 0); P(c, [[-6, -36], [-6, -98], [22, -102], [54, -98], [80, -64], [114, -58], [114, -36]], col); P(c, [[0, -92], [0, -66], [66, -66], [46, -92]], '#bfe4f7', 2.5); O(c, 108, -46, 6, '#fff3a8', 2.5); wheel(c, -70, -22, 22, t, o.moving); wheel(c, 74, -22, 22, t, o.moving); },
+  van: (c, t, o) => { const col = o.color || '#7c5cff'; R(c, -112, -114, 224, 80, 16, col); P(c, [[62, -108], [62, -72], [106, -72], [98, -108]], '#bfe4f7', 2.5); for (let i = 0; i < 3; i++) R(c, -92 + i * 50, -104, 42, 32, 5, '#bfe4f7', 2.5); c.fillStyle = shade(col, -0.25); c.fillRect(-112, -50, 224, 6); O(c, 108, -50, 6, '#fff3a8', 2.5); wheel(c, -64, -22, 22, t, o.moving); wheel(c, 66, -22, 22, t, o.moving); },
+  speedboat: (c, t) => { c.translate(0, 6 + sin(t * 3) * 3); c.rotate(sin(t * 2) * 0.03); P(c, [[-100, -34], [92, -46], [110, -34], [66, 0], [-80, 0]], '#f4f6fa'); P(c, [[-100, -34], [-80, 0], [66, 0], [64, -12], [-96, -22]], '#3b82f6'); P(c, [[8, -46], [30, -86], [52, -86], [60, -44]], '#bfe4f7', 2.5); L(c, [[-40, -34], [-40, -56]], 5); hullWater(c, t); },
+  ship: (c, t) => { c.translate(0, 4 + sin(t * 1.6) * 2); P(c, [[-210, -56], [216, -56], [170, 0], [-180, 0]], '#e5484d'); P(c, [[-210, -56], [216, -56], [212, -44], [-205, -44]], '#fff'); for (let i = 0; i < 14; i++) O(c, -170 + i * 26, -26, 6, '#bfe4f7', 2); R(c, -180, -100, 340, 44, 4, '#f4f6fa'); for (let i = 0; i < 12; i++) R(c, -168 + i * 28, -92, 18, 20, 3, '#6bb8e8', 2); R(c, -120, -136, 240, 36, 4, '#e6ebf5'); for (let i = 0; i < 8; i++) R(c, -108 + i * 29, -128, 20, 20, 3, '#6bb8e8', 2); R(c, 10, -190, 44, 54, 6, '#3b82f6'); R(c, 10, -196, 44, 12, 4, '#e5484d'); R(c, -60, -176, 44, 40, 6, '#3b82f6'); L(c, [[-176, -100], [150, -100]], 3); hullWater(c, t, -4); },
+  cargo_ship: (c, t) => { c.translate(0, 4 + sin(t * 1.4) * 2); P(c, [[-220, -50], [226, -50], [190, 0], [-190, 0]], '#2f4a8a'); R(c, -220, -56, 446, 10, 2, '#e5484d'); ['#e5484d', '#ffc933', '#35b36b', '#3b82f6', '#a06bff', '#ff8a3d'].forEach((col, i) => { R(c, -210 + i * 50, -96, 48, 40, 2, col, 2.5); if (i % 2) R(c, -210 + i * 50, -134, 48, 38, 2, ['#3b82f6', '#e5484d', '#ffc933'][i % 3], 2.5); }); R(c, 112, -150, 90, 94, 4, '#f4f6fa'); R(c, 120, -142, 74, 26, 3, '#6bb8e8', 2.5); R(c, 140, -182, 30, 34, 3, '#e5484d'); hullWater(c, t, -4); },
+  submarine: (c, t, o) => { c.translate(0, -(o.lift || 0) + sin(t * 1.5) * 3); E(c, 0, -50, 150, 44, '#ffcf33'); R(c, -26, -126, 56, 56, 10, '#ffcf33'); R(c, -14, -116, 36, 30, 5, '#8fd0ff', 2.5); L(c, [[0, -126], [0, -158], [22, -158]], 5); for (const x of [-92, -56, 56, 92]) { O(c, x, -50, 14, '#8fd0ff', 3); } P(c, [[-150, -50], [-182, -84], [-170, -50], [-182, -18]], '#e0a800'); c.save(); c.translate(-186, -50); c.rotate(t * 14); R(c, -4, -22, 8, 44, 2, '#7a6a2a', 2.5); c.restore(); L(c, [[-20, -8], [-20, 2]], 5); },
+  hot_air_balloon: (c, t, o) => { c.translate(sin(t * 0.8) * 8, -(o.lift ?? 0)); c.beginPath(); c.moveTo(-26, -118); c.bezierCurveTo(-120, -190, -110, -350, 0, -360); c.bezierCurveTo(110, -350, 120, -190, 26, -118); c.closePath(); fin(c, '#ff5d8f'); c.save(); c.clip(); const cols = ['#ffd23f', '#3b82f6', '#35b36b']; for (let i = 0; i < 3; i++) { c.fillStyle = cols[i]; c.beginPath(); c.ellipse(0, -240, 18 + i * 0, 130, 0, 0, PI * 2); c.save(); c.translate((i - 1) * 54, 0); c.beginPath(); c.ellipse(0, -240, 20, 130, 0, 0, PI * 2); c.fill(); c.restore(); } c.restore(); c.beginPath(); c.moveTo(-26, -118); c.bezierCurveTo(-120, -190, -110, -350, 0, -360); c.bezierCurveTo(110, -350, 120, -190, 26, -118); c.closePath(); fin(c, null); L(c, [[-26, -118], [-34, -80]], 2.5); L(c, [[26, -118], [34, -80]], 2.5); L(c, [[-12, -122], [-12, -80]], 2.5); L(c, [[12, -122], [12, -80]], 2.5); R(c, -36, -80, 72, 50, 6, '#c9a070'); c.strokeStyle = 'rgba(80,45,20,.45)'; c.lineWidth = 2; for (let i = -3; i <= 3; i++) { c.beginPath(); c.moveTo(i * 10, -78); c.lineTo(i * 10, -32); c.stroke(); } if (o.moving || o.lift) { c.save(); const f = 1 + sin(t * 12) * 0.15; P(c, [[-10, -118], [0, -118 + 22 * f], [10, -118]], '#ffb02e', 0); c.restore(); } },
+  plane: (c, t, o) => { c.translate(0, -(o.lift ?? 200)); P(c, [[-150, -14], [-190, -96], [-160, -96], [-104, -22]], '#e5484d'); P(c, [[-168, -8], [-226, -4], [-168, 8]], '#c43c42'); P(c, [[14, -10], [-24, -88], [26, -88], [60, -10]], '#cfd6e2'); E(c, 0, 0, 146, 42, '#f4f6fa'); P(c, [[-146, 14], [146, 14], [120, 40], [-100, 40]], 'rgba(120,150,200,.25)', 0); c.fillStyle = '#e5484d'; c.fillRect(-112, 2, 224, 5); R(c, 66, -26, 22, 44, 5, '#dfe6f0', 2.5); for (let i = 0; i < 6; i++) R(c, 38 - i * 22 - 8, -22, 16, 20, 4, '#8fd0ff', 2.5); P(c, [[98, -22], [150, -4], [140, -22]], '#bfe4f7', 2.5); P(c, [[-14, 14], [-62, 96], [12, 96], [56, 14]], '#dfe6f0'); E(c, 12, 70, 24, 11, '#9aa3b2', 3); L(c, [[-40, 40], [-40, 62]], 5); L(c, [[84, 40], [84, 58]], 5); wheel(c, -40, 58, 11, t, o.moving); wheel(c, 84, 56, 10, t, o.moving); },
+});
+{ const oldRocket = DRAW.rocket; DRAW.rocket = (c, t, o) => { c.translate(0, -(o.lift || 0)); oldRocket(c, t, o); if (o.lift > 20) { c.save(); c.globalAlpha = 0.5; E(c, 0, -20, 50 + (o.lift > 20 ? 8 : 0), 10, '#cfd6e2', 0); c.restore(); } R(c, -16, -92, 32, 52, 4, '#dfe6f0', 2.5); L(c, [[0, -92], [0, -40]], 2); O(c, 10, -66, 3, '#9aa3b2', 1.5); }; }
+
+
+/* ---------- v15: home furniture ---------- */
+Object.assign(DRAW, {
+  stove: (c, t) => { R(c, -48, -96, 96, 96, 6, '#e6ebf5'); R(c, -40, -70, 80, 56, 4, '#2c3347'); c.fillStyle = '#9aa3b2'; for (const x of [-26, -2, 22]) { c.fillRect(x - 4, -88, 8, 6); } for (const x of [-26, 0, 26]) O(c, x, -92, 11, '#3b3f4e', 2.5); L(c, [[-34, -52], [34, -52]], 2, '#9aa3b2'); },
+  sink: (c) => { R(c, -50, -80, 100, 80, 5, '#e8eef3'); R(c, -42, -88, 84, 12, 4, '#cfd8e0'); R(c, -26, -80, 52, 8, 3, '#9bb5c9', 2.5); L(c, [[0, -92], [0, -118], [20, -118]], 6, '#9aa3b2'); R(c, -32, -66, 64, 56, 3, '#d6dee6', 2); },
+  bathtub: (c) => { R(c, -80, -62, 160, 56, 22, '#f4f6fa'); R(c, -86, -70, 172, 14, 6, '#e6ebf5'); E(c, 0, -62, 70, 8, '#9bd8f2', 2); for (const x of [-60, 60]) R(c, x - 5, -8, 10, 10, 2, '#9aa3b2', 2); L(c, [[70, -70], [70, -104], [52, -104]], 6, '#9aa3b2'); },
+  toilet: (c) => { R(c, -22, -92, 44, 52, 5, '#f4f6fa'); R(c, -34, -44, 68, 14, 7, '#f4f6fa'); P(c, [[-28, -32], [28, -32], [22, 0], [-22, 0]], '#e6ebf5'); R(c, -16, -100, 32, 8, 3, '#cfd8e0', 2); },
+  wardrobe: (c) => { R(c, -52, -190, 104, 190, 5, '#8a5a33'); L(c, [[0, -184], [0, -6]], 3); R(c, -44, -178, 40, 80, 3, '#a56a38', 2); R(c, 4, -178, 40, 80, 3, '#a56a38', 2); R(c, -44, -90, 40, 78, 3, '#a56a38', 2); R(c, 4, -90, 40, 78, 3, '#a56a38', 2); O(c, -8, -100, 3, '#ffc933', 1.5); O(c, 8, -100, 3, '#ffc933', 1.5); },
+  lamp_floor: (c, t) => { R(c, -22, -6, 44, 8, 3, '#4b5263'); R(c, -3, -150, 6, 146, 1, '#9aa3b2', 2); P(c, [[-30, -150], [30, -150], [20, -190], [-20, -190]], '#ffe08a'); c.save(); c.globalAlpha = 0.2; P(c, [[-30, -150], [30, -150], [70, -4], [-70, -4]], '#fff3a8', 0); c.restore(); },
+  plant: (c, t) => { P(c, [[-24, -50], [24, -50], [18, 0], [-18, 0]], '#c0463f'); for (let i = 0; i < 7; i++) { const a = -PI / 2 + (i - 3) * 0.42 + sin(t * 1.5 + i) * 0.04; P(c, [[0, -50], [cos(a - 0.25) * 36, -50 + sin(a - 0.25) * 70], [cos(a) * 30, -50 + sin(a) * 96], [cos(a + 0.25) * 36, -50 + sin(a + 0.25) * 70]], '#3fa04a', 2.5); } },
+  coat_stand: (c) => { R(c, -3, -150, 6, 146, 1, '#6b4a2b', 2.5); R(c, -22, -6, 44, 8, 3, '#6b4a2b'); for (const [x, y] of [[-16, -140], [16, -140], [-12, -116], [12, -116]]) L(c, [[0, y], [x, y - 10]], 4, '#6b4a2b'); P(c, [[10, -112], [34, -112], [38, -60], [14, -60]], '#3b82f6', 2.5); P(c, [[-34, -136], [-12, -136], [-8, -90], [-30, -90]], '#e5484d', 2.5); },
+  picture_frame: (c) => { R(c, -34, -44, 68, 52, 3, '#a56a38'); R(c, -28, -38, 56, 40, 2, '#bfe4f7', 2); P(c, [[-28, 2], [-8, -22], [6, -8], [16, -18], [28, 2]], '#6fcf6a', 1.5); O(c, 14, -28, 5, '#ffd23f', 1.5); },
+  rug: (c) => { E(c, 0, -6, 90, 12, '#c0463f', 3); E(c, 0, -6, 60, 7, '#e8c25a', 0); },
+});
 
 /* ---------- catalogue ---------- */
 const META = [
@@ -290,13 +327,13 @@ export const OBJECTS = [...META, ...META2].map(([id, name, cat, desc, w, h, z]) 
 export const OBJECT_IDS = OBJECTS.map((o) => o.id);
 const BY_ID = new Map(OBJECTS.map((o) => [o.id, o]));
 export const objectInfo = (id) => BY_ID.get(id);
-const NO_SHADOW = new Set(['sun', 'moon', 'cloud', 'rainbow', 'balloon', 'kite', 'star_cluster', 'plane', 'helicopter', 'ufo', 'shooting_star', 'fireworks']);
+const NO_SHADOW = new Set(['sun', 'moon', 'cloud', 'rainbow', 'balloon', 'kite', 'star_cluster', 'plane', 'helicopter', 'ufo', 'shooting_star', 'fireworks', 'hot_air_balloon']);
 
 export function drawObject(ctx, id, x, groundY, scale = 1, t = 0, o = {}) {
   const fn = DRAW[id]; if (!fn) return;
   ctx.save(); ctx.translate(x, groundY); ctx.scale((o.dir === -1 || o.flip ? -1 : 1) * scale, scale);
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  if (!NO_SHADOW.has(id)) shadow(ctx, (BY_ID.get(id)?.w || 120) * 0.9);
+  if (!NO_SHADOW.has(id) && !o._noShadow) shadow(ctx, (BY_ID.get(id)?.w || 120) * 0.9);
   try { fn(ctx, t, o); } catch { /* never break the frame */ }
   ctx.restore();
 }

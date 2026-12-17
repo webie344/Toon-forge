@@ -124,3 +124,9 @@ v14 - more objects + voices that don't run out
 - 61 new objects: food (cookie, cookie jar, cake, cupcake, pizza, burger, ice cream, donut, apple, banana, watermelon, bread, lollipop, juice, popcorn), magic (wand, crystal ball, potion, spell book, magic lamp, cauldron, portal, magic mirror, crown, golden key, dragon egg, gold coins, gem, shooting star), toys & fun (football, teddy bear, drum, guitar, skateboard, umbrella, fireworks, light bulb, candle, lantern, bone, money bag, sword, shield), everyday (clock, suitcase, backpack, camera, globe, microscope, frying pan, pot, kettle, hammer, toolbox, ladder, fire hydrant, satellite dish, scarecrow, pumpkin, mushroom, snow pile). They show up automatically in the AI prompt and in the editor's "+ add object" list.
 - Voices: every line is saved on the device (IndexedDB) after it is made once, so Preview / re-record never spends Groq requests again. Groq's free plan allows only 100 voice requests per day (and 10 per minute): the app now counts them, slows down for the per-minute limit, stops the moment the daily limit is hit, and finishes the remaining lines with a free built-in voice (Kokoro, runs on the device, ~90 MB first download, no key, no limit). Settings > Voices.
 - Not tested: the real Kokoro download/generation (needs internet and a real browser).
+
+v15 - vehicles you can enter + houses you can enter
+- 28 rideable vehicles (cars, trucks, bus, train, plane, helicopter, ships, boats, submarine, balloon, rocket...). In a script: prop with park:true, then beat enter / drive / exit.
+- New places: dock, airport, garage, station, highway.
+- Enterable houses: scene "house" with rooms, upstairs, doors that open, stairs, furniture. Beat move = room name, upstairs, downstairs, outside.
+- Not tested in a real browser with WebGL; cutaway drawings are 2D approximations.

@@ -10,6 +10,8 @@ import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
+import { RIDES, clipPoints, drawDoor } from './vehicles.js';
+import { layoutHouse, drawHouse, normHouse } from './house.js';
 import { planScene, framing, moveOffsets, handheld, Blur, Post, lookFor, normTransition, ease as cEase } from './cinema.js';
 
 const { abs, min, max } = Math;
@@ -43,6 +45,7 @@ export class Stage {
     this.overlay = { line: null, title: '', titleT: 0, titleDur: 2.2, caption: '', captionT: 0, fade: 0, fadeTarget: 0, wipe: null };
     this.level = 0; this.time = 0; this.last = 0; this.shake = 0;
     this.fx = new Fx();
+    this.rides = new Map(); this.props = []; this.houseGeo = null;
     this.cine = { on: true, look: 'auto', bars: false, amt: 1 }; this.blurTool = new Blur(); this.postTool = new Post(); this.plan = null; this.shot = null; this.mv = null; this.lookId = 'natural'; this.fgId = null; this.follow = null;
     this.dof = 0; this.dofT = 0; this.hand = 0; this.handT = 0; this.camRate = 3; this.view = { ...this.cam }; this.barPx = 0; this._layers = {};
     this.active = false; this.aborted = false; this._cancels = new Set();
@@ -105,9 +108,18 @@ export class Stage {
     const fr = this.presenter ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1))) : n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
     const DZ = [0, -0.2, 0.12, -0.32, 0.22, -0.1, 0.05, -0.25];
     list.forEach((a, i) => { a.z = a.zb = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
+    this.houseGeo = null;
+    for (const a of this.actors.values()) { a.floor = 0; a.fy = 0; a.stair = null; }
+    const hz = !this.presenter && !this.board ? normHouse(sc.house) : null;
+    if (hz) {
+      const geo = this.houseGeo = layoutHouse(hz, W, this.H, this.groundY);
+      this.range = [W * 0.06, geo.x1 - 40];
+      list.forEach((a, i) => { a.z = a.zb = 0; a.x = geo.x0 + 70 + (geo.x1 - geo.x0 - 140) * (fr[i] ?? 0.5); a.y = this.groundY; });
+    }
     this.overlay.wipe = this.overlay.wipe && this.overlay.wipe.t < this.overlay.wipe.dur ? this.overlay.wipe : null;
     list.forEach((a) => { const o = this.nearestOther(a); a.flip = this.presenter ? false : o ? o.x < a.x : !!boardLeft; a.gaze = this.presenter ? 0 : null; a.aim = 0; });
     this.style = sc.style || this.scriptStyle || 'puppet';
+    this.setupRides(sc);
     this.extras = [];
     if (!this.presenter && Array.isArray(sc.extras)) {
       const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 6);
@@ -162,7 +174,7 @@ export class Stage {
   /** turn a planned shot (size / angle / move / focus) into camera targets, focus targets and depth of field */
   applyPlan(p, beat, a) {
     const { W, H } = this, here = this.here(), spk = this.actors.get(p.speaker) || a, lis = p.listener ? this.actors.get(p.listener) : null;
-    const pos = (x) => { const q = this.proj(x.x, x.z || 0); return { x: q.x, y: q.y, hc: this.hcOf(x, q) }; };
+    const pos = (x) => { const q = this.proj(x.x, x.z || 0); return { x: q.x, y: q.y - (x.fy || 0), hc: this.hcOf(x, q) }; };
     let size = p.size, subj = [pos(spk)], look = spk.flip ? -1 : 1, fr;
     if (size === 'ots' && lis && lis !== spk) {
       fr = framing('mcu', subj, W, H, this.groundY, 0); fr.z *= 0.88;
@@ -239,6 +251,8 @@ export class Stage {
   update(dt) {
     this.time += dt; this._dt = dt; setClock(this.time * 1000);
     this.orbit = this.presenter ? 0 : Math.sin(this.time * 0.33) * 0.85;
+    this.updateRides(dt);
+    this.updateHouse(dt);
     for (const a of this.actors.values()) {
       if (a.move) {
         a.move.t += dt; const k = clamp(a.move.t / a.move.dur, 0, 1);
@@ -358,7 +372,7 @@ export class Stage {
   drawWorld(v) {
     const main = this.ctx, { W, H } = this, sc = this.scene, fmtK = W / 1280;
     const dofPx = this.cine.on && !this.presenter ? this.dof : 0;     // background blur in pixels
-    const props = this.presenter ? [] : sc?.props || [];
+    const props = this.presenter ? [] : this.props || [];
     const sprites = this.presenter ? [] : sc?.sprites || [];
 
     // ---- 1) backdrop + props that stand behind the cast (blurred when the lens is focused on the actors)
@@ -366,6 +380,7 @@ export class Stage {
     if (bgOut) this.ctx = bgOut.getContext('2d');
     this.drawBackdrop(v);
     this.ctx.save(); this.camTf(this.ctx, v);
+    if (this.houseGeo) drawHouse(this.ctx, this.houseGeo, this.time, drawObject);
     props.forEach((p) => { if (!this.propFront(p)) this.drawProp(p); });
     sprites.forEach((p) => { if (!p.front) this.drawSprite(p); });
     if (this.board && this.boardIn > 0) {
@@ -381,20 +396,21 @@ export class Stage {
     const cam = this.camTf(main.save() || main, v), here = this.here(), g = this.c3, yawO = 0.8 + this.orbit * 0.4;
     this._cam = { ...cam, z: v.z }; this._cam.cx = cam.cx; this._cam.cy = cam.cy;
     this._camLayer = cam;
-    const ctx = main, P = (o) => this.proj(o.x, o.z || 0);
+    const ctx = main, P = (o) => { const q = this.proj(o.x, o.z || 0); return o.fy ? { ...q, y: q.y - o.fy } : q; };
     const focusPx = (f) => dofPx * 0.85 * (1 - clamp(f ?? 1, 0, 1));
+    g?.beginFrame?.();
+    try { this.drawRides(v, g); } catch (e) { console.warn('[toonforge] vehicle draw failed', e); }
     if (g) {
       try {
-        g.beginFrame?.();
         const exP = this.extras.map((e) => ({ e, q: P(e) }));
         exP.forEach(({ q }) => this.softShadow(q.x, q.y, 42 * q.s, 0.16));
-        const hP = here.map((a) => ({ a, q: P(a) }));
-        hP.forEach(({ a, q }) => { if (a.id !== this.fgId) this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22); });
-        const mk = (a, q, i) => ({ id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO, z: (a.z || 0) * 25 + i * 0.1 });
+        const hP = here.filter((a) => !(a.ride && a.ride.state === 'in')).map((a) => ({ a, q: P(a) }));
+        hP.forEach(({ a, q }) => { if (a.id !== this.fgId && !a.ride) this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22); });
+        const mk = (a, q, i) => this.itemFor(a, q, i, yawO);
         const ex = this.extras.map((e, i) => { const q = P(e); return { id: e.id, slot: e.slot, x: q.x, y: q.y, scale: this.charScale * 0.78 * q.s, flip: e.flip, action: e.action, t: this.time - e.t0, yaw: yawO, z: (e.z || 0) * 25 }; });
         const soft = [], sharp = [], fgItems = [];
         hP.forEach(({ a, q }, i) => {
-          const it = mk(a, q, i);
+          const it = mk(a, q, i); if (a.ride) Object.assign(it, this.rideItem(a, it));
           if (this.cine.on && a.id === this.fgId && !this.presenter) {
             // over-the-shoulder: the listener's back/shoulder frames the shot, big and soft in the foreground
             const side = this.otsSide || 1, sx = W / 2 + side * W * 0.40, wx = v.cx + (sx - W / 2) / v.z;
@@ -422,13 +438,159 @@ export class Stage {
     }
     if (!this.c3) {
       this.extras.forEach((e) => { const q = P(e); this.softShadow(q.x, q.y, 40 * q.s, 0.16); this.draw2D({ ...e, held: null, hat: null, speaking: false, emotion: null, gaze: null, aim: 0 }, this.charScale * 0.74 * q.s, q.x, q.y, e.action, this.time - e.t0); });
-      here.slice().sort((a, b) => (a.z || 0) - (b.z || 0)).forEach((a) => { const q = P(a); this.softShadow(q.x, q.y, 58 * this.charScale * q.s, 0.22); this.draw2D(a, this.charScale * q.s, q.x, q.y); });
+      here.filter((a) => !(a.ride && a.ride.state === 'in')).sort((a, b) => (a.z || 0) - (b.z || 0)).forEach((a) => { const q = P(a); this.softShadow(q.x, q.y, 58 * this.charScale * q.s, 0.22); this.draw2D(a, this.charScale * q.s, q.x, q.y); });
     }
     props.forEach((p) => { if (this.propFront(p)) this.drawProp(p); });
     sprites.forEach((p) => { if (p.front) this.drawSprite(p); });
     main.restore();
     // foreground over-the-shoulder layer sits in front of everything
     if (this._fgOut) { const f = this._fgOut; this._fgOut = null; f(); }
+  }
+
+  itemFor(a, q, i, yawO) {
+    return { id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO ?? 0.8, z: (a.z || 0) * 25 + i * 0.1 };
+  }
+
+  /* ================= vehicles people can get into ================= */
+  propX(key, dflt = 0.5) { const [lo, hi] = this.range, f = typeof key === 'number' ? key : PROP_X[key]; return lo + (hi - lo) * (f ?? dflt); }
+  setupRides(sc) {
+    this.rides = new Map();
+    this.props = this.presenter ? [] : (sc.props || []).map((p) => ({ ...p, _veh: null }));
+    for (const a of this.actors.values()) { a.ride = null; a.fy = 0; }
+    if (this.presenter) return;
+    const wanted = new Set(); (sc.beats || []).forEach((b) => { if (b.enter && RIDES[b.enter]) wanted.add(b.enter); });
+    for (const id of wanted) if (!this.props.some((p) => p.object === id)) this.props.push({ object: id, at: id === 'train' || id === 'plane' ? 'center' : 'right', park: true, _veh: null });
+    for (const p of this.props) {
+      const spec = p.object && RIDES[p.object]; if (!spec || (!p.park && !wanted.has(p.object))) continue;
+      if (this.rides.has(p.object)) continue;
+      const x = this.propX(p.at, 0.5);
+      const veh = { p, obj: p.object, spec, x, dir: p.flip ? -1 : x > this.W / 2 ? -1 : 1, door: 0, doorT: 0, lift: spec.land ?? undefined, moving: false, drive: null, occ: [] };
+      p._veh = veh; this.rides.set(p.object, veh);
+    }
+  }
+  vehPos(veh) {
+    const p = veh.p, q = this.proj(veh.x, this.propDepth(p)), sc2 = 1.5 * (p.scale || 1) * q.s;
+    return { q, sc2, ox: q.x, oy: q.y + 4, dir: veh.dir };
+  }
+  l2w(vp, veh, lx, ly) { return { x: vp.ox + vp.dir * lx * vp.sc2, y: vp.oy + (ly - (veh.lift || 0)) * vp.sc2 }; }
+  doorX(veh) { const s = veh.spec, lx = s.door ? s.door.x + s.door.w / 2 : s.seats[0].x; return veh.x + veh.dir * lx * 1.5 * (veh.p.scale || 1); }
+  vehFor(obj) { return this.rides.get(obj) || null; }
+
+  updateRides(dt) {
+    for (const veh of this.rides.values()) {
+      veh.door += (veh.doorT - veh.door) * Math.min(1, dt * 9);
+      const d = veh.drive;
+      if (d) {
+        d.t += dt; const k = clamp(d.t / d.dur, 0, 1);
+        veh.x = d.from + (d.to - d.from) * ramp(k); veh.moving = true;
+        if (veh.spec.air !== undefined) veh.lift = veh.spec.land + (veh.spec.air - veh.spec.land) * Math.pow(Math.sin(Math.PI * k), 0.55);
+        if (k >= 1) { veh.drive = null; veh.moving = false; if (veh.spec.air !== undefined) veh.lift = veh.spec.land; }
+      }
+    }
+    for (const a of this.actors.values()) {
+      const r = a.ride; if (!r) continue;
+      const veh = r.veh;
+      if (r.state === 'in') { a.x = veh.x + veh.dir * r.seat.x * 1.5 * (veh.p.scale || 1); a.flip = veh.dir < 0; a.move = null; }
+      else { r.t += dt / 0.5; if (r.t >= 1) {
+        if (r.state === 'entering') { r.state = 'in'; r.t = 1; }
+        else { a.x = this.doorX(veh); a.ride = null; veh.occ = veh.occ.filter((o) => o !== r); a.y = this.groundY; }
+      } }
+    }
+  }
+  /** an actor part-way into / out of a vehicle door: slide and shrink between the ground and the seat */
+  rideItem(a, it) {
+    const r = a.ride, veh = r.veh, vp = this.vehPos(veh), s = r.seat, kk = ease(clamp(r.t, 0, 1)), k = r.state === 'entering' ? kk : 1 - kk;
+    const seat = this.seatXY(a, veh, vp, s);
+    return { x: it.x + (seat.x - it.x) * k, y: it.y + (seat.feet - it.y) * k, scale: it.scale + (seat.scale - it.scale) * k, flip: veh.dir < 0 };
+  }
+  seatXY(a, veh, vp, s) {
+    const ref = a.hc || 1.96 * 112 * 0.95 * this.charScale;
+    const HEAD = 0.22;                      // head height as a fraction of body height
+    let H, head, feet;
+    if (s.d) { H = s.d * vp.sc2 / HEAD; head = this.l2w(vp, veh, s.x, s.y); feet = head.y + 0.88 * H; }
+    else { H = s.h * vp.sc2; const f = this.l2w(vp, veh, s.x, s.feet); head = { x: f.x, y: f.y - 0.88 * H }; feet = f.y; }
+    return { x: head.x, feet, scale: this.charScale * (H / ref) };
+  }
+  clipWorld(veh, vp) { return veh.spec.clip.map((sh) => clipPoints(sh).map(([x, y]) => this.l2w(vp, veh, x, y))); }
+  drawRides(v, g) {
+    for (const veh of this.rides.values()) this.drawRide(veh, v, g);
+  }
+  drawRide(veh, v, g) {
+    const { ctx } = this, p = veh.p, vp = this.vehPos(veh);
+    drawObject(ctx, p.object, vp.ox, vp.oy, vp.sc2, this.time, { moving: veh.moving, flip: veh.dir < 0, lift: veh.lift });
+    if (veh.spec.door && veh.door > 0.03) { ctx.save(); ctx.translate(vp.ox, vp.oy); ctx.scale(vp.dir * vp.sc2, vp.sc2); drawDoor(ctx, { ...veh.spec.door, y: veh.spec.door.y - (veh.lift || 0) }, veh.door); ctx.restore(); }
+    const inside = veh.occ.filter((r) => r.state === 'in'); if (!inside.length) return;
+    const polys = this.clipWorld(veh, vp);
+    const items = inside.map((r, i) => { const a = r.a, s = this.seatXY(a, veh, vp, r.seat), it = this.itemFor(a, { x: s.x, y: s.feet, s: 1 }, i, 0.5); it.scale = s.scale; it.flip = veh.dir < 0; it.z = 30 + i; it.facing = null; it.gaze = null; if (ACTION_INFO[a.action]?.move) it.action = 'idle'; return it; });
+    if (g && this.style !== 'stickman') {
+      const heads = g.render(items, this._cam, this._dt, true), cam = this._cam, W = this.W, H = this.H;
+      ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); this.rollTf(ctx, v); ctx.translate(this._shk[0] * v.z, this._shk[1] * v.z);
+      ctx.beginPath();
+      for (const poly of polys) { poly.forEach((pt, i) => { const sx = (pt.x - cam.cx) * v.z + W / 2, sy = (pt.y - cam.cy) * v.z + H / 2; i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); }); ctx.closePath(); }
+      ctx.clip(); ctx.drawImage(g.canvas, 0, 0, W, H); ctx.restore();
+    } else {
+      ctx.save(); ctx.beginPath(); for (const poly of polys) { poly.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y))); ctx.closePath(); } ctx.clip();
+      items.forEach((it, i) => { const a = inside[i].a; this.draw2D(a, it.scale * 1, it.x, it.y); });
+      ctx.restore();
+    }
+    // glass sheen over the people so they sit behind the window
+    ctx.save(); ctx.globalAlpha = 0.16; ctx.fillStyle = '#fff';
+    for (const poly of polys) { ctx.beginPath(); poly.forEach((pt, i) => (i ? ctx.lineTo(pt.x, pt.y) : ctx.moveTo(pt.x, pt.y))); ctx.closePath(); ctx.fill(); }
+    ctx.restore();
+  }
+  async boardVeh(a, veh, beat) {
+    const dx = this.doorX(veh), dist = Math.abs(dx - a.x);
+    if (dist > 24) {
+      const act = /run/.test(beat.action || '') ? 'run' : 'walk', dur = Math.max(0.7, dist / ACTION_INFO[act].speed);
+      a.flip = dx < a.x; this.setAction(a, act); a.move = { from: a.x, to: dx, t: 0, dur };
+      await this.sleep(dur);
+    }
+    if (this.aborted) return;
+    const free = veh.spec.seats.map((s, i) => i).filter((i) => !veh.occ.some((o) => o.si === i));
+    const si = free.includes(beat.seat) ? beat.seat : free[0]; if (si === undefined) return;
+    a.move = null; this.setAction(a, 'idle'); a.flip = veh.dir < 0;
+    veh.doorT = 1; this.sfx('thud'); await this.sleep(0.3);
+    const r = { a, veh, si, seat: veh.spec.seats[si], state: 'entering', t: 0 }; a.ride = r; veh.occ.push(r);
+    await this.sleep(0.55); veh.doorT = 0; this.sfx('pop');
+  }
+  async alight(a) {
+    const r = a.ride; if (!r) return; const veh = r.veh;
+    if (veh.drive) await this.sleep(Math.max(0, veh.drive.dur - veh.drive.t));
+    veh.doorT = 1; r.state = 'exiting'; r.t = 0; this.sfx('thud');
+    await this.sleep(0.6); veh.doorT = 0;
+  }
+  driveVeh(veh, dest) {
+    const to = this.propX(dest, 0.5), dist = Math.abs(to - veh.x);
+    if (dist < 8) return 0;
+    const dur = Math.max(1.2, dist / veh.spec.speed);
+    veh.dir = to < veh.x ? -1 : 1; veh.drive = { from: veh.x, to, t: 0, dur };
+    this.sfx(veh.spec.air !== undefined ? 'whoosh' : 'slideup');
+    return dur;
+  }
+
+  updateHouse(dt) {
+    const g = this.houseGeo; if (!g) return;
+    for (const d of g.doors) {
+      const near = [...this.actors.values()].some((a) => a.present && !a.ride && (a.floor || 0) === d.floor && Math.abs(a.x - d.x) < (d.front ? 70 : 62));
+      d.k += ((near ? 1 : 0) - d.k) * Math.min(1, dt * 8);
+    }
+    for (const a of this.actors.values()) {
+      const s = a.stair; if (!s) continue;
+      s.t += dt; const k = clamp(s.t / s.dur, 0, 1), e = k;
+      a.x = s.up ? g.stairs.xb + (g.stairs.xt - g.stairs.xb) * e : g.stairs.xt + (g.stairs.xb - g.stairs.xt) * e;
+      a.fy = (s.up ? e : 1 - e) * g.rh; a.flip = !s.up ? true : false;
+      if (this.camT.z > 1.12) this.camT.cy = this.groundY - a.fy - 120 * this.charScale;
+      if (k >= 1) { a.stair = null; a.floor = s.up ? 1 : 0; a.fy = a.floor * g.rh; if (ACTION_INFO[a.action]?.move) this.setAction(a, a.speaking ? 'talk' : 'idle'); }
+    }
+  }
+  /** walk to the foot of the stairs, climb, and arrive on the other floor */
+  async climbStairs(a, floor) {
+    const g = this.houseGeo; if (!g || !g.stairs || (a.floor || 0) === floor) return;
+    const up = floor > (a.floor || 0), from = up ? g.stairs.xb : g.stairs.xt, dist = Math.abs(from - a.x);
+    if (dist > 20) { a.flip = from < a.x; this.setAction(a, 'walk'); a.move = { from: a.x, to: from, t: 0, dur: Math.max(0.5, dist / ACTION_INFO.walk.speed) }; await this.sleep(a.move.dur); }
+    if (this.aborted) return;
+    a.move = null; this.setAction(a, 'walk'); a.stair = { t: 0, dur: 1.5, up }; this.sfx('thud');
+    await this.sleep(1.55);
   }
 
   /** pseudo-3D: depth z (-1 far .. +0.6 near) -> screen x, y, scale, with orbit parallax */
@@ -450,6 +612,7 @@ export class Stage {
   propFront(p) { return !!p.front || this.propDepth(p) > 0.3; }
 
   drawProp(p) {
+    if (p._veh) return;   // vehicles people can sit in are drawn by drawRides()
     const { ctx, W } = this, [lo, hi] = this.range;
     const fr = (k, d) => (typeof k === 'number' ? k : PROP_X[k] ?? d);
     const f0 = fr(p.at, 0.5), f1 = p.to != null ? fr(p.to, f0) : f0;
@@ -639,13 +802,21 @@ export class Stage {
     const tg = this.actors.get(beat.target), target = tg && tg.present ? tg : this.nearestOther(a);
     const bi = +String(key).split(':')[1]; const bp = this.plan && this.plan[bi];
     this.directShot(beat, a, Number.isFinite(bi) ? bi : -1);
+    // ---- vehicles: get in, ride, get out
+    let veh = a.ride ? a.ride.veh : null, driveTime = 0;
+    if (beat.enter && !a.ride) { const v2 = this.vehFor(beat.enter); if (v2) { await this.boardVeh(a, v2, beat); veh = a.ride ? a.ride.veh : null; } }
+    if (a.ride) { beat = { ...beat, move: null }; if (ACTION_INFO[action]?.move) action = beat.line ? 'talk' : 'idle'; if (['punch', 'kick', 'hit', 'fall', 'jump', 'dance'].includes(action) && !beat.exit) action = beat.line ? 'talk' : 'idle'; }
+    if (beat.drive && veh) driveTime = this.driveVeh(veh, beat.drive);
+    if (beat.exit && a.ride) { await this.alight(a); veh = null; if (!beat.line && !beat.move && ACTION_INFO[action]?.move) action = 'idle'; }
     // stand still to talk/explain: a walk/run with nowhere to go becomes talk/idle
     if (ACTION_INFO[action]?.move && !beat.move) action = beat.line ? 'talk' : 'idle';
 
     let moveTime = 0;
     const faceBoard = !!this.boardRect && action === 'point';
+    let houseDest = null;
+    if (beat.move && this.houseGeo && !a.ride) { const hm = this.houseGeo.find(beat.move); if (hm) { if (hm.floor !== (a.floor || 0)) await this.climbStairs(a, hm.floor); houseDest = hm.x; } }
     if (beat.move) {
-      const dest = this.destFor(a, beat.move, target), dist = abs(dest - a.x);
+      const dest = houseDest ?? this.destFor(a, beat.move, target), dist = abs(dest - a.x);
       if (dist > 24) {
         const act = ACTION_INFO[action]?.move ? action : 'walk';
         moveTime = max(0.7, dist / ACTION_INFO[act].speed);
@@ -711,8 +882,8 @@ export class Stage {
 
     const info = ACTION_INFO[action] || {};
     let dur;
-    if (beat.line) dur = max(speech + 0.35, moveTime);
-    else if (moveTime) dur = moveTime;
+    if (beat.line) dur = max(speech + 0.35, moveTime, driveTime);
+    else if (moveTime || driveTime) dur = max(moveTime, driveTime + 0.2);
     else if (info.loop) dur = beat.duration;
     else dur = (info.dur || 0.8) + (info.hold ? 0.9 : 0.15);
     if (beat.reaction) dur = max(dur, 1.05);

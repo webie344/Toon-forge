@@ -98,7 +98,7 @@ export function planScene(sc, opts = {}) {
   beats.forEach((b, i) => {
     const speaker = b.character, listener = b.target && b.target !== speaker && ids.includes(b.target) ? b.target : ids.find((x) => x !== speaker) || null;
     const line = b.line || '', talky = !!line, strong = /[!?]\s*$/.test(line) || STRONG_EMO.has(b.emotion) || STRONG_ACT.has(b.action);
-    const punch = !!b.sfx && PUNCH_SFX.has(b.sfx), moving = !!b.move, big = /^(run|walk|jump|fall|hit|punch|kick|dance|cheer)$/.test(b.action || '');
+    const punch = !!b.sfx && PUNCH_SFX.has(b.sfx), moving = !!(b.move || b.drive || b.enter), big = /^(run|walk|jump|fall|hit|punch|kick|dance|cheer)$/.test(b.action || '');
     const own = { size: normSize(b.camera), angle: normAngle(b.angle), move: normMove(b.cam_move), focus: normFocus(b.focus) };
     let p = { size: 'medium', angle: 'eye', move: 'static', focus: 'speaker', cut: 'hard', ots: false, speaker, listener, reaction: null, why: '' };
     const sameSpeaker = i > 0 && beats[i - 1].character === speaker;
