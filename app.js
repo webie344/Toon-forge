@@ -46,7 +46,6 @@ import { registerCharacter, sanitizeSvg, cleanSprites, LOOK_OPTIONS } from './cu
    CONFIG
    --------------------------------------------------------------------- */
 const CONFIG = {
-  firebase: {
   apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
     authDomain: "crypto-6517d.firebaseapp.com",
     projectId: "crypto-6517d",
@@ -210,7 +209,7 @@ ${actions}
 BACKGROUNDS: ${BACKGROUND_NAMES.join(', ')}
 CAMERAS: ${CAMERAS.join(', ')}
 VEHICLES (people can really get in): give the scene a prop {"object":"<vehicle>","at":"left|center|right","park":true,"scale":1.3}. Beat "enter":"<vehicle>" (character walks to it, door opens, sits inside), "drive":"off_right" (the vehicle drives/flies/sails away with passengers), "exit":true (gets out). Rideable: ${RIDE_IDS.join(', ')}. Good places: dock, airport, garage, station, highway.
-HOUSES: scene "house":{"rooms":["hall","living","kitchen"],"upstairs":["bedroom","bathroom"]} shows a cutaway home (max 4 rooms downstairs; room types: ${ROOM_WORDS.join(', ')}). Beat "move":"kitchen" walks through the open doors to that room; "upstairs"/"downstairs" use the stairs; "outside" leaves via the front door.
+HOUSES: scene "house":{"rooms":["hall","living","kitchen"],"upstairs":["bedroom","bathroom"]} is a real 3D house: solid from outside, and a room only opens up while someone is inside it (add "view":"cutaway" to see every room at once like a dollhouse) (max 4 rooms downstairs; room types: ${ROOM_WORDS.join(', ')}). Beat "move":"kitchen" walks through the open doors to that room; "upstairs"/"downstairs" use the stairs; "outside" leaves via the front door.
 MOVES (optional, a character travels while doing walk or run): ${MOVES.join(', ')} ("toward"/"away" go up to or away from "target")
 HATS: ${HAT3D.join(', ')}.  HELD ITEMS: ${HELD3D.join(', ')}.
 ICONS (for boards and props): ${ICON_NAMES.join(', ')}
@@ -1457,6 +1456,15 @@ async function handleCreate() {
   await produce({ record: true });
 }
 
+function showDownload(blob, script, raw) {
+  if (state.videoUrl) { try { URL.revokeObjectURL(state.videoUrl); } catch { /* */ } }
+  state.videoBlob = blob; state.videoUrl = URL.createObjectURL(blob);
+  const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', dl = $('#btnDownloadVideo');
+  dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false;
+  dl.lastChild.textContent = raw ? ' Video (raw)' : ' Video';
+  const sh = $('#btnShareVideo'); if (sh) sh.hidden = !(navigator.canShare && ext === 'mp4' && !raw);
+}
+
 async function produce({ record, override = null }) {
   if (!stageReady) return toast('The stage is still loading. One moment.', 'error');
   audio.ensure();
@@ -1502,6 +1510,7 @@ async function produce({ record, override = null }) {
     setStatus('Finishing video…');
     let blob = await recorder.stop();
     recorder = null;
+    showDownload(blob, script, true);                                     // raw recording is downloadable straight away, even if the MP4 step is slow or fails
     {
       let note = '';
       try {
@@ -1514,17 +1523,14 @@ async function produce({ record, override = null }) {
         toast((blob.type.includes('mp4') ? 'Could not repair the MP4, so it may only play a few seconds on WhatsApp.' : 'Could not convert to MP4, so the download is a WebM file that WhatsApp cannot play.') + note, 'info', 12000);
       }
     }
-    state.videoBlob = blob;
-    state.videoUrl = URL.createObjectURL(blob);
     const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
-    const dl = $('#btnDownloadVideo');
-    dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false; $('#btnShareVideo').hidden = !(navigator.canShare && ext === 'mp4');
+    showDownload(blob, script, false);
     toast('Your video is ready.', 'ok');
     await uploadVideo(blob, script, ext);
   } catch (e) {
     console.error(e);
     toast(e.message || 'Something went wrong.', 'error', 8000);
-    try { await recorder?.stop(); } catch { /* */ }
+    try { const b = await recorder?.stop(); if (b && b.size > 2000 && !state.videoBlob) { showDownload(b, state.script || { title: 'cartoon' }, true); toast('Something went wrong, but what was recorded so far can be downloaded.', 'info', 7000); } } catch { /* */ }
   } finally {
     audio.stopAll();
     setStatus(''); setProgress(0); setBusy(false);

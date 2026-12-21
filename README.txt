@@ -130,3 +130,25 @@ v15 - vehicles you can enter + houses you can enter
 - New places: dock, airport, garage, station, highway.
 - Enterable houses: scene "house" with rooms, upstairs, doors that open, stairs, furniture. Beat move = room name, upstairs, downstairs, outside.
 - Not tested in a real browser with WebGL; cutaway drawings are 2D approximations.
+
+v15.1 - riders crouch on bikes (hands on handlebars) and sit in other vehicles; boarding is slower with a little hop and the pose blends in smoothly.
+
+v16 - the world is 3D now
+- world3d.js: real three.js models for all 28 vehicles (wheels spin, doors swing, rotors turn), built from cartoon shapes with inked outlines.
+- People sit INSIDE the 3D vehicles (same scene, real depth): bikers crouch on the bike, car/bus/train passengers show through the glass.
+- Houses are 3D cutaway dollhouses: real walls, floors, stairs, hinged doors that swing open, 3D furniture, gable roof.
+- Dock, airport, garage, station and highway are 3D sets (ground, buildings, rails, water, crates).
+- Every other object is "inflated" from its drawing into a rounded 3D solid (volume, lighting, depth).
+- If 3D cannot start in a browser, everything falls back to the old flat drawings automatically.
+- Not tested in a real browser with real WebGL (only with a software stand-in).
+
+v16.1 - houses are solid like real houses: the front wall of a room lifts away only while someone is inside. Add "view":"cutaway" in the script for the see-all-rooms dollhouse.
+
+v16.2 - Download button
+- The video download button now appears the moment recording stops (labelled "Video (raw)"), BEFORE the MP4 conversion runs. When conversion finishes it switches to the final file. If anything fails later, the recorded video is still offered for download.
+- The button only appears after "Create video" (not after a plain Preview).
+
+v16.3 - Solid world fixes
+- Riders: seated further back on the seat and leaning less, so head and chest no longer sink into the handlebars / tank.
+- People can no longer stand inside cars, buses, ships, trains etc.: they stand in front of them (footprint-aware). Parked vehicles that overlap are given separate depth lanes so they don't sink into each other.
+- Houses: the front wall is a true opaque wall (it only becomes see-through while fading away). A room now opens only for the speaker / listener / anyone walking through it, not for everybody in the house. People outside the house stay in front of its walls and are only "inside" within its span.

@@ -2,12 +2,15 @@
    that the 2D stage then composites. If three.js cannot load, the stage keeps using the flat 2D rig. */
 import { createKit } from './puppet3d.js';
 import { CAST_BY_ID } from './cast.js';
+import { createWorld } from './world3d.js';
+import { ROOM_TYPES, FURN } from './house.js';
 
 const HAT_DEFAULTS = {
   straw: ['#e0b95e', '#c0392b'], cap: ['#3b82f6', '#1f3f99'], hardhat: ['#ffc933', '#ffc933'], chef: ['#ffffff', '#ffffff'], graduation: ['#2c3347', '#ffc933'], crown: ['#ffc933', '#ffc933'],
   police_cap: ['#1f2d52', '#ffd23f'], cowboy: ['#8a5a33', '#5b3a22'], wizard: ['#3b4a9a', '#ffd84d'], beanie: ['#e5484d', '#ffffff'], fedora: ['#6b5030', '#2a1f12'], helmet: ['#4b5a2e', '#2f3a22'],
   fire_helmet: ['#e5484d', '#ffd23f'], pirate: ['#1b1b1f', '#ffffff'], beret: ['#e5484d', '#e5484d'], boonie: ['#c9b46a', '#8a7a42'], tophat: ['#1b1b1f', '#7a1f3d'],
 };
+const { PI } = Math;
 const PX = 112;              // pixels per metre at stage scale 1 (stage passes its own scale on top)
 
 export async function loadThree() {
@@ -26,6 +29,29 @@ export class Cast3D {
     const r = new THREE.DirectionalLight(0xbfd6ff, 0.8); r.position.set(500, 200, -300); this.scene.add(r);
     this.camera = new THREE.OrthographicCamera(0, W, 0, -H, -3000, 3000); this.camera.position.set(0, 0, 1000);
     this.puppets = new Map();
+    try { this.world = createWorld(THREE); } catch (e) { console.warn('[toonforge] 3D world kit failed', e); this.world = null; }
+    this.wm = new Map(); this.houses = new Map();
+  }
+
+  /** a cached 3D model (vehicle, house piece, prop) */
+  model(kind, id) {
+    if (!this.world) return null; const key = kind + ':' + id; let m = this.wm.get(key);
+    if (m === undefined) { try { m = this.world.build(id); } catch (e) { console.warn('[toonforge] could not build 3D ' + id, e); m = null; } if (m) { m.root.visible = false; this.scene.add(m.root); } this.wm.set(key, m || null); }
+    return m;
+  }
+  /** place one world entity {k:'veh', id, x, y, z, scale, dir, yaw, lift, door, odo, t, moving} */
+  place(e) {
+    if (e.k === 'house' || e.k === 'set') {
+      e.dt = this._dt;
+      const key = e.k === 'set' ? 'set:' + e.name + ':' + e.W : e.geo; let m = this.houses.get(key);
+      if (!m) { for (const [kk, o] of [...this.houses]) if ((typeof kk === 'string') === (e.k === 'set')) { this.scene.remove(o.root); this.houses.delete(kk); } try { m = e.k === 'set' ? this.world.setPiece(e.name, e.W) : this.world.house(e.geo, ROOM_TYPES, FURN); if (!m) m = { root: new this.T.Group(), doorPivots: [] }; } catch (er) { console.warn('[toonforge] 3D house failed', er); m = { root: new this.T.Group(), doorPivots: [] }; } this.scene.add(m.root); this.houses.set(key, m); }
+      m.root.visible = true; this.world.placeHouse(m, e); return;
+    }
+    const m = this.model(e.k, e.id); if (!m) return;
+    const r = m.root, th = e.yaw ?? 0.4; r.visible = true; r.scale.setScalar(e.scale);
+    r.rotation.y = e.dir < 0 ? PI + th : -th;
+    r.position.set(e.x, -e.y + ((e.lift || 0) - (m.liftBase || 0)) * e.scale, e.z);
+    this.world.pose(m, e);
   }
 
   resize(w, h) { this.W = w; this.H = h; this.renderer.setSize(w, h, false); }
@@ -44,18 +70,21 @@ export class Cast3D {
   /** items: [{id, x, y, scale, flip, action, t, mouth, emotion, energy, gaze, aim, held, hat, facing, z}] ; cam {cx,cy,z} */
   beginFrame() { this.frame = (this.frame || 0) + 1; }
   /** pass=true: another render in the same frame (depth-of-field layers) - does not advance the frame counter */
-  render(items, cam, dt = 0.016, pass = false) {
+  render(items, cam, dt = 0.016, pass = false, world = null) {
     if (!pass) this.frame = (this.frame || 0) + 1;
     const { W, H } = this, z = cam.z, c = this.camera;
     c.left = cam.cx - W / (2 * z); c.right = cam.cx + W / (2 * z); c.top = -(cam.cy - H / (2 * z)); c.bottom = -(cam.cy + H / (2 * z)); c.updateProjectionMatrix?.();
     for (const p of this.puppets.values()) p.root.visible = false;
+    for (const m of this.wm.values()) if (m) m.root.visible = false;
+    for (const m of this.houses.values()) m.root.visible = false;
+    this._dt = dt; if (world) for (const e of world) this.place(e);
     const heads = []; this.measured = this.measured || new Map();
     items.forEach((it, i) => {
       const p = this.puppetFor(it.id, it.hat, it.slot); if (!p) return;
       const k = PX * (it.scale || 1) * p.sc, front = it.facing === 'front', yaw = front ? 0.42 : (it.yaw ?? 0.8);
       const headYaw = front ? (it.flip ? 1 : -1) * yaw * 0.9 : (it.flip ? 1 : -1) * 0.22;
       p.root.visible = true; p.root.scale.setScalar(k);
-      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, front, motion: it.motion, viseme: it.viseme, listen: it.emotion === 'listen' });
+      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, seat: it.seat, seatK: it.seatK, front, motion: it.motion, viseme: it.viseme, listen: it.emotion === 'listen' });
       p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
       p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
       heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip });

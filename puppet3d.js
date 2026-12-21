@@ -13,11 +13,11 @@ const clamp01 = (x) => Math.max(0, Math.min(1, x));
 const _lin = new Map();
 const hex2lin = (h) => {
   let r = _lin.get(h); if (r) return r;
-  const n = parseInt(String(h).replace('#', ''), 16), f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  let s = String(h).replace('#', ''); if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2]; const n = parseInt(s, 16), f = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   r = [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)]; _lin.set(h, r); return r;
 };
 export const shade = (h, k) => {
-  const n = parseInt(String(h).replace('#', ''), 16), f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
+  let s = String(h).replace('#', ''); if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2]; const n = parseInt(s, 16), f = (v) => Math.max(0, Math.min(255, Math.round(v * k)));
   return '#' + [f((n >> 16) & 255), f((n >> 8) & 255), f(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('');
 };
 
@@ -482,6 +482,14 @@ export function createKit(THREE) {
       const { flip = false, mouth = null, yaw = 0.5, headYaw = 0, gaze = null, held = null } = opt;
       const p = getPose(action, t, fx), j = this.j, L = this.look, nearR = !flip;
       if (opt.motion) applyMotion(p, opt.motion, opt.motion.t);
+      if (opt.seat) {   // sitting / crouched riding: legs bent, body leaned, hands on the handlebars; blended in and out by seatK
+        const k = opt.seatK ?? 1, ride = opt.seat === 'ride' || opt.seat === 'pillion', pil = opt.seat === 'pillion', mix = (a, b) => a + (b - a) * k, mix2 = (a, b) => [mix(a[0], b[0]), mix(a[1], b[1])];
+        p.lL = mix2(p.lL, ride ? [1.3, 1.6] : [1.5, 1.5]); p.lR = mix2(p.lR, ride ? [0.95, 1.75] : [1.5, 1.5]);
+        p.lean = mix(p.lean, pil ? 0.3 : ride ? 0.55 : 0.05); p.tilt = mix(p.tilt, ride ? -0.4 : 0);
+        if (pil) { p.aL = mix2(p.aL, [1.0, 0.5]); p.aR = mix2(p.aR, [1.0, 0.5]); } else if (ride) { p.aL = mix2(p.aL, [1.8, 0.1]); p.aR = mix2(p.aR, [1.8, 0.1]); }
+        else { p.aL = mix2(p.aL, [0.35, 0.5]); p.aR = mix2(p.aR, [0.35, 0.5]); }
+        p.lift = mix(p.lift, 0);
+      }
       if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; p.lift += mouth * 2.4; p.tilt += sin(t * 9) * mouth * 0.03; }
       const leg = (l) => LEGK * (0.46 * cos(l[0]) + 0.44 * cos(l[0] - l[1]));
       const down = max(leg(p.lL), leg(p.lR)) + 0.085;

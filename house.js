@@ -15,7 +15,7 @@ export function normHouse(raw) {
   const rooms = list(raw.rooms).slice(0, 4); if (!rooms.length) return null;
   let up = list(raw.upstairs || raw.upper || raw.floor2).slice(0, rooms.length);
   if (up.length && rooms[0] !== 'hall') rooms.splice(0, 1, 'hall');           // the stairs live in the hall
-  return { rooms, upstairs: up, style: ['cozy', 'modern', 'village'].includes(raw.style) ? raw.style : 'cozy' };
+  return { rooms, upstairs: up, view: raw.view === 'cutaway' ? 'cutaway' : 'real', style: ['cozy', 'modern', 'village'].includes(raw.style) ? raw.style : 'cozy' };
 }
 export const MOVE_WORDS = ['outside', 'garden', 'door', 'front_door', 'upstairs', 'downstairs', 'ground', 'stairs'];
 export const isHouseMove = (house, mv) => { const k = String(mv || '').toLowerCase().replace(/[\s-]+/g, '_'); return !!house && (MOVE_WORDS.includes(k) || !!normRoom(k)); };
@@ -29,7 +29,7 @@ export function layoutHouse(h, W, H, gy) {
   const doors = [{ x: x0, floor: 0, k: 0, front: true }];
   for (let f = 0; f < floors; f++) for (let i = 1; i < n; i++) if (rooms.some((r) => r.floor === f && r.col === i) && rooms.some((r) => r.floor === f && r.col === i - 1)) doors.push({ x: x0 + i * rw, floor: f, k: 0 });
   const stairs = floors > 1 ? { xb: x0 + rw * 0.2, xt: x0 + rw * 0.78 } : null;
-  const geo = { x0, x1, rw, rh, n, floors, gy, rooms, doors, stairs, style: h.style, W, H, sf: Math.min(1.1, rw / 360) };
+  const geo = { x0, x1, rw, rh, n, floors, gy, rooms, doors, stairs, style: h.style, view: h.view || 'real', W, H, sf: Math.min(1.1, rw / 360) };
   geo.find = (name) => {
     const k = String(name || '').toLowerCase().replace(/[\s-]+/g, '_');
     if (k === 'outside' || k === 'garden' || k === 'door' || k === 'front_door') return { x: x0 - 80, floor: 0, outside: true };
@@ -46,7 +46,7 @@ const rect = (c, x, y, w, h, f) => { c.fillStyle = f; c.fillRect(x, y, w, h); };
 const shade = (hex, a) => { const n = parseInt(hex.slice(1), 16), f = (v) => Math.max(0, Math.min(255, Math.round(a < 0 ? v * (1 + a) : v + (255 - v) * a))); return `rgb(${f(n >> 16)},${f((n >> 8) & 255)},${f(n & 255)})`; };
 
 // what stands in each room: [object, centre as fraction of the room width, scale, lift in px (for wall items)]
-const FURN = {
+export const FURN = {
   hall: [['plant', 0.9, 0.9, 0], ['coat_stand', 0.62, 0.9, 0], ['rug', 0.5, 1, 0], ['wall_clock', 0.42, 0.55, 150]],
   living: [['window_frame', 0.2, 0.6, 40], ['sofa', 0.5, 0.6, 0], ['tv', 0.84, 0.5, 0], ['plant', 0.08, 0.8, 0], ['rug', 0.5, 1, 0]],
   kitchen: [['fridge', 0.1, 0.9, 0], ['stove', 0.3, 0.8, 0], ['sink', 0.5, 0.8, 0], ['window_frame', 0.5, 0.5, 120], ['table', 0.8, 0.55, 0], ['chair', 0.66, 0.55, 0]],
