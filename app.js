@@ -46,16 +46,15 @@ import { registerCharacter, sanitizeSvg, cleanSprites, LOOK_OPTIONS } from './cu
    CONFIG
    --------------------------------------------------------------------- */
 const CONFIG = {
-  apiKey: "AIzaSyC9jF-ocy6HjsVzWVVlAyXW-4aIFgA79-A",
-    authDomain: "crypto-6517d.firebaseapp.com",
-    projectId: "crypto-6517d",
-    storageBucket: "crypto-6517d.firebasestorage.app",
-    messagingSenderId: "60263975159",
-    appId: "1:60263975159:web:bd53dcaad86d6ed9592bf2"
-},
+  firebase: {
+    apiKey: 'YOUR_API_KEY',
+    authDomain: 'YOUR_PROJECT.firebaseapp.com',
+    projectId: 'YOUR_PROJECT_ID',
+    appId: 'YOUR_APP_ID',
+  },
   cloudinary: {
-    cloudName: 'ddtdqrh1b',
-    uploadPreset: 'profile-pictures', // must be an *unsigned* preset
+    cloudName: 'YOUR_CLOUD_NAME',
+    uploadPreset: 'YOUR_UNSIGNED_PRESET', // must be an *unsigned* preset
     folder: 'toonforge',
   },
   groq: {
@@ -152,7 +151,7 @@ const EXAMPLES = [
 ];
 
 const STYLE_NOTES = {
-  auto: 'Pick the format that suits the idea. For teaching, "how/why/advantages", facts and adverts use the PRESENTER layout (below). For narratives use a STORY with two or more characters talking and acting in a scenic background.',
+  auto: 'Tell it as a narrated cartoon STORY in scenic backgrounds (layout "scene"), even when the idea is a fact or a lesson. Use the presenter layout only if the user explicitly asks for a presenter or a list of tips.',
   explainer: 'Make an EXPLAINER in the PRESENTER layout: a host looks straight at the viewer and explains, while info cards pop up on the left and right and the host points at each one.',
   story: 'Make a STORY with a clear beginning, problem and ending. Characters talk to each other and act things out in scenic backgrounds (layout "scene"). Use the presenter layout only for a short narrator moment.',
   comedy: 'Make a COMEDY with punchy dialogue, exaggerated reactions, a jump, a fall or a funny slip.',
@@ -173,7 +172,7 @@ function refBlock(ref) {
 }
 
 function buildSystemPrompt(pinned, genre, length, images, energy = 'lively', ref = null, opts = {}) {
-  const sceneCount = ref?.scenes?.length ? `exactly ${ref.scenes.length}` : { short: 'exactly 2', standard: '3 or 4', long: '5 or 6' }[length] || '3 or 4';
+  const sceneCount = ref?.scenes?.length ? `exactly ${ref.scenes.length}` : { short: '5 or 6', standard: '8 to 10', long: '11 to 14' }[length] || '8 to 10';
   const castList = CAST_GROUPS.map((g) => `${g}: ${CAST.filter((c) => c.group === g).map((c) => `${c.id} (${c.role.split(/ (?:in|with|who|that) /)[0].toLowerCase()})`).join(', ')}`).join('\n');
   const objCats = [...new Set(OBJECTS.map((o) => o.cat))];
   const objList = objCats.map((c) => `${c}: ${OBJECTS.filter((o) => o.cat === c).map((o) => o.id).join(', ')}`).join('\n');
@@ -200,7 +199,7 @@ CASTING RULES
 - Cast the story properly: a police chase needs policeman or policewoman + thief + police_car; a school story needs teacher_woman/teacher_man + student_boy/student_girl + school/classroom; a village story needs villager_man, villager_woman, village_chief, farmer, village_hut; a hospital story needs doctor, nurse, ambulance.
 - At most ${MAX_CAST} named characters in the whole video and at most ${MAX_SCENE_CAST} per scene (2-4 is usual). Characters who speak need dialogue lines.
 - Different scenes may use different characters. List who is on screen in each scene's "cast".
-- "extras" are silent background people that fill a place (e.g. 3 student_boy/student_girl in a classroom, villagers at a market, a crowd at a match): up to 6 per scene, only in "scene" layout.
+- "extras" are silent background people that fill a place (e.g. 3 student_boy/student_girl in a classroom, villagers at a market, a crowd at a match): up to 14 per scene, only in "scene" layout.
 - Props: up to 6 per scene, place buildings and trees far left/far right, vehicles near the middle. A vehicle can DRIVE across: {"object":"police_car","at":"off_left","to":"center"}. Positions: off_left, far_left, left, center, right, far_right, off_right. Optional "scale" 0.6-2 (buildings and mountains look good at 1.2-1.8). Sky objects (sun, moon, cloud, balloon, plane, helicopter) go high automatically.
 
 ACTIONS:
@@ -216,7 +215,8 @@ ICONS (for boards and props): ${ICON_NAMES.join(', ')}
 ${imgList}
 Return ONLY a JSON object, no markdown, in exactly this shape:
 {
-  "title": "catchy title, max 6 words",
+  "title": "catchy title, max 6 words (never shown on screen)",
+  "narrator": "cast id of the storyteller",
   "logline": "one sentence summary",
   "master_prompt": "one rich paragraph (80-140 words) describing the whole video visually, usable in any text-to-video tool",
   "music": "upbeat|playful|calm|dramatic|none",
@@ -229,16 +229,15 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
       "background": "one of the backgrounds${images.length ? ' or a user image id' : ''}",
       "layout": "presenter|scene",
       "camera": "wide|medium|close",
-      "caption": "optional short label such as 'On the farm' or empty",
       "style": "optional art style for this scene",
       "look": "optional colour grade: natural|warm|teal_orange|cool|noir|dream|neon|horror|vintage",
-      "transition": "optional way INTO this scene: dissolve|fade|wipe|whip|smash|iris|cut",
+      "transition": "optional way INTO this scene: dissolve|fade|wipe|whip|smash|iris|cut|rewind",
       "cast": ["ids on screen in this scene"],
       "extras": [ { "id": "a catalogue character id", "action": "idle|cheer" } ],
       "props": [ { "object": "an object id", "at": "position", "to": "optional position", "scale": 1 } ],
       "cards": [],
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or empty", "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional shot: establishing|wide|full|two|medium|mcu|close|ecu|ots", "angle": "optional: eye|low|high|dutch", "cam_move": "optional: static|push_in|pull_out|pan_left|pan_right|crane_up|track|handheld|dolly_zoom|orbit", "focus": "optional: speaker|listener|both", "pause": 0, "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or narration or empty", "vo": true, "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional shot: establishing|wide|full|two|medium|mcu|close|ecu|ots", "angle": "optional: eye|low|high|dutch", "cam_move": "optional: static|push_in|pull_out|pan_left|pan_right|crane_up|track|handheld|dolly_zoom|orbit", "focus": "optional: speaker|listener|both", "pause": 0, "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
       ]
     }
   ]
@@ -257,7 +256,7 @@ CHOREOGRAPHY (optional "motion" on a beat, this is how you direct the acting ins
   Or write your own pose with joint angles: "pose":{"aR":[shoulder,elbow],"aL":[shoulder,elbow],"lR":[thigh,knee],"lL":[thigh,knee],"lean":-0.9..0.9 (forward is +),"tilt":-0.6..0.6 (head),"lift":0..40 (hop, px),"rot":-1.3..1.3 (body roll),"sx":0.7..1.3,"sy":0.7..1.3 (squash and stretch),"mood":"smile|laugh|sad|angry|o","eyes":"open|closed|happy|wide|angry|sad|x"}. Shoulder 0 = arm hanging, 1.5 = straight forward, 2.9 = straight up; elbow 0 = straight, 2 = fully bent; thigh + = forward; knee 0 = straight. Only list the fields you want to change.
   Eases: ${EASE_NAMES.join(', ')} (overshoot = springy, anticipate = wind-up first, snap = fast then settle, bounce). Use "motion":{"keys":[...],"loop":true} for repeating movement. Use anticipation (a small opposite move first) before big moves, overshoot on arrivals, and hold key moments. Give every important beat (reactions, jokes, reveals, fights) its own motion so no two look the same. Beats with no "motion" use the default animation.
 
-ART STYLE: the whole cartoon can be restyled. Set a top-level "style" for the video, and optionally a "style" on a scene to switch look (a dream, a flashback, a news clip). Styles: ${STYLE_NAMES.map((k) => `${k} (${STYLE_INFO[k]})`).join('; ')}. ${STYLE_NAMES.includes(state.look) ? `The user chose "${state.look}" for the whole video: use exactly that and do not set scene styles.` : 'Choose the style that suits the story and mood (a stickman video for a stickman-style reference or a funny sketch, noir for a detective story, storybook for a bedtime story, pixel for a game story, neon for music or sci-fi, comic for action, dream for magic), or "puppet" when unsure. Use scene styles only when the story calls for a change.'}
+ART STYLE: the whole cartoon can be restyled. Set a top-level "style" for the video, and optionally a "style" on a scene to switch look (a dream, a flashback, a news clip). Styles: ${STYLE_NAMES.map((k) => `${k} (${STYLE_INFO[k]})`).join('; ')}. ${STYLE_NAMES.includes(state.look) ? `The user chose "${state.look}" for the whole video: use exactly that and do not set scene styles.` : 'Use "puppet" (the glossy 3D toy look) for the whole video and do not set scene styles, unless the user asks for another look.'}
 
 EMOTIONS (the "emotion" of a beat drives the face AND the voice; vary them, most spoken lines should have one): ${EMOTIONS.join(', ')}
 ${ENERGY_NOTES[energy] || ENERGY_NOTES.lively}
@@ -271,18 +270,17 @@ ON-SCREEN ANIMATION: optional "fx" on a beat (at most one per beat; use 2 to 5 i
 fx is for ANY topic, not only maths: illustrate whatever is being said. "music" should match the mood.
 
 RULES
-- ${sceneCount} scenes, ${ref?.scenes?.length ? '2 to 10' : '3 to 8'} beats each.
+- ${sceneCount} scenes, ${ref?.scenes?.length ? '2 to 10' : '1 to 4'} beats each. Omit every optional field you do not need (no empty strings or nulls) to keep the JSON short.
 - Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
-- DIRECT IT LIKE A VIRAL SKIT, not a stage play:
-  * The FIRST beat is the hook: something funny, shocking or intriguing happens in the first 2 seconds. Never start with "Hello" or small talk.
-  * Structure each story as: hook -> escalation -> twist -> peak -> punchline/payoff. Keep scenes short (4-6 seconds of action) and cut often.
-  * Keep lines SHORT (3-9 words). Something visible should happen in almost every beat: a move, a reaction, a prop, a fall, a jump.
-  * Use camera "close" for emotional reactions and punchlines, "punch" (a sudden crash zoom) for the single biggest shock or joke of the story, "talk" for normal dialogue, "wide" to establish a new place.
-  * ACT AND SHOOT IT LIKE A FEATURE ANIMATION (DC / Pixar craft). Characters STAND STILL to talk: use "move" ONLY when someone really travels somewhere, never "walk"/"run" without a move. Give the camera meaning:
-    - "establishing"/"wide" opens a new place, "two" for a shared moment, "ots" (over-the-shoulder) for tense or intimate talk, "mcu" for normal dialogue, "close" for emotion, "ecu" only for the biggest shock. Vary the shots; never use the same size three times in a row.
-    - "cam_move": push_in slowly on rising emotion or a secret, pull_out on loss, isolation or the end, handheld for chaos and chases, dolly_zoom for a horrifying realisation, crane_up for a big reveal. "angle": low makes someone powerful, high makes them small, dutch means something is wrong.
-    - "focus": whoever matters in the shot is sharp and the rest softly blurs (rack focus). Use "listener" to hold on a reaction.
-    - Acting: show subtext (what they feel differs from what they say), use "pause" (0.3-1 second of silence) before a hard truth or a joke, let the listener react (surprised/laugh/sad) after a punchline, escalate beat by beat, pay off setups. Contrast big and small acting.
+- TELL IT LIKE A VIRAL TALL TALE (scene layout):
+  * COLD OPEN: scene 1 drops the viewer into the most gripping moment, mid-action. No greeting, title, topic statement, introduction or "today we". If that moment comes from later in the story, give scene 2 "transition":"rewind" and start telling how it began. Use rewind at most once.
+  * NARRATOR: one character in the story tells it, set top-level "narrator" to their id. Narrator lines are beats with "vo": true; "character" is whoever is ON CAMERA (usually not the narrator) and "action" is what they visibly do. Most lines are narration; keep a few in-character lines for punchlines.
+  * ONE SENTENCE = ONE PICTURE: each line is 4-14 plain spoken words and the picture changes with it (new action, person, prop, shot or place).
+  * STORY SHAPE: one impossible but simple premise with a number or price ("five million straws, one golden needle"); a world obsessed with it; 3 escalating attempts, each sillier and bigger; a named side character who returns; the whole town joins; total failure; then a twist that was PLANTED in scene 1 (a prop or detail visible from the start, never pointed out); finally a short payoff that calls back the running jokes.
+  * Be specific and surprising (names, ages, odd objects, exact numbers). Banned: morals, "learned a lesson", "friendship", generic chatter, explaining the joke.
+  * Never copy an existing video's characters or plot: invent your own.
+  * Crowds: use 8-14 "extras" for town-wide moments.
+  * Camera: "establishing" for scale, "close"/"ecu" for reactions and the clue's payoff, "punch" once. Use "move" only when someone really travels.
   * Add "sfx" on the beats that need a sound. Pick from: ${SFX_NAMES.join(', ')}.
     Guide: wahwah/buzzer/crickets = a failed joke or embarrassment; vineboom/scratch = a shock or sudden stop; bruh = disbelief; boing = a jump or bounce; bonk/punch/splat = hits and falls; slide = a fall; kaching = money; drumroll = before a reveal; heartbeat/clock = tension; tada/levelup/cheer = a win; gasp = surprise; censor = something rude. Use 3-6 sound effects in a video, never on every beat. A punchline sound plays right AFTER the line.
   * Give characters strong emotions and big actions (jump, fall, point, laugh, angry) so they are never just standing and talking.
@@ -409,7 +407,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card };
+      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(b?.vo && line ? { vo: true } : {}) };
     });
 
     // attackers step up to their target first
@@ -468,7 +466,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const note = (id) => { if (id && cast.includes(id) && !onScreen.includes(id)) onScreen.push(id); };
     beats.forEach((b) => { note(b.character); note(b.target); note(b.reaction?.character); });
     const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
-    const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 6);
+    const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 14);
     return {
       background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', house: normHouse(sc?.house) || undefined, look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48),
       style: STYLE_NAMES.includes(sc?.style) ? sc.style : '', targetDur: clamp(Number(sc?.targetDur) || 0, 0, 40), art: sanitizeSvg(sc?.art, 90000), sprites: cleanSprites(sc?.sprites), props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
@@ -486,7 +484,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     if (hat || held) outfits[id] = { hat, held };
   });
   return {
-    characters, style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet',
+    characters, style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet', narrator: cid(raw?.narrator) || cast[0],
     title: String(raw?.title || 'Untitled Toon').slice(0, 80),
     logline: String(raw?.logline || idea).slice(0, 300),
     master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
@@ -514,9 +512,21 @@ async function generateScript({ idea, genre, length, cast, images, energy, ref =
     return normalizeScript(demoScript(idea, cast.length ? cast : ['teacher_woman', 'farmer'], images), cast, idea, ids);
   }
   const brief = await condenseIdea(idea, length);
+  let plot = '';
+  if (!ref && genre !== 'explainer' && genre !== 'promo') {
+    setStatus('Inventing the story…');
+    try {
+      const o = parseJsonLoose(await groqChat([
+        { role: 'system', content: 'You write short viral cartoon tall tales. Privately think of three very different premises, pick the most surprising, and return ONLY JSON: {"premise":"impossible but simple, with a number or price","cold_open":"the most gripping moment to start on","planted_clue":"a detail visible in the first scene that solves it at the end","narrator":"who tells it","attempts":["3 escalating, visual, funny tries"],"running_joke":"a named side character or object that returns","climax":"the whole town joins and it fails","twist":"how the planted clue pays off","payoff":"last one or two lines"}. No morals, no lessons. Invent original characters and plot.' },
+        { role: 'user', content: brief },
+      ]));
+      plot = `\n\nSTORY PLAN (follow it, scene by scene):\n${JSON.stringify(o).slice(0, 1800)}`;
+    } catch (e) { console.warn('[toonforge] story plan skipped', e); }
+    setStatus('Writing the script…');
+  }
   const text = await groqChat([
     { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy, ref) },
-    { role: 'user', content: brief },
+    { role: 'user', content: brief + plot },
   ]);
   const out = normalizeScript(parseJsonLoose(text), cast, idea, ids);
   applyForcedStyle(out);
@@ -536,7 +546,7 @@ function demoScript(idea, cast, images) {
       { side: 'right', title: 'Make it simple', text: 'One idea at a time', icon: 'star' },
       { side: 'left', title: 'Take the next step', text: 'Action beats waiting', icon: 'check' }],
     beats: [
-      beat(a, 'wave', `Hi! Today: ${short}`, { emotion: 'excited', camera: 'close' }),
+      beat(a, 'surprised', 'Wait. How did it come to this?', { emotion: 'excited', camera: 'close' }),
       beat(a, 'talk', 'First, start with the idea itself. An idea plus action equals success!', { camera: 'medium', emotion: 'excited', card: true, fx: { type: 'morph', at: 'center', steps: [['lightbulb', '+', 'check'], ['=', '?'], ['trophy']] } }),
       beat(a, 'talk', 'Second, keep it simple.', { card: true }),
       beat(a, 'talk', 'Third, take the next step. Let us go!', { emotion: 'cheerful', card: true, fx: { type: 'burst', icon: 'star' } }),
@@ -545,7 +555,7 @@ function demoScript(idea, cast, images) {
   if (images[0]) scenes.push({ background: 'sunset', camera: 'medium', layout: 'presenter', cards: [{ side: 'right', title: images[0].label, image: images[0].id }],
     beats: [beat(a, 'talk', 'And here is what it looks like.', { emotion: 'cheerful' }), beat(a, 'talk', 'Pretty neat, right?', { card: true })] });
   if (b) scenes.push({
-    background: 'farm', camera: 'wide', caption: 'Meanwhile on the farm', cast: [a, b], extras: [{ id: 'cow' }, { id: 'goat' }],
+    background: 'farm', camera: 'wide', cast: [a, b], extras: [{ id: 'cow' }, { id: 'goat' }],
     props: [{ object: 'tree', at: 'far_left' }, { object: 'village_hut', at: 'far_right', scale: 1.3 }, { object: 'tractor', at: 'off_left', to: 'left', scale: 1.1 }],
     beats: [
       beat(a, 'talk', 'Did you hear all of that?', { target: b }),
@@ -756,7 +766,7 @@ function groqHeaders() {
 const FALLBACK_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 
 // Tries the chosen model, then fallbacks if Groq says it is gone. Also retries without JSON mode if a model rejects it.
-async function groqChat(messages) {
+async function groqChat(messages, waited = false) {
   const { chatModel } = state.settings;
   const models = [chatModel, ...FALLBACK_MODELS.filter((m) => m !== chatModel)];
   let lastErr = '';
@@ -785,6 +795,10 @@ async function groqChat(messages) {
         break;
       }
       const msg = await groqError(res, 'Script generation failed');
+      if (res.status === 429 && !waited) {
+        const s = Number(res.headers.get('retry-after')) || 30;
+        if (s <= 90) { setStatus(`Groq is busy. Trying again in ${Math.ceil(s)} seconds…`); await new Promise((r) => setTimeout(r, s * 1000 + 500)); return groqChat(messages, true); }
+      }
       if (res.status === 401 || res.status === 429) throw new Error(msg);
       lastErr = msg;
       if (res.status === 400 && jsonMode) continue; // retry this model without JSON mode
@@ -897,7 +911,7 @@ const estimateSpeech = (text) => Math.max(1.3, text.trim().split(/\s+/).length *
 const toBuffer = (sr, data) => { const b = audio.ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); return b; };
 async function prepareVoices(script, onProgress, note = () => {}) {
   const jobs = [];
-  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), voice: voiceFor(b.character) }); }));
+  script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), voice: voiceFor(b.vo ? script.narrator || b.character : b.character) }); }));
   const buffers = new Map(), S = state.settings, provider = S.ttsProvider;
   let failed = 0, done = 0, firstError = '', cached = 0, free = 0;
   const tick = () => onProgress?.(++done / Math.max(1, jobs.length));
@@ -1770,7 +1784,7 @@ function editorChange(e) {
   if (t.tagName === 'SELECT' && t.dataset.act) {
     if (!t.value) return;
     if (t.dataset.act === 'addChar') { if (!state.script.cast.includes(t.value) && state.script.cast.length >= MAX_CAST) return toast(`Up to ${MAX_CAST} characters per video.`); if (!state.script.cast.includes(t.value)) state.script.cast.push(t.value); sc.cast.push(t.value); if (sc.cast.length > MAX_SCENE_CAST) sc.cast.length = MAX_SCENE_CAST; }
-    if (t.dataset.act === 'addExtra') { if (sc.extras.length >= 6) return toast('Up to 6 background people per scene.'); sc.extras.push({ id: t.value, action: 'idle' }); }
+    if (t.dataset.act === 'addExtra') { if (sc.extras.length >= 14) return toast('Up to 14 background people per scene.'); sc.extras.push({ id: t.value, action: 'idle' }); }
     if (t.dataset.act === 'addProp') { if (sc.props.length >= 6) return toast('Up to 6 objects per scene.'); sc.props.push({ object: t.value, at: sc.props.length % 2 ? 'far_right' : 'far_left', scale: 1 }); }
     return commitEdit();
   }
@@ -1950,7 +1964,7 @@ function externalPrompt() {
   const ref = state.ref ? { ...state.ref, mode: state.refMode } : null;
   const sys = buildSystemPrompt(state.cast, state.genre, state.length, images, state.voiceEnergy, ref, { custom: true });
   const craft = `YOU ARE THE SCREENWRITER AND DIRECTOR. Toonforge is only the animator: it will play exactly what you write, so the quality is up to you. Write like a top animation studio (Pixar, DC Animation, Cartoon Network):
-- A real story: a character who WANTS something, an obstacle, escalating trouble, a surprising twist, a satisfying ending or a killer punchline. No generic "friends meet and learn a lesson".
+- Open cold on the most gripping moment (no title or introduction). A real story: a character who WANTS something, an obstacle, escalating trouble, a surprising twist, a satisfying ending or a killer punchline. No generic "friends meet and learn a lesson".
 - Specific, funny, human dialogue with subtext. Characters have different voices and attitudes. Never explain the joke. Short lines.
 - Cast with purpose: pick characters from the catalogue whose look and personality fit their role (a grumpy old man should not be a cheerful kid). Give each a clear want and a flaw.
 - Scenes that move the story and vary the place. Every beat shows something: a reaction, a prop, a mistake, a fall.

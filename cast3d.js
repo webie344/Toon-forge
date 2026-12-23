@@ -4,6 +4,7 @@ import { createKit } from './puppet3d.js';
 import { CAST_BY_ID } from './cast.js';
 import { createWorld } from './world3d.js';
 import { ROOM_TYPES, FURN } from './house.js';
+import { buildSet, SET_NAMES, SKIES } from './set3d.js';
 
 const HAT_DEFAULTS = {
   straw: ['#e0b95e', '#c0392b'], cap: ['#3b82f6', '#1f3f99'], hardhat: ['#ffc933', '#ffc933'], chef: ['#ffffff', '#ffffff'], graduation: ['#2c3347', '#ffc933'], crown: ['#ffc933', '#ffc933'],
@@ -52,6 +53,34 @@ export class Cast3D {
     r.rotation.y = e.dir < 0 ? PI + th : -th;
     r.position.set(e.x, -e.y + ((e.lift || 0) - (m.liftBase || 0)) * e.scale, e.z);
     this.world.pose(m, e);
+  }
+
+  /** draws a real 3D background into this.canvas; false = no set for this name. view = the stage camera {cx, cy, z} */
+  renderSet(name, view, groundY, drift = 0) {
+    if (!SET_NAMES.includes(name)) return false;
+    const T = this.T, { W, H } = this, D = Math.round(H * 1.55), h = Math.round(H * 0.27);
+    try {
+      this.sets ||= new Map(); const key = `${name}|${W}x${H}`; let s = this.sets.get(key);
+      if (!s) {
+        const scene = new T.Scene(), sky = SKIES[name];
+        if (sky && T.Fog) scene.fog = new T.Fog(sky[1], D + 1300, D + 7000);
+        scene.add(new T.HemisphereLight(0xffffff, 0x8d8468, 1.5));
+        const sun = new T.DirectionalLight(0xfff1d6, 1.9); sun.position.set(-700, 1300, 900); scene.add(sun);
+        const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), built = buildSet(name, W, D);
+        for (const [pb, casts] of [[built.flat, false], [built.cast, true]]) {
+          if (!pb.v) continue; pb.three = T; const m = new T.Mesh(pb.geometry(), mat); m.frustumCulled = false; m.castShadow = casts; m.receiveShadow = true; scene.add(m);
+        }
+        if (sun.shadow && this.renderer.shadowMap) {
+          this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008;
+          const c = sun.shadow.camera; c.left = -1900; c.right = 1900; c.top = 1900; c.bottom = -1900; c.near = 100; c.far = 6000; c.updateProjectionMatrix();
+        }
+        const cam = new T.PerspectiveCamera((2 * Math.atan(H / 2 / D) * 180) / Math.PI, W / H, 20, 14000);
+        s = { scene, cam }; this.sets.set(key, s);
+      }
+      const z = Math.max(1, view.z || 1), yH = groundY - h, x = Math.min(W - W / z, Math.max(0, view.cx - W / (2 * z))), y = view.cy - H / (2 * z) + (H / 2 - yH);
+      s.cam.position.set(drift, h, D); s.cam.setViewOffset(W, H, x, y, W / z, H / z); s.cam.updateProjectionMatrix();
+      this.renderer.render(s.scene, s.cam); return true;
+    } catch (e) { console.warn('[toonforge] 3D background failed, using the painting', e); return false; }
   }
 
   resize(w, h) { this.W = w; this.H = h; this.renderer.setSize(w, h, false); }

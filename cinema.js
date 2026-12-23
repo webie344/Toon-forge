@@ -9,7 +9,7 @@ export const SIZES = ['establishing', 'wide', 'full', 'two', 'medium', 'mcu', 'c
 export const MOVES = ['static', 'push_in', 'pull_out', 'pan_left', 'pan_right', 'crane_up', 'crane_down', 'track', 'handheld', 'dolly_zoom', 'orbit'];
 export const ANGLES = ['eye', 'low', 'high', 'dutch'];
 export const FOCUS = ['speaker', 'listener', 'both', 'all'];
-export const TRANSITIONS = ['cut', 'wipe', 'fade', 'dissolve', 'iris', 'smash', 'whip'];
+export const TRANSITIONS = ['cut', 'wipe', 'fade', 'dissolve', 'iris', 'smash', 'whip', 'rewind'];
 const ALIAS = {
   talk: 'mcu', punch: 'close', reaction: 'mcu', over_the_shoulder: 'ots', over_shoulder: 'ots', two_shot: 'two', twoshot: 'two', closeup: 'close', close_up: 'close', cu: 'close', ecu: 'ecu',
   extreme_close: 'ecu', extreme_close_up: 'ecu', medium_close: 'mcu', medium_close_up: 'mcu', mcu: 'mcu', cowboy: 'medium', ms: 'medium', medium_shot: 'medium', ws: 'wide', long: 'wide', master: 'wide', ews: 'establishing', establish: 'establishing',

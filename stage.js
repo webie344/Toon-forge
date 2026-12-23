@@ -11,6 +11,7 @@ import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
 import { RIDES, clipPoints, drawDoor } from './vehicles.js';
+import { SKIES } from './set3d.js';
 import { SEAT_Z, HALF_LEN, HALF_W } from './world3d.js';
 const VEH_YAW = 0.4, VZ = -80;
 import { layoutHouse, drawHouse, normHouse } from './house.js';
@@ -124,10 +125,10 @@ export class Stage {
     this.setupRides(sc);
     this.extras = [];
     if (!this.presenter && Array.isArray(sc.extras)) {
-      const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 6);
+      const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 14);
       ex.forEach((e, i) => {
-        const side = i % 2 ? 1 : -1, fx2 = clamp(0.5 + side * (0.12 + Math.floor(i / 2) * 0.14 + 0.1 * ((i * 7) % 3)), 0.04, 0.96);
-        this.extras.push({ id: e.id, ch: CHARACTERS.find((k) => k.id === e.id), x: W * fx2, y: this.groundY - 18, z: -0.55 - 0.12 * (i % 3), flip: fx2 > 0.5 ? true : false, action: e.action === 'cheer' ? 'cheer' : 'idle', t0: -i * 0.37, slot: 'x' + i });
+        const side = i % 2 ? 1 : -1, row = Math.floor(i / 6), fx2 = clamp(0.5 + side * (0.14 + (Math.floor(i / 2) % 3) * 0.13 + row * 0.055 + 0.04 * ((i * 7) % 3)), 0.04, 0.96);
+        this.extras.push({ id: e.id, ch: CHARACTERS.find((k) => k.id === e.id), x: W * fx2, y: this.groundY - 18 - row * 8, z: -0.55 - 0.12 * (i % 3) - row * 0.4, flip: fx2 > 0.5 ? true : false, action: e.action === 'cheer' ? 'cheer' : 'idle', t0: -i * 0.37, slot: 'x' + i });
       });
     }
     this.overlay.line = null; this.fx.clear();
@@ -319,7 +320,26 @@ export class Stage {
       });
       this.fx.draw(main, W, H, this.time, this.range ? (this.range[0] + this.range[1]) / 2 : W / 2, 540, { y: 98, k: 0.75 });
     } else this.fx.draw(main, W, H, this.time, (free[0] + free[1]) / 2, free[1] - free[0] - 40);
+    this.remember();
+    this.drawMotes();
     this.drawOverlay();
+  }
+
+  /** small copies of recent frames, so a rewind really plays the video backwards */
+  remember() {
+    if (!this.keepHistory || this.time - (this._kept || 0) < 0.14) return; this._kept = this.time;
+    const c = document.createElement('canvas'); c.width = this.W >> 1; c.height = this.H >> 1; c.getContext('2d').drawImage(this.ctx.canvas, 0, 0, c.width, c.height);
+    this.history.push(c); if (this.history.length > 90) this.history.shift();
+  }
+  /** bright flecks drifting through the air */
+  drawMotes() {
+    if (this.presenter) return; const { ctx, W, H } = this, t = this.time;
+    ctx.save(); ctx.fillStyle = '#fff3b0';
+    for (let i = 0; i < 46; i++) {
+      const x = (((i * 0.618 + Math.sin(t * 0.3 + i) * 0.02 + t * 0.012) % 1) * W), y = (((i * 0.377 + t * (0.025 + (i % 5) * 0.008)) % 1) * H), r = 1.5 + (i % 4);
+      ctx.globalAlpha = 0.25 + 0.3 * Math.abs(Math.sin(t * 2 + i)); ctx.save(); ctx.translate(x, y); ctx.rotate(t + i); ctx.fillRect(-r * 2.2, -r / 3, r * 4.4, r * 0.7); ctx.restore();
+    }
+    ctx.restore();
   }
 
   background(name) {
@@ -350,9 +370,21 @@ export class Stage {
     const x = c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.W, this.H); return c;
   }
 
+  sky(name) {
+    const { ctx, W, H } = this, c = SKIES[name] || ['#2b2540', '#5a5078'], g = ctx.createLinearGradient(0, 0, 0, H * 0.62);
+    g.addColorStop(0, c[0]); g.addColorStop(1, c[1]); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
   drawBackdrop(v) {
     const { ctx, W, H } = this, sc = this.scene, bg = sc?.background || 'studio';
     const img = this.images.get(bg);
+    if (this.c3?.renderSet && !this.presenter && !sc?.art && !img && this.style === 'puppet') {
+      const z = 1 + (v.z * (v.bgz || 1) - 1) * 0.9;
+      ctx.save(); this.sky(bg);
+      const ok = this.c3.renderSet(bg, { cx: v.cx, cy: v.cy, z }, this.groundY, this.orbit * 40);
+      if (ok) ctx.drawImage(this.c3.canvas, 0, 0, W, H);
+      ctx.restore(); if (ok) return;
+    }
     ctx.save();
     // the backdrop is far away: it moves and grows less than the characters (parallax)
     const par = this.presenter ? 1 : 0.8, zb = 1 + (v.z * (v.bgz || 1) - 1) * par + (this.presenter ? 0 : 0), kx = this.presenter ? 1 : 0.85;
@@ -728,6 +760,18 @@ export class Stage {
     }
   }
 
+  /** one big word at a time, popping in as it is spoken */
+  drawWord(line) {
+    const { ctx, W, H } = this, words = line.text.split(/\s+/).filter(Boolean); if (!words.length) return;
+    const weight = words.map((w) => w.length + 2), total = weight.reduce((a, b) => a + b, 0), el = this.time - line.t0, dur = Math.max(0.3, line.dur);
+    if (el > dur + 0.35) return;
+    let at = 0, i = 0; while (i < words.length - 1 && el >= ((at + weight[i]) / total) * dur) at += weight[i++];
+    const age = el - (at / total) * dur, pop = 0.72 + 0.28 * Math.min(1, age / 0.09), size = Math.round(Math.min(W, H) * 0.105);
+    ctx.save(); ctx.translate(W / 2, H * (W < H ? 0.66 : 0.76)); ctx.scale(pop, pop);
+    ctx.font = `800 ${size}px "Bricolage Grotesque", "DM Sans", system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+    ctx.lineWidth = size * 0.2; ctx.strokeStyle = '#111'; ctx.strokeText(words[i], 0, 0, W - 80); ctx.fillStyle = '#f4ff3a'; ctx.fillText(words[i], 0, 0, W - 80); ctx.restore();
+  }
+
   drawOverlay() {
     const { ctx, W, H, overlay: o } = this;
 
@@ -750,21 +794,14 @@ export class Stage {
       ctx.fillText(o.title, W / 2, H / 2, W - 90); ctx.restore();
     }
 
-    if (o.line) {
-      const { name, text, color } = o.line;
-      ctx.save(); ctx.font = '600 33px "DM Sans", system-ui, sans-serif';
-      const narrow = W < 900, maxW = W - (narrow ? 70 : 240), lines = this.wrap(text, maxW), lh = 44, padX = 30, padY = 20;
-      const boxW = min(maxW, max(...lines.map((l) => ctx.measureText(l).width))) + padX * 2, boxH = lines.length * lh + padY * 2;
-      const x = (W - boxW) / 2, y = H - 40 - this.barPx - (this.fmt.safeB || 0) - boxH;
-      ctx.fillStyle = 'rgba(8,10,16,.82)'; this.roundRect(x, y, boxW, boxH, 20); ctx.fill();
-      ctx.font = '800 20px "DM Sans", system-ui, sans-serif';
-      const tw = ctx.measureText(name).width + 30;
-      ctx.fillStyle = color; this.roundRect(x + 18, y - 17, tw, 34, 17); ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 2; ctx.stroke();
-      const hx = parseInt(String(color).replace('#', '').padEnd(6, '0').slice(0, 6), 16) || 0, lum = (0.299 * (hx >> 16) + 0.587 * ((hx >> 8) & 255) + 0.114 * (hx & 255));
-      ctx.fillStyle = lum > 170 ? '#14161f' : '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.fillText(name, x + 33, y + 1); ctx.fillStyle = '#fff';
-      ctx.font = '600 33px "DM Sans", system-ui, sans-serif'; ctx.textBaseline = 'alphabetic';
-      lines.forEach((l, i) => ctx.fillText(l, x + padX, y + padY + 30 + i * lh + 4));
+    if (o.line) this.drawWord(o.line);
+    if (o.rewind) {
+      const r = o.rewind, p = clamp((this.time - r.t0) / r.dur, 0, 1), n = r.frames.length;
+      ctx.save(); ctx.drawImage(r.frames[Math.max(0, Math.round((1 - p) * (n - 1)))], 0, 0, W, H);
+      ctx.fillStyle = 'rgba(0,0,0,.22)'; for (let y = 0; y < H; y += 8) ctx.fillRect(0, y, W, 3);
+      ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(0, ((this.time * 900) % H), W, 14);
+      ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 6;
+      for (const dx of [0, 62]) { ctx.beginPath(); ctx.moveTo(60 + dx, 110); ctx.lineTo(118 + dx, 76); ctx.lineTo(118 + dx, 144); ctx.closePath(); ctx.stroke(); ctx.fill(); }
       ctx.restore();
     }
 
@@ -898,7 +935,8 @@ export class Stage {
     const a = this.actors.get(beat.character); if (!a) return;
     if (!a.present) { a.present = true; a.x = this.range[this.here().length % 2 ? 1 : 0]; a.y = this.groundY; a.flip = a.x > this.W / 2; this.setAction(a, 'idle'); }
     let action = beat.action;
-    if (beat.line && action === 'idle') action = 'talk';
+    if (beat.line && !beat.vo && action === 'idle') action = 'talk';
+    if (beat.vo && action === 'talk') action = 'idle';
     const tg = this.actors.get(beat.target), target = tg && tg.present ? tg : this.nearestOther(a);
     const bi = +String(key).split(':')[1]; const bp = this.plan && this.plan[bi];
     this.directShot(beat, a, Number.isFinite(bi) ? bi : -1);
@@ -950,17 +988,19 @@ export class Stage {
     const emo = beat.emotion || (beat.line ? (/!\s*$/.test(beat.line) ? 'excited' : /\?\s*$/.test(beat.line) ? 'curious' : null) : null);
     a.emotion = emo;
     const listeners = [];
-    if (beat.line) for (const o of this.here()) if (o !== a && o.action === 'idle' && !o.emotion) { o.emotion = 'listen'; listeners.push(o); }
+    if (beat.line && !beat.vo) for (const o of this.here()) if (o !== a && o.action === 'idle' && !o.emotion) { o.emotion = 'listen'; listeners.push(o); }
 
     let speech = 0;
     const pz = beat.pause != null ? +beat.pause : (this.cine.on && beat.line && (/^\s*(hmm|well|um|uh|but|so)\b|\.\.\.|…/i.test(beat.line) || ['sad', 'worried', 'curious', 'sly', 'scared', 'nervous'].includes(emo)) ? 0.32 : 0);
     if (pz > 0 && !moveTime) await this.sleep(Math.min(pz, 1.5));
     if (beat.line) {
-      this.overlay.line = { name: a.ch.name, text: beat.line, color: a.ch.color };
+      this.overlay.line = { text: beat.line, t0: this.time, dur: estimate(beat.line) };
       const buf = voice.buffers.get(key);
       if (buf) { speech = voice.play(buf); a.speaking = true; }
       else { speech = voice.fallback(beat.line, a.id); voice.silent++; a.speaking = false; }
-      a.line = { text: beat.line, t0: this.time, dur: speech || 1.5 }; this.speaker = a; a.fakeMouth = !buf; if (!buf) a.speaking = true;
+      this.overlay.line.dur = speech || 1.5;
+      if (beat.vo) { a.speaking = false; a.line = null; }
+      else { a.line = { text: beat.line, t0: this.time, dur: speech || 1.5 }; this.speaker = a; a.fakeMouth = !buf; if (!buf) a.speaking = true; }
     }
 
     this.beatSfx(beat, a, speech);
@@ -1005,11 +1045,11 @@ export class Stage {
   async run(script, voice, onProgress) {
     this.aborted = false;
     const total = script.scenes.reduce((n, s) => n + s.beats.length, 0) + 1; let done = 0;
-    this.overlay.fade = 1; this.overlay.fadeTarget = 0;
+    this.overlay.fade = 0; this.overlay.fadeTarget = 0; this.overlay.end = null; this.history = []; this.overlay.rewind = null;
+    this.keepHistory = script.scenes.some((s) => s.transition === 'rewind');
     this.scriptStyle = script.style || 'puppet';
     this.setupScene(script.scenes[0]);
-    this.overlay.title = script.title; this.overlay.titleDur = this.overlay.titleT = 2.2;
-    await this.sleep(2.2); onProgress?.(++done / total);
+    this.overlay.title = ''; this.overlay.caption = ''; onProgress?.(++done / total);
 
     for (let si = 0; si < script.scenes.length; si++) {
       if (this.aborted) return false;
@@ -1019,8 +1059,11 @@ export class Stage {
         this.fx.items.forEach((it) => { it.ending ||= this.time; });
         if (this.cards.length) await this.sleep(0.45);
         const cols = ['#7c5cff', '#ff8a3d', '#12b886', '#ff5d8f', '#3b82f6'];
-        const kind = this.cine.on && !this.presenter ? (normTransition(sc.transition) || 'dissolve') : 'wipe';
-        if (kind === 'wipe') { this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] }; await this.sleep(0.45); this.setupScene(sc); await this.sleep(0.45); }
+        const kind = sc.transition === 'rewind' && this.history.length > 3 ? 'rewind' : this.cine.on && !this.presenter ? (normTransition(sc.transition) || 'dissolve') : 'wipe';
+        if (kind === 'rewind') {
+          this.sfx('scratch'); this.overlay.line = null;
+          this.overlay.rewind = { t0: this.time, dur: 1.5, frames: this.history }; this.keepHistory = false; await this.sleep(1.5); this.overlay.rewind = null; this.history = []; this.setupScene(sc);
+        } else if (kind === 'wipe') { this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] }; await this.sleep(0.45); this.setupScene(sc); await this.sleep(0.45); }
         else if (kind === 'cut') this.setupScene(sc);
         else {
           let snap = null;
@@ -1031,8 +1074,7 @@ export class Stage {
           await this.sleep(kind === 'dissolve' ? 0.02 : dur / 2); this.setupScene(sc); await this.sleep(kind === 'dissolve' ? dur : dur / 2);
         }
       }
-      if (sc.caption) { this.overlay.caption = sc.caption; this.overlay.captionDur = this.overlay.captionT = 2.2; }
-      await this.sleep(sc.caption ? 1.4 : 0.5);
+      await this.sleep(si ? 0.2 : 0.05);
       const sceneT0 = this.time;
       for (let bi = 0; bi < sc.beats.length; bi++) {
         if (this.aborted) return false;
@@ -1052,3 +1094,5 @@ export class Stage {
     return !this.aborted;
   }
 }
+
+function estimate(text) { return Math.max(1.3, text.trim().split(/\s+/).length * 0.4); }

@@ -152,3 +152,12 @@ v16.3 - Solid world fixes
 - Riders: seated further back on the seat and leaning less, so head and chest no longer sink into the handlebars / tank.
 - People can no longer stand inside cars, buses, ships, trains etc.: they stand in front of them (footprint-aware). Parked vehicles that overlap are given separate depth lanes so they don't sink into each other.
 - Houses: the front wall is a true opaque wall (it only becomes see-through while fading away). A room now opens only for the speaker / listener / anyone walking through it, not for everybody in the house. People outside the house stay in front of its walls and are only "inside" within its span.
+
+v17 - toy-block look and narrated tall tales
+- 3D cast: chunky glossy block figures, no outlines. Props and vehicles have the same glossy plastic finish.
+- No title or caption text: videos open straight on the first scene. "transition":"rewind" plays the opening backwards.
+- One big word at a time captions, narrator lines (beat "vo": true), drifting flecks, up to 14 background people.
+- Groq writes in two steps (story plan, then script) with a cold open, escalation and a planted twist.
+- Not tested with real WebGL, a real Groq key or real voices.
+
+v18 - real 3D backgrounds (set3d.js) for farm, city, market, forest, desert, snow, pitch, arena, classroom, office, kitchen, studio: perspective depth, haze, soft shadows. Not tested with real WebGL.

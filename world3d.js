@@ -72,11 +72,7 @@ export function createWorld(THREE) {
   let toon, ink, glassM;
   const mats = () => {
     if (toon) return;
-    try {
-      const d = new Uint8Array([120, 120, 120, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
-      const gm = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); gm.minFilter = gm.magFilter = THREE.NearestFilter; gm.generateMipmaps = false; gm.needsUpdate = true;
-      toon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gm, side: THREE.DoubleSide });
-    } catch (e) { toon = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); }
+    toon = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 48, specular: 0x2a2a2a, side: THREE.DoubleSide });
     ink = new THREE.MeshBasicMaterial({ color: '#1d1626', side: THREE.BackSide });
     glassM = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
   };
@@ -90,8 +86,7 @@ export function createWorld(THREE) {
   /** one inked, cel-shaded mesh from a PB builder */
   const solid = (pb, w = 1.3) => {
     mats(); const g = new THREE.Group(), geo = pb.geometry(), m = new THREE.Mesh(geo, toon); g.add(m);
-    if (w) { const o = new THREE.Mesh(outlineOf(geo, w), ink); o.frustumCulled = false; g.add(o); }
-    return g;
+        return g;
   };
   const glassMesh = (pb) => { mats(); const m = new THREE.Mesh(pb.geometry(), glassM); m.renderOrder = 5; return m; };
 
@@ -550,7 +545,7 @@ export function createWorld(THREE) {
     const D = new Float32Array(gw * gh); for (let i = 0; i < D.length; i++) D[i] = A[i] ? 1e4 : 0;
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) { const i = y * gw + x; if (!A[i]) continue; let d = D[i]; if (x === 0 || y === 0) d = 1; if (x) d = min(d, D[i - 1] + 1); if (y) d = min(d, D[i - gw] + 1); if (x && y) d = min(d, D[i - gw - 1] + 1.41); if (x < gw - 1 && y) d = min(d, D[i - gw + 1] + 1.41); D[i] = d; }
     for (let y = gh - 1; y >= 0; y--) for (let x = gw - 1; x >= 0; x--) { const i = y * gw + x; if (!A[i]) continue; let d = D[i]; if (x === gw - 1 || y === gh - 1) d = min(d, 1); if (x < gw - 1) d = min(d, D[i + 1] + 1); if (y < gh - 1) d = min(d, D[i + gw] + 1); if (x < gw - 1 && y < gh - 1) d = min(d, D[i + gw + 1] + 1.41); if (x && y < gh - 1) d = min(d, D[i + gw - 1] + 1.41); D[i] = d; }
-    const R = max(3, min(gw, gh) * 0.16), TH = Math.max(7, Math.min(34, Math.min(nw, nh) * 0.2)), zAt = (i) => { const t = Math.min(1, D[i] / R); return TH * Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))) + 1.2; };
+    const R = 2.2, TH = Math.max(7, Math.min(34, Math.min(nw, nh) * 0.2)), zAt = (i) => { const t = Math.min(1, D[i] / R); return TH * (0.55 + 0.45 * t) + 1.2; };
     const idx = new Int32Array(gw * gh).fill(-1), P = [], N = [], C = [], I = [], cx = Wc / 2, by = Hc - 8;
     let v = 0;
     for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) if (A[y * gw + x]) idx[y * gw + x] = v++;
@@ -566,7 +561,7 @@ export function createWorld(THREE) {
     const geo = fixWinding({ p: P, n: N, i: I }); mats();
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
     g.setIndex(new THREE.Uint32BufferAttribute(geo.i, 1));
-    const root = new THREE.Group(), m = new THREE.Mesh(g, toon); root.add(m); const o = new THREE.Mesh(outlineOf(g, 1.1), ink); o.frustumCulled = false; root.add(o);
+    const root = new THREE.Group(), m = new THREE.Mesh(g, toon); root.add(m);
     return { root, wheels: [], spin: [], doors: [], liftBase: 0, inflated: true };
   }
 

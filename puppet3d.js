@@ -68,6 +68,7 @@ function prim(kind, a = 0, b = 0) {
   else if (kind === 'y') g = lathe([[0, -0.5], [0.94, -0.5], [1, -0.46], [1, 0.46], [0.94, 0.5], [0, 0.5]], 18);
   else if (kind === 'k') g = lathe([[1, -0.5], [0.001, 0.5]], 9);
   else if (kind === 'b') g = box();
+  else if (kind === 'r') g = box(a);
   else if (kind === 't') g = torus(a || 0.12, b || PI * 2);
   else {                                                                                        // capsule: radius a, straight length b
     const pts = []; for (let k = 0; k <= 4; k++) { const t = -PI / 2 + (k / 4) * (PI / 2); pts.push([cos(t) * a, sin(t) * a - b / 2]); }
@@ -343,6 +344,93 @@ function buildLeg(L, O, side) {
   return [th.geometry(), sh.geometry(), ft.geometry()];
 }
 
+
+/* ---------- TOY BLOCK FIGURES: chunky plastic bodies, rounded-block heads, glossy and outline-free ---------- */
+const toyB = (pb, col, x, y, z, sx, sy, sz, r = 0.14, rot) => pb.add(prim('r', r), col, x, y, z, sx, sy, sz, rot);
+function toyHead(L, O) {
+  if (L.animal) return buildHead(L, O);
+  const pb = new PB(O.T);
+  hairBack(pb, L);
+  toyB(pb, L.skin, 0, -0.005, 0, 0.214, 0.22, 0.2, 0.3);
+  beardOf(pb, L);
+  if (['mohawk', 'spiky', 'afro', 'curly'].includes(L.hair)) hairFront(pb, L);
+  if (!['none', 'afro', 'mohawk'].includes(L.hair)) {   // one chunky moulded hair piece: top, back, sides and a fringe
+    const h = L.hairC;
+    toyB(pb, h, 0, 0.097, 0.008, 0.234, L.hair === 'buzz' ? 0.045 : 0.07, 0.224, 0.3);
+    toyB(pb, h, 0, 0.035, 0.085, 0.228, 0.14, 0.055, 0.2);
+    for (const s of [-1, 1]) toyB(pb, h, s * 0.105, 0.055, 0.025, 0.028, 0.09, 0.14, 0.2);
+    if (L.hair !== 'buzz') toyB(pb, h, L.hair === 'side' ? 0.035 : 0, 0.09, -0.092, 0.17, 0.036, 0.035, 0.3, [0, 0, L.hair === 'side' ? -0.14 : 0]);
+  }
+  if (HATS[L.hat]) HATS[L.hat](pb, L.hatC, L.hat2);
+  for (const f of L.face || []) if (FACEWEAR[f]) FACEWEAR[f](pb);
+  return pb.geometry();
+}
+function toyChest(L, O) {
+  const pb = new PB(O.T), b = O.bulk, c = L.topC, d = shade(c, 0.66), a2 = L.top2, t = L.top, w = 0.4 * b, dp = 0.22 * b, f = -dp / 2 - 0.006;
+  const panel = (col, x, y, sx, sy, rot) => toyB(pb, col, x, y, f, sx, sy, 0.016, 0.08, rot);
+  toyB(pb, c, 0, 0.15, 0, w, 0.54, dp, 0.08);
+  pb.Y(L.skin, 0, 0.44, 0, 0.055, 0.08, 0.055);
+  if (['shirt', 'suit', 'uniform', 'coat'].includes(t)) for (const s of [-1, 1]) panel(t === 'shirt' ? shade(c, 1.2) : '#ffffff', s * 0.045, 0.375, 0.085, 0.035, [0, 0, -s * 0.55]);
+  if (t === 'shirt') for (let i = 0; i < 4; i++) panel(d, 0, 0.3 - i * 0.085, 0.022, 0.022);
+  if (t === 'suit') { panel(a2, 0, 0.22, 0.09, 0.32); for (const s of [-1, 1]) panel(d, s * 0.08 * b, 0.25, 0.05, 0.32, [0, 0, -s * 0.2]); }
+  if (t === 'uniform') { for (const s of [-1, 1]) { panel(d, s * 0.1 * b, 0.23, 0.09, 0.08); toyB(pb, a2, s * w * 0.36, 0.425, 0, 0.1, 0.02, dp * 0.7); } panel('#ffd23f', -0.1 * b, 0.3, 0.05, 0.055); }
+  if (t === 'coat') { panel('#ffffff', 0, 0.13, w * 0.9, 0.48); panel('#c9d0da', 0, 0.13, 0.012, 0.48); }
+  if (t === 'apron') { panel(a2, 0, 0.1, w * 0.7, 0.42); panel(a2, 0, 0.36, 0.11, 0.1); }
+  if (t === 'vest') { panel(a2, 0, 0.16, w * 0.96, 0.46); for (const y of [0.08, 0.26]) panel('#f1f3f6', 0, y, w * 0.98, 0.036); }
+  if (t === 'hoodie') { toyB(pb, d, 0, 0.4, dp * 0.55, 0.24, 0.13, 0.1, 0.3); panel(d, 0, 0.02, w * 0.6, 0.1); }
+  if (t === 'armor') { panel(a2, 0, 0.22, w * 0.9, 0.34); panel(L.hat2, 0, 0.23, 0.09, 0.13); }
+  if (t === 'overalls') { panel(a2, 0, 0.07, w * 0.65, 0.34); for (const s of [-1, 1]) panel(a2, s * 0.11 * b, 0.31, 0.045, 0.22); }
+  if (t === 'jersey') for (const y of [0.08, 0.3]) toyB(pb, a2, 0, y, 0, w + 0.008, 0.055, dp + 0.008);
+  if (t === 'tee') { pb.E(shade(c, 0.78), 0, 0.245, f, 0.092, 0.092, 0.008); pb.E(a2, 0, 0.245, f - 0.008, 0.055, 0.055, 0.006); }
+  if (t === 'scrubs') { panel(shade(c, 0.78), 0, 0.33, 0.1, 0.1, [0, 0, PI / 4]); }
+  if (t === 'agbada' || t === 'robe' || t === 'sheet') { toyB(pb, c, 0, -0.32, 0, w * 1.22, 0.66, dp * 1.25, 0.08); toyB(pb, a2, 0, 0.0, -dp * 0.63, 0.07, 0.78, 0.016); }
+  if (t === 'spacesuit') { panel(a2, 0, 0.24, 0.2, 0.15); pb.E('#e5484d', -0.045, 0.25, f - 0.014, 0.022, 0.022, 0.01); pb.E('#35e0a1', 0.045, 0.25, f - 0.014, 0.022, 0.022, 0.01); }
+  if (t === 'rags') panel(d, 0.07, 0.15, 0.1, 0.09, [0, 0, 0.3]);
+  if (t === 'wraps') for (let i = 0; i < 5; i++) toyB(pb, i % 2 ? '#e8e2cf' : '#cfc7ac', 0, -0.04 + i * 0.1, 0, w + 0.008, 0.035, dp + 0.008);
+  if (t === 'dress' && a2 !== '#ffffff') toyB(pb, a2, 0, 0.02, 0, w + 0.008, 0.045, dp + 0.008);
+  const x = L.extra;
+  if (x.includes('tie')) panel('#d9343c', 0, 0.26, 0.042, 0.24);
+  if (x.includes('bowtie')) for (const s of [-1, 1]) panel('#d9343c', s * 0.032, 0.36, 0.055, 0.04);
+  if (x.includes('scarf')) { toyB(pb, L.hat2, 0, 0.415, 0, 0.2, 0.06, 0.2, 0.3); panel(L.hat2, 0.06, 0.28, 0.06, 0.24); }
+  if (x.includes('badge')) pb.E('#ffd23f', -0.11 * b, 0.28, f - 0.006, 0.036, 0.04, 0.01);
+  if (x.includes('belt')) { toyB(pb, '#3a2a1c', 0, -0.07, 0, w + 0.01, 0.05, dp + 0.01); panel('#e0b84a', 0, -0.07, 0.055, 0.042); }
+  if (x.includes('backpack')) toyB(pb, L.hat2, 0, 0.17, dp * 0.95, 0.28, 0.36, 0.15, 0.2);
+  if (x.includes('capeback')) toyB(pb, L.hat2, 0, -0.02, dp * 0.68, w * 1.05, 0.88, 0.028, 0.05, [-0.08, 0, 0]);
+  if (x.includes('sash')) panel('#d9343c', 0, 0.2, 0.075, 0.55, [0, 0, -0.62]);
+  if (x.includes('stethoscope')) { pb.T('#2b2f3a', 0, 0.36, f - 0.01, 0.1, 0.1, 0.1, 0.1, PI, [0, 0, PI]); pb.E('#9aa3b2', 0, 0.21, f - 0.01, 0.03, 0.03, 0.012); }
+  if (x.includes('camera')) { panel('#2b2f3a', 0, 0.18, 0.14, 0.095); pb.E('#8fd0ff', 0, 0.18, f - 0.012, 0.03, 0.03, 0.014); }
+  if (x.includes('medal')) { panel('#e5484d', 0, 0.3, 0.04, 0.12); pb.E('#ffd23f', 0, 0.22, f - 0.008, 0.045, 0.045, 0.012); }
+  return pb.geometry();
+}
+function toyHips(L, O) {
+  const pb = new PB(O.T), b = O.bulk, t = L.top, bt = L.bottom, long = t === 'robe' || t === 'agbada' || t === 'sheet';
+  toyB(pb, long ? L.topC : bt === 'skirt' && t === 'dress' ? L.topC : L.botC, 0, -0.01, 0, 0.39 * b, 0.12, 0.215 * b, 0.1);
+  if (bt === 'skirt') toyB(pb, L.botC, 0, -0.13, 0, 0.45 * b, 0.25, 0.27 * b, 0.1);
+  if (bt === 'wrapper') toyB(pb, L.botC, 0, -0.19, 0, 0.41 * b, 0.42, 0.25 * b, 0.08);
+  if (L.tail) pb.C(L.tailC || L.skin, 0, 0.04, 0.17, 0.035, 0.2, 1, 1, [-0.9, 0, 0]);
+  return pb.geometry();
+}
+function toyArm(L, O, side) {
+  const b = O.bulk, ua = new PB(O.T), fa = new PB(O.T), hand = new PB(O.T), robot = L.animal === 'robot';
+  const long = ['spacesuit', 'shirt', 'suit', 'uniform', 'coat', 'hoodie', 'armor', 'robe', 'agbada', 'rags', 'wraps', 'sheet', 'apron', 'vest'].includes(L.top) && !L.shortSleeve;
+  const skin = L.glove || L.skin, sleeve = robot || long ? L.topC : skin, aw = 0.145 * b;
+  toyB(ua, long ? sleeve : skin, 0, -0.13, 0, aw, 0.36, 0.165 * b, 0.16);
+  if (!long && !robot) toyB(ua, L.topC, 0, -0.035, 0, aw + 0.014, 0.17, 0.165 * b + 0.014, 0.16);
+  toyB(fa, sleeve, 0, -0.12, 0, aw * 0.95, 0.27, 0.155 * b, 0.16);
+  if (L.extra.includes('watch')) toyB(fa, '#1d1f22', 0, -0.22, 0, aw + 0.004, 0.035, 0.16 * b);
+  toyB(hand, skin, 0, -0.025, 0, 0.095, 0.085, 0.11, 0.3);
+  return [ua.geometry(), fa.geometry(), hand.geometry()];
+}
+function toyLeg(L, O) {
+  const b = O.bulk, th = new PB(O.T), sh = new PB(O.T), ft = new PB(O.T), bt = L.bottom, robot = L.animal === 'robot';
+  const bare = !robot && (bt === 'skirt' || bt === 'wrapper' || bt === 'shorts' || L.animal), leg = bare ? L.skin : L.botC, w = 0.175 * b;
+  toyB(th, bt === 'shorts' ? L.botC : leg, 0, -0.22, 0, w, 0.49, 0.19 * b, 0.1);
+  toyB(sh, leg, 0, -0.22, 0, w * 0.96, 0.46, 0.182 * b, 0.1);
+  toyB(ft, L.animal ? L.fur3 || shade(L.skin, 0.8) : L.shoeC, 0, -0.035, -0.035, w + 0.008, 0.085, 0.255, 0.25);
+  if (!L.animal) toyB(ft, '#f4f4f6', 0, -0.07, -0.035, w + 0.016, 0.028, 0.265, 0.2);
+  return [th.geometry(), sh.geometry(), ft.geometry()];
+}
+
 /* ---------- held items (grip at origin, blade toward +Y) ---------- */
 function buildHeld(THREE, name) {
   const pb = new PB(THREE);
@@ -377,24 +465,8 @@ export const HAT3D = Object.keys(HATS);
 export function createKit(THREE) {
   const matCache = {};
   const mat = (key, make) => matCache[key] || (matCache[key] = make());
-  const puppetMat = () => mat('p', () => {
-    try {                                     // cel shading: 3 hard light bands, like a hand-inked cartoon
-      const d = new Uint8Array([120, 120, 120, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
-      const gm = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); gm.minFilter = gm.magFilter = THREE.NearestFilter; gm.generateMipmaps = false; gm.needsUpdate = true;
-      return new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: gm, side: THREE.DoubleSide });
-    } catch (e) { return new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }); }
-  });
-  const inkMat = () => mat('ink', () => new THREE.MeshBasicMaterial({ color: '#1d1626', side: THREE.BackSide }));
-  /** inverted-hull outline: same mesh pushed out along smoothed normals and drawn back-faces only -> thick black cartoon line */
-  const outlineOf = (geo, w) => {
-    const P = geo.attributes.position.array, N = geo.attributes.normal.array, acc = new Map(), key = (k) => Math.round(P[k] * 2000) + ',' + Math.round(P[k + 1] * 2000) + ',' + Math.round(P[k + 2] * 2000);
-    for (let k = 0; k < P.length; k += 3) { const q = key(k); let a = acc.get(q); if (!a) acc.set(q, a = [0, 0, 0]); a[0] += N[k]; a[1] += N[k + 1]; a[2] += N[k + 2]; }
-    const out = new Float32Array(P.length);
-    for (let k = 0; k < P.length; k += 3) { const a = acc.get(key(k)), l = Math.hypot(a[0], a[1], a[2]) || 1; out[k] = P[k] + a[0] / l * w; out[k + 1] = P[k + 1] + a[1] / l * w; out[k + 2] = P[k + 2] + a[2] / l * w; }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
-    g.setIndex(geo.index); return g;
-  };
-  const inked = (geo, w, host) => { const me = new THREE.Mesh(outlineOf(geo, w), inkMat()); me.frustumCulled = false; host.add(me); return me; };
+  const puppetMat = () => mat('p', () => new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 48, specular: 0x2a2a2a, side: THREE.DoubleSide }));
+  const inked = (geo, w, host) => { const none = new THREE.Group(); host.add(none); return none; };   // toy look: no outlines
   const basic = (col) => mat('b' + col, () => new THREE.MeshBasicMaterial({ color: col }));
   const sphere = () => { const g = new PB(THREE).E('#ffffff', 0, 0, 0, 1, 1, 1).geometry(); return g; };
   const SPH = sphere();
@@ -404,33 +476,33 @@ export function createKit(THREE) {
   class Puppet {
     constructor(look, opt = {}) {
       const L = this.look = { ...DEF, ...look }; L.extra = L.extra || []; L.face = L.face || [];
-      const B = BUILD[L.build] || BUILD.normal;
-      const O = this.O = { T: THREE, bulk: B.bulk * (L.bulk || 1), hk: B.hk };
+      const B = BUILD[L.build] || BUILD.normal, toyHK = B.hk * 0.98;
+      const O = this.O = { T: THREE, bulk: B.bulk * (L.bulk || 1), hk: toyHK };
       this.sc = B.sc * (L.size || 1) * (opt.scale || 1);
       this.root = new THREE.Group(); this.roll = new THREE.Group(); this.yaw = new THREE.Group(); this.pivot = new THREE.Group();
       this.root.add(this.roll); this.roll.add(this.yaw); this.yaw.add(this.pivot);
       const j = this.j = {}, mk = (n, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); j[n] = g; return g; };
       const bk = O.bulk;
       const m = puppetMat(); let head = null, rigged = false;
-      if (opt.rig !== false && !L.animal && !globalThis.__TF_NORIG) {
+      if (opt.rig === true && !L.animal) {
         try {
           const armL = buildArm(L, O, 'l'), armR = buildArm(L, O, 'r'), legL = buildLeg(L, O, 'l'), legR = buildLeg(L, O, 'r');
-          this.rig = buildRigged({ THREE, L, O, pivot: this.pivot, j, toonMat: m, inkMat: inkMat(), basic, PB, prim, shade, hex2lin, SPH, boxGeo, H0, LEGK, HK,
+          this.rig = buildRigged({ THREE, L, O, pivot: this.pivot, j, toonMat: m, basic, PB, prim, shade, hex2lin, SPH, boxGeo, H0, LEGK, HK,
             B: { hips: buildHips(L, O), chest: buildChest(L, O), armL, armR, legL, legR, head: { hairBack, hairFront, beardOf, HATS, FACEWEAR } } });
           rigged = true; head = j.headS;
         } catch (err) { console.warn('[toonforge] skeleton build failed, using the simple puppet', err); this.rig = null; for (const k of Object.keys(j)) delete j[k]; while (this.pivot.children.length) this.pivot.remove(this.pivot.children[0]); }
       }
       if (!rigged) {
-      mk('hips', this.pivot, 0, H0, 0); mk('spine', j.hips, 0, 0.06, 0); mk('chest', j.spine, 0, 0.1, 0); mk('neck', j.chest, 0, 0.44, 0); mk('head', j.neck, 0, 0.13, 0);
-      mk('uaL', j.chest, -0.235 * bk, 0.335, 0); mk('uaR', j.chest, 0.235 * bk, 0.335, 0); mk('faL', j.uaL, 0, -0.3, 0); mk('faR', j.uaR, 0, -0.3, 0); mk('hL', j.faL, 0, -0.28, 0); mk('hR', j.faR, 0, -0.28, 0);
+      mk('hips', this.pivot, 0, H0, 0); mk('spine', j.hips, 0, 0.06, 0); mk('chest', j.spine, 0, 0.1, 0); mk('neck', j.chest, 0, 0.44, 0); mk('head', j.neck, 0, 0.15, 0);
+      mk('uaL', j.chest, -0.28 * bk, 0.335, 0); mk('uaR', j.chest, 0.28 * bk, 0.335, 0); mk('faL', j.uaL, 0, -0.3, 0); mk('faR', j.uaR, 0, -0.3, 0); mk('hL', j.faL, 0, -0.28, 0); mk('hR', j.faR, 0, -0.28, 0);
       mk('thL', j.hips, -0.1, -0.02, 0); mk('thR', j.hips, 0.1, -0.02, 0); mk('shL', j.thL, 0, -0.46 * LEGK, 0); mk('shR', j.thR, 0, -0.46 * LEGK, 0); mk('ftL', j.shL, 0, -0.44 * LEGK, 0); mk('ftR', j.shR, 0, -0.44 * LEGK, 0);
       this.parts = {};
       const add = (n, geo, ow = 0.011) => { const me = new THREE.Mesh(geo, m); me.frustumCulled = false; j[n].add(me); this.parts[n] = me; me.userData.ink = inked(geo, ow, j[n]); return me; };
-      add('hips', buildHips(L, O)); add('chest', buildChest(L, O));
-      head = add('head', buildHead(L, O), 0.0085); head.scale.setScalar(O.hk); head.userData.ink.scale.setScalar(O.hk);
-      const aR = buildArm(L, O, 'r'), aL = buildArm(L, O, 'l'); add('uaR', aR[0]); add('faR', aR[1]); add('hR', aR[2]).scale.setScalar(1.3); this.parts.hR.userData.ink.scale.setScalar(1.3); add('uaL', aL[0]); add('faL', aL[1]); add('hL', aL[2]).scale.setScalar(1.3); this.parts.hL.userData.ink.scale.setScalar(1.3);
-      const lR = buildLeg(L, O, 'r'), lL = buildLeg(L, O, 'l'); add('thR', lR[0]); add('shR', lR[1]); add('ftR', lR[2]); add('thL', lL[0]); add('shL', lL[1]); add('ftL', lL[2]);
-      for (const n of ['thL', 'thR', 'shL', 'shR']) { this.parts[n].scale.y = LEGK; this.parts[n].userData.ink.scale.y = LEGK; }
+      add('hips', toyHips(L, O)); add('chest', toyChest(L, O));
+      head = add('head', toyHead(L, O)); head.scale.setScalar(O.hk);
+      const aR = toyArm(L, O, 'r'), aL = toyArm(L, O, 'l'); add('uaR', aR[0]); add('faR', aR[1]); add('hR', aR[2]); add('uaL', aL[0]); add('faL', aL[1]); add('hL', aL[2]);
+      const lR = toyLeg(L, O), lL = toyLeg(L, O); add('thR', lR[0]); add('shR', lR[1]); add('ftR', lR[2]); add('thL', lL[0]); add('shL', lL[1]); add('ftL', lL[2]);
+      for (const n of ['thL', 'thR', 'shL', 'shR']) { this.parts[n].scale.y = LEGK; }
       }
       if (L.cape) { const cg = new PB(THREE).B(L.cape, 0, -0.38, 0, 0.42 * bk, 0.84, 0.03).B(shade(L.cape, 0.7), 0, 0.0, 0.0, 0.46 * bk, 0.05, 0.06); this.cape = new THREE.Mesh(cg.geometry(), m); this.cape.position.set(0, 0.42, 0.16 * bk); this.cape.frustumCulled = false; j.chest.add(this.cape); }
       if (L.glass) { const gm = new THREE.Mesh(SPH, mat('glass', () => new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.28, depthWrite: false }))); gm.scale.setScalar(0.155); gm.position.set(0, 0.0, 0); head.add(gm); this.glass = gm; const ring = new THREE.Mesh(new PB(THREE).Y('#e9edf3', 0, -0.13, 0, 0.1, 0.04, 0.1).geometry(), m); head.add(ring); }
@@ -452,7 +524,7 @@ export function createKit(THREE) {
         const lid = new THREE.Mesh(boxGeo, basic('#2a1a10')); lid.scale.set(0.06, 0.009, 0.014); lid.position.set(0, 0, -0.01); lid.visible = false; g.add(lid);
         const hl = new THREE.Mesh(SPH, basic('#ffffff')); hl.scale.set(0.0085, 0.0095, 0.004); hl.position.set(0.007, 0.011, -0.0235); g.add(hl); pu.userData.hl = hl;
         const h2 = new THREE.Mesh(SPH, basic('#ffffff')); h2.scale.setScalar(0.0038); h2.position.set(-0.007, -0.009, -0.0235); g.add(h2); pu.userData.h2 = h2;
-        F.eyes.push(g); F.pupils.push(pu); F.lids.push(lid); g.userData = { w, s, pu, lid };
+        g.scale.setScalar(0.78); F.eyes.push(g); F.pupils.push(pu); F.lids.push(lid); g.userData = { w, s, pu, lid };
         const br = new THREE.Mesh(boxGeo, basic(L.animal === 'alien' || robot ? '#00000000' : shade(L.hairC && L.hair !== 'none' ? L.hairC : '#3a2a20', 1)));
         br.scale.set(0.062, 0.014, 0.014); br.position.set(s * ex, ey + 0.066, ez - 0.006); br.visible = !(robot || L.animal === 'alien'); head.add(br); F.brows.push(br);
       }
