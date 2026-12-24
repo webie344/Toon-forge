@@ -207,6 +207,7 @@
           <div class="music-row">
             <select id="musicSel" aria-label="Music mood">
               <option value="auto">Auto (AI picks)</option>
+              <option value="blocky">Toy game (bouncy)</option>
               <option value="upbeat">Upbeat</option>
               <option value="playful">Playful</option>
               <option value="calm">Calm</option>
@@ -271,9 +272,9 @@
           <button class="btn soft" id="btnPlay" type="button"><svg><use href="#i-play"/></svg> Preview</button>
           <button class="btn soft" id="btnStop" type="button" disabled><svg><use href="#i-stop"/></svg> Stop</button>
           <div class="progress" aria-hidden="true"><i id="progressBar"></i></div>
-          <a class="btn soft" id="btnDownloadVideo" hidden download><svg><use href="#i-download"/></svg> Video</a>
-          <button class="btn soft" id="btnShareVideo" type="button" hidden>Share…</button>
+                    <button class="btn soft" id="btnShareVideo" type="button" hidden>Share…</button>
         </div>
+        <a class="btn primary wide" id="btnDownloadVideo" hidden download style="display:flex;justify-content:center;margin:10px 0"><svg width="18" height="18"><use href="#i-download"/></svg> Download video</a>
 
         <p class="voice-status" id="voiceStatus" hidden></p>
 

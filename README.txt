@@ -161,3 +161,5 @@ v17 - toy-block look and narrated tall tales
 - Not tested with real WebGL, a real Groq key or real voices.
 
 v18 - real 3D backgrounds (set3d.js) for farm, city, market, forest, desert, snow, pitch, arena, classroom, office, kitchen, studio: perspective depth, haze, soft shadows. Not tested with real WebGL.
+
+v19 - captions follow the voice; full-width Download video button; game-style sounds and "blocky" music; lighter 3D backgrounds (no shadows).

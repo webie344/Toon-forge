@@ -860,6 +860,8 @@ async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
   catch { throw new Error('Groq sent back audio this browser could not decode.'); }
 }
 
+const VOICE_RATE = 1.1;    // a touch quicker, like short-video narration
+
 /* ---- Audio graph (what we hear AND what gets recorded) ---- */
 const audio = {
   ctx: null, out: null, dest: null, analyser: null, music: null, sfx: null, data: null, sources: new Set(),
@@ -884,10 +886,10 @@ const audio = {
   decode(buf) { return this.ctx.decodeAudioData(buf); },
   play(buffer) {
     const s = this.ctx.createBufferSource();
-    s.buffer = buffer; s.connect(this.out); s.start();
-    this.music?.duck(buffer.duration);
+    s.buffer = buffer; s.playbackRate.value = VOICE_RATE; s.connect(this.out); s.start();
+    this.music?.duck(buffer.duration / VOICE_RATE);
     this.sources.add(s); s.onended = () => this.sources.delete(s);
-    return buffer.duration;
+    return buffer.duration / VOICE_RATE;
   },
   // 0..1 loudness right now; moves the speaker's mouth
   level() {
@@ -1477,7 +1479,8 @@ function showDownload(blob, script, raw) {
   state.videoBlob = blob; state.videoUrl = URL.createObjectURL(blob);
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', dl = $('#btnDownloadVideo');
   dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false;
-  dl.lastChild.textContent = raw ? ' Video (raw)' : ' Video';
+  dl.lastChild.textContent = raw ? ' Download video (raw)' : ' Download video';
+  dl.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
   const sh = $('#btnShareVideo'); if (sh) sh.hidden = !(navigator.canShare && ext === 'mp4' && !raw);
 }
 
@@ -1486,7 +1489,7 @@ async function produce({ record, override = null }) {
   audio.ensure();
   setBusy(true);
   setProgress(0);
-  clearVideo();
+  if (record) clearVideo();
   setVoiceStatus('');
   let recorder = null;
   try {
@@ -1502,15 +1505,14 @@ async function produce({ record, override = null }) {
     const voice = makeVoice(prep);
     reportVoices(prep);
     if (record && prep.total && prep.failed) {
-      const go = confirm(`The voices failed, so this video would be silent.\n\n${prep.reason}\n\nRecord it anyway?`);
-      if (!go) { toast('Cancelled. Fix the voice problem in Settings (try "Test voice"), then try again.', 'info', 7000); return; }
+      toast(`The voices failed, so this video has music and captions only. ${prep.reason}`, 'info', 9000);   // no pop-up: some phone browsers block them and nothing got recorded
     }
 
     // record
     setBusy(true, { canStop: true });
     if (record) recorder = startRecording($('#stage'));
     setStatus(record ? 'Recording…' : 'Playing preview…', { rec: record });
-    const mood = state.music === 'auto' ? (script.music || 'upbeat') : state.music;
+    const mood = state.music === 'auto' ? (['dramatic', 'calm', 'none'].includes(script.music) ? script.music : 'blocky') : state.music;
     if (mood !== 'none') audio.music.start(mood, musicGain());
     const ok = await stage.run(script, voice, (f) => setProgress(0.25 + f * 0.75));
     if (ok && mood !== 'none') { audio.music.stop(0.6); await new Promise((r) => setTimeout(r, 650)); }

@@ -1,9 +1,10 @@
 /* Toonforge background music: generated live with WebAudio (no files, no licences).
    It plays through the same audio graph that gets recorded into the video. */
-export const MOODS = ['upbeat', 'playful', 'calm', 'dramatic'];
+export const MOODS = ['blocky', 'upbeat', 'playful', 'calm', 'dramatic'];
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 const MAJ = [0, 4, 7], MIN = [0, 3, 7];
 const SONGS = {
+  blocky:   { bpm: 132, key: 48, prog: [[0, MAJ], [9, MIN], [5, MAJ], [7, MAJ]] },
   upbeat:   { bpm: 120, key: 48, prog: [[0, MAJ], [7, MAJ], [9, MIN], [5, MAJ]] },
   playful:  { bpm: 108, key: 55, prog: [[0, MAJ], [5, MAJ], [0, MAJ], [7, MAJ]] },
   calm:     { bpm: 72,  key: 45, prog: [[0, MIN], [8, MAJ], [3, MAJ], [10, MAJ]] },
@@ -86,10 +87,18 @@ export class Music {
     const s = this.song, st = step % 16, bar = Math.floor(step / 16), [root, q] = s.prog[bar % s.prog.length];
     const base = s.key + root, notes = q.map((i) => base + i), beat = this.stepDur * 4;
     if (st === 0) {
-      const pv = { upbeat: [0.05, 1400], playful: [0.035, 1100], calm: [0.07, 700], dramatic: [0.07, 520] }[this.mood];
+      const pv = { blocky: [0.012, 900], upbeat: [0.05, 1400], playful: [0.035, 1100], calm: [0.07, 700], dramatic: [0.07, 520] }[this.mood];
       this.pad(notes.map((n) => mtof(n + (this.mood === 'dramatic' ? 0 : 12))), t, beat * 4, pv[0], pv[1]);
     }
-    if (this.mood === 'upbeat') {
+    if (this.mood === 'blocky') {   // bouncy toy-game tune: wooden mallets, hopping bass, claps; the tune changes every 4 bars
+      const tune = [[0, -1, 2, -1, 4, -1, 2, 3, -1, 4, -1, 5, 4, -1, 2, -1], [4, -1, -1, 5, -1, 4, 2, -1, 0, -1, 2, -1, 3, 2, 0, -1]][Math.floor(bar / 4) % 2], k = tune[st];
+      if (k >= 0) { const n = [...notes, ...notes.map((x) => x + 12)][k] + 24; this.tone(mtof(n), t, 0.17, { type: 'sine', vol: 0.24, a: 0.002 }); this.tone(mtof(n) * 4, t, 0.04, { type: 'sine', vol: 0.06, a: 0.001 }); }
+      if (st % 4 === 0) this.tone(mtof(base - 12 + (st % 8 ? 7 : 0)), t, 0.16, { type: 'square', vol: 0.16, lp: 500 });
+      if (st % 4 === 2) this.tone(mtof(notes[1] + 12), t, 0.07, { type: 'triangle', vol: 0.1 });
+      if (st === 0 || st === 8) this.kick(t, 0.32);
+      if (st === 4 || st === 12) { this.noise(t, 0.05, { vol: 0.12, bp: 1500 }); this.noise(t + 0.012, 0.07, { vol: 0.1, bp: 1900 }); }
+      if (st % 2) this.noise(t, 0.018, { vol: 0.03, hp: 9000 });
+    } else if (this.mood === 'upbeat') {
       if (st % 4 === 0) this.kick(t, 0.45);
       if (st === 4 || st === 12) this.noise(t, 0.12, { vol: 0.18, bp: 1800 });
       if (st % 4 === 2) this.noise(t, 0.05, { vol: 0.07, hp: 7000 });
@@ -148,6 +157,10 @@ export class Sfx {
   play(kind) {
     const { ctx } = this, t = ctx.currentTime + 0.01;
     if (kind === 'whoosh') this.nz(t, 0.4, 350, 2800, 0.5);
+    else if (kind === 'oof') { this.vox(260, 120, t, 0.16, 0.9, 520, 900); this.tone(180, 90, t, 0.12, 0.35, 'triangle'); }        // original toy grunt
+    else if (kind === 'click') { this.tone(1300, 700, t, 0.035, 0.35, 'triangle'); this.nz(t, 0.02, 3500, 3500, 0.15, 'highpass'); }
+    else if (kind === 'coin') { this.tone(988, 988, t, 0.08, 0.28, 'square'); this.tone(1319, 1319, t + 0.08, 0.3, 0.28, 'square'); }
+    else if (kind === 'step') { this.tone(240, 120, t, 0.05, 0.3, 'triangle'); this.nz(t, 0.03, 1200, 700, 0.18); }
     else if (kind === 'pop') this.tone(380, 820, t, 0.1, 0.5);
     else if (kind === 'ding' || kind === 'bell') { this.tone(880, 880, t, 0.7, 0.28); this.tone(1318, 1318, t + 0.02, 0.6, 0.18); }
     else if (kind === 'thud') this.tone(130, 38, t, 0.24, 0.9);
@@ -180,6 +193,6 @@ export class Sfx {
   }
 }
 
-export const SFX_NAMES = ['boing','bonk','vineboom','scratch','wahwah','buzzer','crickets','drumroll','kaching','levelup','heartbeat','censor','bruh','sting','tada','slide','slideup','gasp','punch','splat','clock','laugh','cheer','whoosh','pop','ding','thud','sparkle'];
+export const SFX_NAMES = ['boing','bonk','vineboom','scratch','wahwah','buzzer','crickets','drumroll','kaching','levelup','heartbeat','censor','bruh','sting','tada','slide','slideup','gasp','punch','splat','clock','laugh','cheer','whoosh','pop','ding','thud','sparkle','oof','click','coin','step'];
 /** which sounds belong AFTER the line (punchline stingers) rather than at its start */
 export const SFX_AFTER = new Set(['vineboom','scratch','wahwah','buzzer','crickets','bruh','sting','tada','kaching','levelup','ding','laugh','cheer','censor','heartbeat','drumroll','slide','bonk']);

@@ -231,6 +231,10 @@ export class Stage {
 
   /** sound effects for a beat: the script's own "sfx" (punchlines land after the line) plus small automatic ones for jumps, hits and falls */
   beatSfx(beat, a, speech) {
+    if (beat.reaction) this.later(0.36, () => this.sfx('oof'));
+    if (beat.action === 'fall' || beat.action === 'hit') this.later(0.2, () => this.sfx('oof'));
+    if (a.move) for (let s = 0.15; s < a.move.dur; s += 0.28) this.later(s, () => this.sfx('step'));
+    if (!beat.sfx && beat.action !== 'jump') this.later(0.02, () => this.sfx('click'));
     if (beat.sfx) this.later(beat.line && SFX_AFTER.has(beat.sfx) ? speech + 0.14 : 0.08, () => this.sfx(beat.sfx));
     else if (beat.action === 'jump') this.later(0.12, () => this.sfx('boing'));
     else if (beat.action === 'punch') this.later(0.34, () => this.sfx('punch'));
@@ -763,7 +767,7 @@ export class Stage {
   /** one big word at a time, popping in as it is spoken */
   drawWord(line) {
     const { ctx, W, H } = this, words = line.text.split(/\s+/).filter(Boolean); if (!words.length) return;
-    const weight = words.map((w) => w.length + 2), total = weight.reduce((a, b) => a + b, 0), el = this.time - line.t0, dur = Math.max(0.3, line.dur);
+    const weight = words.map((w) => w.length + 2), total = weight.reduce((a, b) => a + b, 0), el = performance.now() / 1000 - line.t0 + 0.08, dur = Math.max(0.3, line.dur);
     if (el > dur + 0.35) return;
     let at = 0, i = 0; while (i < words.length - 1 && el >= ((at + weight[i]) / total) * dur) at += weight[i++];
     const age = el - (at / total) * dur, pop = 0.72 + 0.28 * Math.min(1, age / 0.09), size = Math.round(Math.min(W, H) * 0.105);
@@ -994,11 +998,11 @@ export class Stage {
     const pz = beat.pause != null ? +beat.pause : (this.cine.on && beat.line && (/^\s*(hmm|well|um|uh|but|so)\b|\.\.\.|…/i.test(beat.line) || ['sad', 'worried', 'curious', 'sly', 'scared', 'nervous'].includes(emo)) ? 0.32 : 0);
     if (pz > 0 && !moveTime) await this.sleep(Math.min(pz, 1.5));
     if (beat.line) {
-      this.overlay.line = { text: beat.line, t0: this.time, dur: estimate(beat.line) };
+      this.overlay.line = { text: beat.line, t0: performance.now() / 1000, dur: estimate(beat.line) };
       const buf = voice.buffers.get(key);
-      if (buf) { speech = voice.play(buf); a.speaking = true; }
+      if (buf) { speech = voice.play(buf); a.speaking = true; const [from, to] = spoken(buf, speech); this.overlay.line.t0 = performance.now() / 1000 + from; this.overlay.line.dur = to - from; this.overlay.line.timed = true; }
       else { speech = voice.fallback(beat.line, a.id); voice.silent++; a.speaking = false; }
-      this.overlay.line.dur = speech || 1.5;
+      if (!this.overlay.line.timed) this.overlay.line.dur = speech || 1.5;
       if (beat.vo) { a.speaking = false; a.line = null; }
       else { a.line = { text: beat.line, t0: this.time, dur: speech || 1.5 }; this.speaker = a; a.fakeMouth = !buf; if (!buf) a.speaking = true; }
     }
@@ -1074,6 +1078,7 @@ export class Stage {
           await this.sleep(kind === 'dissolve' ? 0.02 : dur / 2); this.setupScene(sc); await this.sleep(kind === 'dissolve' ? dur : dur / 2);
         }
       }
+      if (si) this.sfx('pop');
       await this.sleep(si ? 0.2 : 0.05);
       const sceneT0 = this.time;
       for (let bi = 0; bi < sc.beats.length; bi++) {
@@ -1095,4 +1100,11 @@ export class Stage {
   }
 }
 
-function estimate(text) { return Math.max(1.3, text.trim().split(/\s+/).length * 0.4); }
+function estimate(text) { return Math.max(0.9, text.trim().split(/\s+/).length * 0.3); }
+/** where the speech starts and ends inside a voice clip (voice files often begin and end with silence) */
+function spoken(buf, played) {
+  if (!buf.getChannelData) return [0, played];
+  const d = buf.getChannelData(0), n = d.length; let a = 0, b = n - 1;
+  while (a < n - 1 && Math.abs(d[a]) < 0.02) a += 16; while (b > a && Math.abs(d[b]) < 0.02) b -= 16;
+  const k = played / n; return b > a ? [a * k, b * k] : [0, played];
+}

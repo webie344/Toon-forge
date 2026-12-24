@@ -70,7 +70,7 @@ export class Cast3D {
         for (const [pb, casts] of [[built.flat, false], [built.cast, true]]) {
           if (!pb.v) continue; pb.three = T; const m = new T.Mesh(pb.geometry(), mat); m.frustumCulled = false; m.castShadow = casts; m.receiveShadow = true; scene.add(m);
         }
-        if (sun.shadow && this.renderer.shadowMap) {
+        if (globalThis.__TF_SHADOWS && sun.shadow && this.renderer.shadowMap) {
           this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = T.PCFSoftShadowMap; sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0008;
           const c = sun.shadow.camera; c.left = -1900; c.right = 1900; c.top = 1900; c.bottom = -1900; c.near = 100; c.far = 6000; c.updateProjectionMatrix();
         }

@@ -41,7 +41,7 @@ export function buildSet(name, W, D) {
   const cyl = (col, x, y, z, r, h) => pb.add(prim('y'), col, x, y, z, r, h, r);
   const cone = (col, x, y, z, r, h) => pb.add(prim('k'), col, x, y, z, r, h, r);
   const ground = (col, z0 = -5200, z1 = D * 0.8) => box(col, 0, -30, (z0 + z1) / 2, 14000, 60, z1 - z0, null, flat);
-  const flecks = (cols, count, w, t, h, z0 = -900, z1 = D * 0.45) => { for (let k = 0; k < count; k++) { const z = R(z0, z1); box(pick(cols), X(R(-1.3, 1.3), z), h / 2 + 0.5, z, R(w * 0.5, w * 1.5), h, t, [0, R(0, 3.14), 0], flat); } };
+  const flecks = (cols, count, w, t, h, z0 = -900, z1 = D * 0.45) => { for (let k = 0; k < count * 0.55; k++) { const z = R(z0, z1); box(pick(cols), X(R(-1.3, 1.3), z), h / 2 + 0.5, z, R(w * 0.5, w * 1.5), h, t, [0, R(0, 3.14), 0], flat); } };
   const cloud = (x, y, z, s) => { for (let k = 0; k < 6; k++) ball('#ffffff', x + (k - 2.5) * s * 0.7, y + R(-0.2, 0.5) * s, z + R(-1, 1) * s * 0.3, s * R(0.6, 1.1), s * R(0.45, 0.75), flat); };
   const tree = (x, z, s) => { cyl('#7a4a26', x, 55 * s, z, 22 * s, 110 * s); for (const [dx, dy, r] of [[0, 170, 85], [-55, 130, 62], [55, 135, 60], [0, 230, 55]]) ball(pick(['#3fae3f', '#57c246', '#2f9a3c']), x + dx * s, dy * s, z + R(-20, 20), r * s); };
   const pine = (x, z, s, snow) => { cyl('#6b4022', x, 35 * s, z, 16 * s, 70 * s); for (let k = 0; k < 3; k++) { cone(snow && k === 2 ? '#ffffff' : ['#1f6b3a', '#27804a', '#2f9457'][k], x, (110 + k * 75) * s, z, (100 - k * 22) * s, 130 * s); } };
