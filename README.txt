@@ -168,3 +168,7 @@ v20: Cloud save fixed (script stored as text, so Firestore no longer rejects it)
 you can choose your own music file (kept on this device). Messages now point to "Create video".
 
 v21: Sound effects are now clips from SFX Kit by Wyzowl (CC0), packed in sfxpack.js. No click on every line.
+
+v22: The page refreshes itself after an update. For each new release, change the number in version.txt, in the
+auto-update script in index.html, and in the "Version N" text.
+Also v22: "Smooth recording" draws 30 frames a second with a lighter 3D picture and no blur/grade while recording.

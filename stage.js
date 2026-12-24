@@ -69,6 +69,13 @@ export class Stage {
     this.setupScene(this.scene);
   }
 
+  /** lighter drawing while recording, so a phone does not drop frames into the video */
+  setLight(on) {
+    this.light = !!on;
+    const r = this.c3?.renderer;
+    if (r?.setPixelRatio) { r.setPixelRatio(on ? 0.75 : 1); this.c3.resize(this.W, this.H); }
+  }
+
   /* ----- setup ----- */
   setImages(map) { this.images = map; }
   set3D(c3) { this.c3 = c3; }
@@ -249,6 +256,7 @@ export class Stage {
   loop(now) {
     if (!this.active) return;
     requestAnimationFrame(this.loop);
+    if (this.light && now - this.last < 30) return;          // recording on a phone: a steady 30 frames a second
     const dt = Math.min((now - this.last) / 1000, 0.1); this.last = now;
     this.frame(dt);
   }
@@ -313,7 +321,7 @@ export class Stage {
     this.drawWorld(v);
     ctx.restore();
     if (filt) { this.ctx = main; main.clearRect(0, 0, W, H); applyStyle(main, this.wc, W, H, this.style, this.time); }
-    if (this.cine.on && !this.presenter) this.postTool.apply(main, W, H, this.lookId, this.time, this.cine.amt, this.barPx);
+    if (this.cine.on && !this.presenter && !this.light) this.postTool.apply(main, W, H, this.lookId, this.time, this.cine.amt, this.barPx);
     const free = this.boardRect ? (this.boardRect.x > W / 2 ? [0, this.boardRect.x - 30] : [this.boardRect.x + this.boardRect.w + 30, W]) : [0, W];
     if (this.presenter) {
       this.cards.forEach((c) => {
@@ -408,7 +416,7 @@ export class Stage {
 
   drawWorld(v) {
     const main = this.ctx, { W, H } = this, sc = this.scene, fmtK = W / 1280;
-    const dofPx = this.cine.on && !this.presenter ? this.dof : 0;     // background blur in pixels
+    const dofPx = this.cine.on && !this.presenter && !this.light ? this.dof : 0;     // background blur in pixels
     const props = this.presenter ? [] : this.props || [];
     const sprites = this.presenter ? [] : sc?.sprites || [];
 

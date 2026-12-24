@@ -144,7 +144,7 @@ export class Blur {
     const ds = px > 7 ? 4 : px > 3 ? 3 : 2, sw = Math.ceil(W / ds), sh = Math.ceil(H / ds), pad = Math.ceil(px / ds * 2.2) + 2;
     const a = this._c('a', sw + pad * 2, sh + pad * 2), ac = a.getContext('2d');
     ac.setTransform(1, 0, 0, 1, 0, 0); ac.clearRect(0, 0, a.width, a.height); ac.imageSmoothingEnabled = true; ac.imageSmoothingQuality = 'high';
-    ac.drawImage(src, 0, 0, W, H, pad, pad, sw, sh);
+    ac.drawImage(src, 0, 0, src.width || W, src.height || H, pad, pad, sw, sh);
     // replicate the edge pixels into the padding so the blur does not darken the borders
     ac.drawImage(a, pad, pad, 1, sh, 0, pad, pad, sh); ac.drawImage(a, pad + sw - 1, pad, 1, sh, pad + sw, pad, pad, sh);
     ac.drawImage(a, 0, pad, a.width, 1, 0, 0, a.width, pad); ac.drawImage(a, 0, pad + sh - 1, a.width, 1, 0, pad + sh, a.width, pad);

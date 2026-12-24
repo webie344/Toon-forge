@@ -1558,6 +1558,7 @@ async function produce({ record, override = null }) {
 
     // record
     setBusy(true, { canStop: true });
+    stage.setLight(record && $('#smoothRec').checked);
     if (record) recorder = startRecording($('#stage'));
     setStatus(record ? 'Recording…' : 'Playing preview…', { rec: record });
     const mood = state.music === 'auto' ? (['dramatic', 'calm', 'none'].includes(script.music) ? script.music : 'blocky') : state.music;
@@ -1599,6 +1600,7 @@ async function produce({ record, override = null }) {
     toast(e.message || 'Something went wrong.', 'error', 8000);
     try { const b = await recorder?.stop(); if (b && b.size > 2000 && !state.videoBlob) { showDownload(b, state.script || { title: 'cartoon' }, true); toast('Something went wrong, but what was recorded so far can be downloaded.', 'info', 7000); } } catch { /* */ }
   } finally {
+    stage.setLight(false);
     audio.stopAll();
     setStatus(''); setProgress(0); setBusy(false);
   }

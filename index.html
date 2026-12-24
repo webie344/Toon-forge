@@ -252,6 +252,8 @@
           </ul>
         </details>
 
+        <label class="hint" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="smoothRec" checked> Smooth recording (less blur and effects, fewer lags)</label>
+
         <div class="actions">
           <button class="btn ghost" id="btnPrompt" type="button"><svg><use href="#i-spark"/></svg> Generate prompt</button>
           <button class="btn primary" id="btnCreate" type="button"><svg><use href="#i-film"/></svg> Create video</button>
@@ -277,7 +279,7 @@
                     <button class="btn soft" id="btnShareVideo" type="button" hidden>Share…</button>
         </div>
         <a class="btn primary wide" id="btnDownloadVideo" hidden download style="display:flex;justify-content:center;margin:10px 0"><svg width="18" height="18"><use href="#i-download"/></svg> Download video</a>
-        <p class="hint" style="text-align:center">The download button appears here after <b>Create video</b> finishes. Version 7.</p>
+        <p class="hint" style="text-align:center">The download button appears here after <b>Create video</b> finishes. Version 8.</p>
 
         <p class="voice-status" id="voiceStatus" hidden></p>
 
@@ -396,6 +398,19 @@
 
 <div id="toasts" aria-live="polite"></div>
 
+<script>
+// Auto-update: when version.txt differs from this page's version, re-download every file past the cache and reload once.
+(async () => {
+  const mine = '8', files = ['./', 'index.html', 'anatomy.js', 'app.js', 'board.js', 'cards.js', 'cast.js', 'cast3d.js', 'choreo.js', 'cinema.js', 'custom.js', 'formats.js', 'fx.js', 'house.js', 'icons.js', 'mp4fix.js', 'music.js', 'objects.js', 'places.js', 'puppet3d.js', 'ref.js', 'rig.js', 'set3d.js', 'sfxpack.js', 'stage.js', 'style.css', 'styles.js', 'vehicles.js', 'videoprompt.js', 'voices.js', 'world3d.js'];
+  try {
+    const latest = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (!/^\d+$/.test(latest) || latest === mine || sessionStorage.getItem('tf.updated') === latest) return;
+    sessionStorage.setItem('tf.updated', latest);
+    await Promise.all(files.map((f) => fetch(f, { cache: 'reload' })));
+    location.reload();
+  } catch { /* offline: keep running what we have */ }
+})();
+</script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module" src="app.js"></script>
 </body>
