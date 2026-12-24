@@ -1,3 +1,4 @@
+import { CLIPS, LAYERS } from './sfxpack.js';
 /* Toonforge background music: generated live with WebAudio (no files, no licences).
    It plays through the same audio graph that gets recorded into the video. */
 export const MOODS = ['blocky', 'upbeat', 'playful', 'calm', 'dramatic'];
@@ -34,8 +35,20 @@ export class Music {
     this.timer = setInterval(() => this.tick(), 30);
   }
 
+  /** Loops the user's own track. */
+  startTrack(buffer, vol = 0.2) {
+    this.stop(0, true);
+    const { ctx } = this, s = ctx.createBufferSource();
+    this.vol = vol; s.buffer = buffer; s.loop = true; s.connect(this.bus);
+    this.bus.gain.cancelScheduledValues(ctx.currentTime);
+    this.bus.gain.setValueAtTime(0.0001, ctx.currentTime);
+    this.bus.gain.linearRampToValueAtTime(vol, ctx.currentTime + 0.4);
+    s.start(); this.src = s;
+  }
+
   stop(fade = 0.6, instant = false) {
     const { ctx } = this;
+    if (this.src) { try { this.src.stop(ctx.currentTime + (instant ? 0 : Math.max(0, fade))); } catch { /* */ } this.src = null; }
     if (this.timer) { clearInterval(this.timer); this.timer = null; }
     this.bus.gain.cancelScheduledValues(ctx.currentTime);
     if (instant || fade <= 0) { this.bus.gain.setValueAtTime(0, ctx.currentTime); return; }
@@ -45,7 +58,7 @@ export class Music {
 
   /** Lowers the music while someone speaks. */
   duck(seconds) {
-    if (!this.timer) return;
+    if (!this.timer && !this.src) return;
     const { ctx } = this, t = ctx.currentTime;
     this.bus.gain.cancelScheduledValues(t);
     this.bus.gain.setTargetAtTime(this.vol * 0.38, t, 0.06);
@@ -131,6 +144,11 @@ export class Sfx {
   constructor(ctx, outs) {
     this.ctx = ctx; this.bus = ctx.createGain(); this.bus.gain.value = 0.55;
     outs.forEach((o) => this.bus.connect(o));
+    this.clips = {};
+    for (const [name, b64] of Object.entries(CLIPS)) {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      ctx.decodeAudioData(bytes.buffer).then((buf) => { this.clips[name] = buf; }).catch((e) => console.warn(name, e));
+    }
     const n = ctx.sampleRate; this.noise = ctx.createBuffer(1, n, ctx.sampleRate);
     const d = this.noise.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
   }
@@ -156,6 +174,14 @@ export class Sfx {
   }
   play(kind) {
     const { ctx } = this, t = ctx.currentTime + 0.01;
+    const layers = LAYERS[kind === 'bell' ? 'ding' : kind];
+    if (layers && layers.every(([n]) => this.clips[n])) {      // the real clips; the tones below are only a fallback
+      for (const [n, delay, gain] of layers) {
+        const s = ctx.createBufferSource(), g = ctx.createGain();
+        s.buffer = this.clips[n]; g.gain.value = gain; s.connect(g); g.connect(this.bus); s.start(t + delay);
+      }
+      return;
+    }
     if (kind === 'whoosh') this.nz(t, 0.4, 350, 2800, 0.5);
     else if (kind === 'oof') { this.vox(260, 120, t, 0.16, 0.9, 520, 900); this.tone(180, 90, t, 0.12, 0.35, 'triangle'); }        // original toy grunt
     else if (kind === 'click') { this.tone(1300, 700, t, 0.035, 0.35, 'triangle'); this.nz(t, 0.02, 3500, 3500, 0.15, 'highpass'); }

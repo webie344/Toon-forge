@@ -163,3 +163,8 @@ v17 - toy-block look and narrated tall tales
 v18 - real 3D backgrounds (set3d.js) for farm, city, market, forest, desert, snow, pitch, arena, classroom, office, kitchen, studio: perspective depth, haze, soft shadows. Not tested with real WebGL.
 
 v19 - captions follow the voice; full-width Download video button; game-style sounds and "blocky" music; lighter 3D backgrounds (no shadows).
+
+v20: Cloud save fixed (script stored as text, so Firestore no longer rejects it). Music is off by default;
+you can choose your own music file (kept on this device). Messages now point to "Create video".
+
+v21: Sound effects are now clips from SFX Kit by Wyzowl (CC0), packed in sfxpack.js. No click on every line.

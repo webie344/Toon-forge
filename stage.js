@@ -234,7 +234,6 @@ export class Stage {
     if (beat.reaction) this.later(0.36, () => this.sfx('oof'));
     if (beat.action === 'fall' || beat.action === 'hit') this.later(0.2, () => this.sfx('oof'));
     if (a.move) for (let s = 0.15; s < a.move.dur; s += 0.28) this.later(s, () => this.sfx('step'));
-    if (!beat.sfx && beat.action !== 'jump') this.later(0.02, () => this.sfx('click'));
     if (beat.sfx) this.later(beat.line && SFX_AFTER.has(beat.sfx) ? speech + 0.14 : 0.08, () => this.sfx(beat.sfx));
     else if (beat.action === 'jump') this.later(0.12, () => this.sfx('boing'));
     else if (beat.action === 'punch') this.later(0.34, () => this.sfx('punch'));

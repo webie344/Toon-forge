@@ -585,11 +585,15 @@ const state = {
   user: null, authReady: false, projects: [], projectId: null,
   look: 'auto', ref: null, refMode: 'exact', seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
-  voices: {}, voiceEnergy: 'lively', music: 'auto', musicVol: 0.5, format: 'youtube', endCard: true, endHandle: '', cine: 'on', grade: 'auto', bars: false,
+  voices: {}, voiceEnergy: 'lively', music: 'none', musicVol: 0.5, format: 'youtube', endCard: true, endHandle: '', cine: 'on', grade: 'auto', bars: false,
 };
 const PREFS_KEY = 'toonforge.prefs.v1';
-try { Object.assign(state, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}')); } catch { /* */ }
-const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle, cine: state.cine, grade: state.grade, bars: state.bars })); } catch { /* */ } };
+try {
+  const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+  if (!saved.musicV2) delete saved.music;   // music now starts switched off
+  Object.assign(state, saved);
+} catch { /* */ }
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicV2: true, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle, cine: state.cine, grade: state.grade, bars: state.bars })); } catch { /* */ } };
 const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
 const musicGain = () => 0.08 + state.musicVol * 0.45;
@@ -682,7 +686,7 @@ const backend = {
       const { fs, db } = this.fb;
       const q = fs.query(fs.collection(db, 'users', state.user.uid, 'projects'), fs.orderBy('createdAt', 'desc'));
       this._unsub = fs.onSnapshot(q,
-        (snap) => cb(snap.docs.map((d) => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))),
+        (snap) => cb(snap.docs.map((d) => this._unpack({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))),
         (err) => { console.error(err); toast(`Could not load your library: ${err.message}`, 'error', 7000); });
     } else {
       cb(this._localList());
@@ -697,10 +701,20 @@ const backend = {
     if (this._projCb) this._projCb(this._localList());
   },
 
+  // Firestore refuses undefined values and lists inside lists, so the script is stored as text
+  _pack(data) {
+    const { script, ...rest } = data, out = JSON.parse(JSON.stringify(rest));
+    if (script) out.scriptJson = JSON.stringify(script);
+    return out;
+  },
+  _unpack(p) {
+    if (p.scriptJson) { try { p.script = JSON.parse(p.scriptJson); } catch { /* */ } }
+    return p;
+  },
   async createProject(data) {
     if (this.mode === 'firebase') {
       const { fs, db } = this.fb;
-      const ref = await fs.addDoc(fs.collection(db, 'users', state.user.uid, 'projects'), { ...data, createdAt: fs.serverTimestamp() });
+      const ref = await fs.addDoc(fs.collection(db, 'users', state.user.uid, 'projects'), { ...this._pack(data), createdAt: fs.serverTimestamp() });
       return ref.id;
     }
     const id = 'p' + Date.now().toString(36);
@@ -710,7 +724,7 @@ const backend = {
   async updateProject(id, patch) {
     if (this.mode === 'firebase') {
       const { fs, db } = this.fb;
-      return fs.updateDoc(fs.doc(db, 'users', state.user.uid, 'projects', id), { ...patch, updatedAt: fs.serverTimestamp() });
+      return fs.updateDoc(fs.doc(db, 'users', state.user.uid, 'projects', id), { ...this._pack(patch), updatedAt: fs.serverTimestamp() });
     }
     this._localWrite(this._localList().map((p) => (p.id === id ? { ...p, ...patch } : p)));
   },
@@ -1228,6 +1242,43 @@ function renderVoices() {
 }
 let musicPreview = null;
 
+/* the user's own background track, kept on this device only */
+let myTrack = null;
+function trackDb(mode, fn) {
+  return new Promise((res, rej) => {
+    const open = indexedDB.open('toonforge-music', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('t');
+    open.onerror = () => rej(open.error);
+    open.onsuccess = () => { const tx = open.result.transaction('t', mode), r = fn(tx.objectStore('t')); tx.oncomplete = () => res(r.result); tx.onerror = () => rej(tx.error); };
+  });
+}
+async function loadTrack() {
+  if (myTrack) return myTrack;
+  try {
+    const file = await trackDb('readonly', (s) => s.get('track'));
+    if (file) myTrack = await audio.decode(await file.arrayBuffer());
+  } catch (e) { console.warn(e); }
+  return myTrack;
+}
+async function pickTrack(file) {
+  if (!file) return;
+  audio.ensure();
+  try { myTrack = await audio.decode(await file.arrayBuffer()); }
+  catch { return toast('That file could not be read as sound. Try an MP3 or M4A.', 'error', 7000); }
+  try { await trackDb('readwrite', (s) => s.put(file, 'track')); } catch (e) { console.warn(e); }
+  state.music = 'mine'; $('#musicSel').value = 'mine'; savePrefs();
+  previewMusic();
+  toast(`Using "${file.name}" as the background music.`, 'ok', 4000);
+}
+async function previewMusic() {
+  clearTimeout(musicPreview);
+  audio.music?.stop(0.2);
+  if (state.music === 'mine') { audio.ensure(); if (!(await loadTrack())) return $('#musicFile').click(); audio.music.startTrack(myTrack, musicGain()); }
+  else if (MOODS.includes(state.music)) { audio.ensure(); audio.music.start(state.music, musicGain()); }
+  else return;
+  musicPreview = setTimeout(() => audio.music.stop(0.5), 4000);
+}
+
 function initComposer() {
   renderCast();
   $$('.segmented').forEach((seg) => { const v = state[seg.dataset.seg]; if (v) $$('button', seg).forEach((b) => b.classList.toggle('on', b.dataset.value === v)); });
@@ -1240,12 +1291,9 @@ function initComposer() {
     try { audio.ensure(); btn.disabled = true; const buf = await groqTTS(`[cheerful] Hi, I am ${castById(id).name}! Let us make something awesome.`, { voice }); audio.play(buf); }
     catch (err) { toast(err.message, 'error', 7000); } finally { btn.disabled = false; }
   });
-  $('#musicSel').addEventListener('change', (e) => {
-    state.music = e.target.value; savePrefs();
-    clearTimeout(musicPreview);
-    if (MOODS.includes(state.music)) { audio.ensure(); audio.music.start(state.music, musicGain()); musicPreview = setTimeout(() => audio.music.stop(0.5), 4000); } else audio.music?.stop(0.2);
-  });
-  $('#musicVol').addEventListener('input', (e) => { state.musicVol = Number(e.target.value); savePrefs(); if (audio.music?.timer) { audio.music.vol = musicGain(); audio.music.bus.gain.setTargetAtTime(audio.music.vol, audio.ctx.currentTime, 0.05); } });
+  $('#musicSel').addEventListener('change', (e) => { state.music = e.target.value; savePrefs(); previewMusic(); });
+  $('#musicFile').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; pickTrack(f); });
+  $('#musicVol').addEventListener('input', (e) => { state.musicVol = Number(e.target.value); savePrefs(); if (audio.music?.timer || audio.music?.src) { audio.music.vol = musicGain(); audio.music.bus.gain.setTargetAtTime(audio.music.vol, audio.ctx.currentTime, 0.05); } });
   $('#exampleChips').innerHTML = EXAMPLES.map((e) => `<button type="button" class="chip">${esc(e)}</button>`).join('');
   $('#exampleChips').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip'); if (!chip) return;
@@ -1513,7 +1561,8 @@ async function produce({ record, override = null }) {
     if (record) recorder = startRecording($('#stage'));
     setStatus(record ? 'Recording…' : 'Playing preview…', { rec: record });
     const mood = state.music === 'auto' ? (['dramatic', 'calm', 'none'].includes(script.music) ? script.music : 'blocky') : state.music;
-    if (mood !== 'none') audio.music.start(mood, musicGain());
+    if (mood === 'mine') { if (await loadTrack()) audio.music.startTrack(myTrack, musicGain()); else toast('No music file chosen yet, so this one has no music.', 'info', 5000); }
+    else if (mood !== 'none') audio.music.start(mood, musicGain());
     const ok = await stage.run(script, voice, (f) => setProgress(0.25 + f * 0.75));
     if (ok && mood !== 'none') { audio.music.stop(0.6); await new Promise((r) => setTimeout(r, 650)); }
     audio.stopAll();
@@ -1523,7 +1572,7 @@ async function produce({ record, override = null }) {
       toast('Stopped.');
       return;
     }
-    if (!record) { toast('Preview finished.', 'ok', 2500); return; }
+    if (!record) { toast('Preview finished. A preview saves nothing: tap Create video to get the download button.', 'info', 7000); return; }
 
     setStatus('Finishing video…');
     let blob = await recorder.stop();
@@ -2031,7 +2080,7 @@ async function useExternalAnswer(text) {
     if (state.ref?.scenes?.length === script.scenes.length) script.scenes.forEach((sc, i) => { sc.targetDur = +(state.ref.scenes[i].end - state.ref.scenes[i].start).toFixed(1); });
     await adoptScript(script, idea);
     const art = script.scenes.filter((x) => x.art).length, ch = script.characters.length;
-    toast(`Script loaded: ${script.scenes.length} scenes${ch ? `, ${ch} custom character${ch > 1 ? 's' : ''}` : ''}${art ? `, ${art} drawn backdrop${art > 1 ? 's' : ''}` : ''}. Press Preview.`, 'ok', 5000);
+    toast(`Script loaded: ${script.scenes.length} scenes${ch ? `, ${ch} custom character${ch > 1 ? 's' : ''}` : ''}${art ? `, ${art} drawn backdrop${art > 1 ? 's' : ''}` : ''}. Now tap Create video.`, 'ok', 5000);
     $('#brPaste').value = '';
   } catch (e) { console.error(e); toast(e.message || 'That script could not be used.', 'error', 7000); }
 }
