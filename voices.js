@@ -53,7 +53,7 @@ export async function loadKokoro(onProgress) {
 export async function kokoroSpeak(text, groqVoice, onProgress) {
   const k = await loadKokoro(onProgress);
   const clean = String(text).replace(/^\s*\[[^\]]+\]\s*/, '').trim() || '...';
-  const out = await k.generate(clean, { voice: KOKORO_MAP[groqVoice] || 'af_heart' });
+  const out = await k.generate(clean, { voice: KOKORO_MAP[groqVoice] || 'af_heart', speed: 1.08 });
   if (out && out.audio && out.sampling_rate) return { sr: out.sampling_rate, data: Float32Array.from(out.audio) };
   if (out && typeof out.toWav === 'function') return { wav: await out.toWav() };
   throw new Error('The built-in voice returned nothing.');

@@ -1,0 +1,111 @@
+/* Toonforge 3D worlds: living room, North Pole, dragon cave and more. Drawn with the same blocks as set3d.js. */
+export const WORLD_NAMES = ['livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity'];
+export const INDOOR_WORLDS = ['livingroom', 'bedroom', 'toyshop', 'dragoncave', 'space', 'underwater', 'throneroom'];
+export const WORLD_SKIES = {
+  northpole: ['#0b1b4a', '#4a78b8'], enchanted: ['#1a1450', '#5b3f8f'], candyland: ['#ff9ed2', '#ffe6f4'], volcano: ['#3a0d14', '#ff7a2f'],
+  skyisland: ['#2f8fe8', '#d8f1ff'], gameworld: ['#35b6ff', '#d8f6ff'], nightcity: ['#070b24', '#2b3170'], space: ['#03040f', '#1a1240'], underwater: ['#043a63', '#1aa0b8'], dragoncave: ['#120a14', '#3a2030'],
+};
+
+export function buildWorld(name, k) {
+  const { box, ball, dome, cyl, cone, ground, flecks, cloud, pine, house, R, pick, X, half, D, flat } = k;
+  const bright = ['#e5484d', '#ffd23f', '#35b36b', '#3b82f6', '#b07cff', '#ff7ac8'];
+  const gift = (x, y, z, s) => { const c = pick(bright), r = pick(['#ffffff', '#ffd23f']); box(c, x, y + s / 2, z, s, s, s); box(r, x, y + s / 2, z, s * 0.18, s * 1.04, s * 1.04); box(r, x, y + s / 2, z, s * 1.04, s * 1.04, s * 0.18); ball(r, x, y + s + 6, z, s * 0.14); };
+  const xmas = (x, z, s) => { cyl('#6b4022', x, 25 * s, z, 22 * s, 50 * s); for (let i = 0; i < 4; i++) { const rr = (170 - i * 34) * s, y = (105 + i * 85) * s; cone(i % 2 ? '#27804a' : '#1f6b3a', x, y, z, rr, 150 * s); for (let a = 0; a < 7; a++) ball(pick(bright), x + Math.cos(a * 0.9 + i) * rr * 0.62, y - 35 * s, z + Math.abs(Math.sin(a * 0.9 + i)) * rr * 0.62, 13 * s); } ball('#ffe14d', x, 450 * s, z, 30 * s); };
+  const candy = (x, z, s) => { for (let i = 0; i < 9; i++) cyl(i % 2 ? '#ffffff' : '#e5233d', x, (20 + i * 38) * s, z, 17 * s, 38 * s); for (let a = 0; a < 6; a++) ball(a % 2 ? '#ffffff' : '#e5233d', x + (38 - Math.cos(a * 0.55) * 38) * s, (360 + Math.sin(a * 0.55) * 42) * s, z, 19 * s); };
+  const stars = (n, z) => { for (let i = 0; i < n; i++) ball(pick(['#ffffff', '#ffe9a0', '#bfe0ff']), X(R(-1.5, 1.5), z), R(150, 1900), z - R(0, 300), R(4, 10)); };
+  const room = (wall, floorA, floorB) => {
+    ground(floorA);
+    for (let gx = -12; gx < 12; gx++) box(floorB, gx * 130, 0, 0, 62, 3, 1800, null, flat);
+    box(wall, 0, 900, -760, 7000, 1800, 40, null, flat); box('#ffffff', 0, 16, -732, 7000, 32, 16);
+  };
+  const win = (x, y, sky) => { box('#ffffff', x, y, -736, 260, 280, 12); box(sky, x, y, -728, 228, 248, 10); box('#ffffff', x, y, -720, 12, 248, 8); box('#ffffff', x, y, -720, 228, 12, 8); };
+  const shelf = (x, y) => { box('#8a5a33', x, y, -700, 320, 18, 80); for (let i = -3; i <= 3; i++) { if (i % 2) ball(pick(bright), x + i * 42, y + 34, -690, 26); else box(pick(bright), x + i * 42, y + 38, -690, 34, 58, 40); } };
+
+  if (name === 'livingroom') {
+    room('#e9c9a5', '#a86f42', '#97623a');
+    box('#8e2f45', 0, 3, -170, 760, 5, 420, null, flat); box('#e8b96a', 0, 6, -170, 640, 4, 320, null, flat); box('#8e2f45', 0, 8, -170, 560, 4, 250, null, flat);
+    win(X(-0.55, -750), 470, '#17306b'); stars(0, 0);
+    box('#2b2f3a', 0, 70, -600, 520, 140, 110); box('#111318', 0, 290, -620, 500, 290, 24); box('#4fc3ff', 0, 290, -604, 462, 254, 10);
+    box('#57c246', 0, 205, -596, 462, 80, 6); box('#ffd23f', -90, 285, -594, 60, 60, 6); box('#e5484d', 110, 270, -594, 46, 92, 6); box('#ffffff', 40, 370, -594, 110, 34, 6);
+    box('#22262f', 190, 158, -560, 90, 30, 60);
+    const sx = X(0.82, -430); box('#3f6fb5', sx, 75, -430, 420, 100, 170); box('#35609f', sx, 180, -505, 420, 150, 60); for (const s of [-1, 1]) box('#35609f', sx + s * 215, 130, -430, 60, 130, 180); for (const s of [-1, 1]) box('#ffd23f', sx + s * 100, 165, -450, 110, 90, 40, [0, 0, s * 0.2]);
+    xmas(X(-0.86, -450), -450, 1.15); for (let i = 0; i < 6; i++) gift(X(-0.86, -360) + R(-150, 160), 0, -360 + R(-40, 60), R(46, 84));
+    const fx = X(0.55, -720); box('#b8553a', fx, 160, -715, 340, 320, 70); box('#1b1012', fx, 110, -675, 200, 200, 10); for (let i = 0; i < 9; i++) cone(pick(['#ff7a2f', '#ffd23f', '#e5484d']), fx + R(-70, 70), R(55, 95), -662, R(16, 30), R(60, 130)); box('#8a5a33', fx, 335, -700, 390, 30, 110); for (const s of [-1, 0, 1]) box(s ? '#e5484d' : '#35b36b', fx + s * 95, 270, -672, 48, 90, 12);
+    for (let x = -half(-735); x < half(-735); x += 75) ball(pick(bright), x, 720 - Math.abs(Math.sin(x / 190)) * 60, -728, 14);
+  } else if (name === 'bedroom') {
+    room('#9fb8e8', '#8a5f3f', '#7d5436'); win(0, 450, '#14245a'); ball('#fff6c4', 55, 520, -716, 34);
+    const bx = X(0.78, -440); box('#7a4a26', bx, 60, -440, 440, 80, 230); box('#ffffff', bx, 120, -440, 420, 50, 215); box('#e5484d', bx + 60, 150, -440, 300, 30, 225); box('#ffffff', bx - 150, 165, -470, 100, 45, 130); box('#7a4a26', bx - 230, 140, -440, 30, 260, 230);
+    shelf(X(-0.7, -700), 360); shelf(X(-0.7, -700), 530);
+    const lx = X(-0.9, -420); cyl('#5b3a22', lx, 70, -420, 40, 140); cyl('#ffd23f', lx, 190, -420, 60, 80); ball('#fff6c4', lx, 160, -400, 26);
+  } else if (name === 'northpole') {
+    ground('#e8f2ff'); stars(110, -2800);
+    for (let i = 0; i < 26; i++) { const x = -2400 + i * 190; box(['#35e0a1', '#4fc3ff', '#b07cff'][i % 3], x, 1150 + Math.sin(i * 0.6) * 170, -3000, 120, 420, 10, [0, 0, 0.25], flat); }
+    house(X(-0.72, -800), -800, 420, 280, '#c1121f', '#ffffff', 0.4); house(X(0.82, -900), -900, 360, 250, '#1f7a4a', '#ffffff', -0.4);
+    xmas(0, -1150, 1.7); for (const f of [-0.95, -0.4, 0.45, 0.98]) candy(X(f, -380), -380, 0.75);
+    for (let i = 0; i < 18; i++) { const z = R(-2400, -1300); pine(X(R(-1.4, 1.4), z), z, R(0.9, 1.5), true); }
+    for (let i = 0; i < 7; i++) gift(X(pick([-1, 1]) * R(0.6, 0.95), -250), 0, -250 + R(-60, 60), R(44, 78));
+    for (let i = 0; i < 90; i++) ball('#ffffff', X(R(-1.3, 1.3), -500), R(40, 900), R(-900, -100), R(4, 8), undefined, flat);
+  } else if (name === 'toyshop') {
+    room('#2f7a55', '#b9854f', '#a8763f'); for (let x = -half(-735); x < half(-735); x += 110) box('#c1121f', x, 900, -736, 40, 1800, 10);
+    for (const f of [-0.62, 0, 0.62]) for (const y of [300, 470, 640]) shelf(X(f, -700), y);
+    for (const f of [-0.75, 0.75]) { const x = X(f, -400); box('#c98f4f', x, 110, -400, 320, 26, 150); for (const s of [-1, 1]) box('#7a4a26', x + s * 140, 50, -400, 22, 100, 130); gift(x - 70, 123, -390, 66); gift(x + 70, 123, -400, 50); }
+    for (let i = 0; i < 10; i++) gift(X(R(-1, 1), -620), 0, -620, R(50, 110));
+  } else if (name === 'dragoncave') {
+    ground('#4a3646'); box('#241722', 0, 900, -1300, 7000, 2400, 40, null, flat);
+    for (let i = 0; i < 70; i++) { const z = R(-1200, -700); ball(pick(['#3d2a3a', '#4f3848', '#2f2030']), X(R(-1.4, 1.4), z), R(0, 120), z, R(80, 190)); }
+    for (let i = 0; i < 26; i++) { const z = R(-1000, -450), h = R(160, 420); cone('#56404f', X(R(-1.3, 1.3), z), 900 - h / 2, z, R(30, 70), -h); }
+    for (const f of [-0.6, 0.68]) { const x = X(f, -620); dome('#ffc933', x, -620, 280, 190); for (let i = 0; i < 130; i++) { const a = R(0, 6.28), r = R(0, 290); ball(pick(['#ffd84d', '#f2b134', '#ffe88a']), x + Math.cos(a) * r, Math.max(8, 180 * (1 - r / 290)), -620 + Math.sin(a) * r * 0.6, 17, 8); } for (let i = 0; i < 6; i++) ball(pick(bright), x + R(-170, 170), R(90, 200), -500, 22); }
+    for (let i = 0; i < 16; i++) { const z = R(-560, -350); cone(pick(['#4fe0ff', '#b07cff', '#5dffb0']), X(pick([-1, 1]) * R(0.8, 1.2), z), 60, z, R(18, 34), R(90, 190)); }
+  } else if (name === 'enchanted') {
+    ground('#2f5a4a'); stars(90, -2800);
+    for (let i = 0; i < 30; i++) { const z = R(-2200, -750), x = X(R(-1.3, 1.3), z), s = R(0.9, 1.6); cyl('#3a2a4a', x, 150 * s, z, 30 * s, 300 * s); for (const [dx, dy, r] of [[0, 340, 120], [-80, 290, 85], [85, 300, 80]]) ball(pick(['#2fb8a0', '#6a4fd0', '#d0509a']), x + dx * s, dy * s, z, r * s); }
+    for (const [f, z, s] of [[-0.85, -420, 1.4], [0.9, -500, 1.8], [-0.45, -850, 1], [0.4, -700, 1.1], [1.1, -250, 0.8]]) { const x = X(f, z), c = pick(['#ff5d8f', '#4fc3ff', '#b07cff']); cyl('#f4ead8', x, 90 * s, z, 34 * s, 180 * s); ball(c, x, 195 * s, z, 140 * s, 75 * s); for (let i = 0; i < 6; i++) ball('#ffffff', x + R(-95, 95) * s, (230 + R(-15, 30)) * s, z + 60 * s, 14 * s); }
+    for (let i = 0; i < 60; i++) ball(pick(['#fff6a0', '#a0fff0']), X(R(-1.2, 1.2), -450), R(40, 620), R(-800, -120), 6, undefined, flat);
+  } else if (name === 'candyland') {
+    ground('#ffc1e0'); box('#ffe9b0', 0, -28, 0, 520, 60, 2400, null, flat);
+    for (const [f, z, r] of [[-0.8, -2600, 900], [0.75, -2900, 1100], [0, -3400, 1300]]) { dome('#c98a5a', X(f, z), z, r, r * 0.55, flat); ball('#ffffff', X(f, z), r * 0.54, z, r * 0.22, r * 0.12, flat); ball('#e5233d', X(f, z), r * 0.66, z, r * 0.08, r * 0.08, flat); }
+    for (const [f, z, s] of [[-0.9, -450, 1.2], [0.92, -520, 1.4], [-0.5, -1100, 1.1], [0.55, -1300, 1.2]]) { const x = X(f, z); cyl('#ffffff', x, 150 * s, z, 14 * s, 300 * s); ['#e5233d', '#ffffff', '#3b82f6', '#ffd23f'].forEach((c, i) => ball(c, x, 340 * s, z + i * 14, (120 - i * 27) * s, (120 - i * 27) * s)); }
+    for (const f of [-0.65, 0.66]) candy(X(f, -300), -300, 0.8);
+    for (let i = 0; i < 30; i++) { const z = R(-800, -120); dome(pick(bright), X(pick([-1, 1]) * R(0.5, 1.25), z), z, R(25, 60), R(30, 70)); }
+    for (let i = 0; i < 5; i++) cloud(X(R(-1.2, 1.2), -2400), R(800, 1600), -2400, R(80, 120));
+  } else if (name === 'space') {
+    ground('#5b6078'); stars(200, -2600);
+    ball('#ff9a4a', X(-0.6, -2400), 900, -2400, 330, 330, flat); box('#ffe0b0', X(-0.6, -2400), 900, -2100, 920, 30, 20, [0, 0, 0.3], flat); ball('#4fb0ff', X(0.7, -2300), 1350, -2300, 170, 170, flat);
+    for (let i = 0; i < 26; i++) { const z = R(-900, -130); dome('#4a4e64', X(R(-1.2, 1.2), z), z, R(40, 120), R(12, 34), flat); }
+    const rx = X(0.8, -650); cyl('#eef2fa', rx, 220, -650, 90, 340); cone('#e5484d', rx, 480, -650, 90, 180); ball('#4fc3ff', rx, 260, -560, 34); for (const s of [-1, 1]) box('#e5484d', rx + s * 105, 80, -650, 70, 160, 20, [0, 0, s * 0.35]);
+  } else if (name === 'underwater') {
+    ground('#d9c48a'); box('#0a5a80', 0, 900, -1500, 8000, 2400, 30, null, flat);
+    for (let i = 0; i < 46; i++) { const z = R(-1100, -350), x = X(R(-1.35, 1.35), z), c = pick(['#2f9a5a', '#57c27a', '#ff6f91', '#ffa64d', '#b07cff']), n = 4 + Math.floor(R(0, 6)); for (let j = 0; j < n; j++) ball(c, x + Math.sin(j * 0.9) * 22, 26 + j * 42, z, 26 - j, 30); }
+    for (let i = 0; i < 16; i++) { const x = X(R(-1.2, 1.2), -650), y = R(220, 800), c = pick(bright), d = pick([-1, 1]); ball(c, x, y, -650, 44, 26); cone(c, x - d * 58, y, -650, 24, 40); ball('#ffffff', x + d * 26, y + 8, -620, 8); }
+    for (let i = 0; i < 40; i++) ball('#cdf3ff', X(R(-1.2, 1.2), -500), R(60, 1000), R(-800, -200), R(5, 16));
+  } else if (name === 'volcano') {
+    ground('#3b2b2b'); dome('#4a2f2a', 0, -2400, 1150, 1000, flat); ball('#ff7a2f', 0, 1000, -2400, 270, 90, flat); for (let i = 0; i < 9; i++) ball(pick(['#6b5a5a', '#857272']), R(-220, 220), 1150 + i * 90, -2450, 140 + i * 12, 100, flat);
+    for (let i = 0; i < 14; i++) box('#ff8a1f', R(-90, 90) + Math.sin(i) * 50, 940 - i * 68, -1300 - i * 3, 70, 90, 20, null, flat);
+    for (const f of [-0.85, 0.85]) box('#ff7a2f', X(f, -450), 2, -450, 240, 5, 800, null, flat);
+    for (let i = 0; i < 34; i++) { const z = R(-1100, -250); ball(pick(['#2b1f22', '#4a3538']), X(pick([-1, 1]) * R(0.55, 1.3), z), 20, z, R(35, 100), R(30, 90)); }
+    for (let i = 0; i < 50; i++) ball(pick(['#ffd23f', '#ff7a2f']), X(R(-1.2, 1.2), -600), R(30, 800), R(-900, -200), R(4, 9), undefined, flat);
+  } else if (name === 'skyisland') {
+    ground('#62b847', -900);
+    for (let i = 0; i < 16; i++) cloud(X(R(-1.4, 1.4), -1800), R(-60, 380), -1800 - R(0, 900), R(110, 190));
+    for (const [f, y, z, r] of [[-0.7, 620, -1600, 250], [0.75, 880, -2000, 320], [0.15, 1200, -2600, 220]]) { const x = X(f, z); ball('#62b847', x, y, z, r, r * 0.22, flat); ball('#8a5a33', x, y - r * 0.3, z, r * 0.75, r * 0.4, flat); pine(x, z, 0.1); ball('#3fae3f', x, y + r * 0.45, z, r * 0.3, r * 0.3, flat); }
+    for (const f of [-0.95, 0.95]) pine(X(f, -600), -600, 1.2);
+    for (let i = 0; i < 70; i++) { const z = R(-700, D * 0.35); ball(pick(['#ffffff', '#ffd23f', '#ff7ab0']), X(R(-1.2, 1.2), z), 9, z, 8); }
+  } else if (name === 'throneroom') {
+    room('#8b8699', '#6f6a7d', '#646072'); box('#b01e3a', 0, 4, -100, 300, 6, 1500, null, flat);
+    box('#d9a62e', 0, 40, -620, 420, 80, 180); box('#d9a62e', 0, 300, -690, 220, 460, 40); box('#b01e3a', 0, 280, -662, 160, 360, 16); for (const s of [-1, 0, 1]) ball('#ffd84d', s * 90, 560, -690, 34);
+    for (const f of [-0.9, -0.5, 0.5, 0.9]) { const x = X(f, -640); cyl('#e9e4da', x, 420, -640, 55, 840); box('#b01e3a', x, 520, -575, 90, 300, 10); ball('#ffd23f', x, 540, -565, 22); }
+    for (const f of [-0.72, 0.72]) win(X(f, -750), 620, '#4a78d0');
+  } else if (name === 'gameworld') {
+    ground('#57c23f');
+    for (let gx = -12; gx < 12; gx++) for (let gz = -7; gz < 6; gz++) if ((gx + gz) & 1) box('#4bb035', gx * 130, 0, gz * 130, 130, 3, 130, null, flat);
+    for (let i = 0; i < 26; i++) { const z = R(-2200, -700), x = X(R(-1.3, 1.3), z), n = 1 + Math.floor(R(0, 4)), c = pick(['#d9822b', '#c9631f']); for (let j = 0; j < n; j++) box(c, x, 70 + j * 140, z, 136, 136, 136); box('#57c23f', x, n * 140 + 12, z, 140, 24, 140); }
+    for (const [x, y, c] of [[-270, 470, '#4fc3ff'], [-120, 560, '#ff5db1'], [250, 500, '#b07cff']]) { box(c, x, y, -520, 84, 84, 84, [0.6, 0.6, 0.78]); ball('#ffffff', x, y, -450, 16); }
+    for (let i = 0; i < 9; i++) ball('#ffd23f', -320 + i * 80, 300 + Math.sin(i / 2.5) * 90, -700, 22, 30);
+    for (const f of [-0.9, 0.9]) { const x = X(f, -420); box('#7a4cff', x, 110, -420, 60, 220, 60); box('#35e0ff', x, 250, -420, 120, 40, 90); ball('#ff5db1', x, 320, -420, 45); }
+    for (let i = 0; i < 5; i++) cloud(X(R(-1.2, 1.2), -2500), R(700, 1500), -2500, R(80, 120));
+  } else if (name === 'nightcity') {
+    ground('#2a2d3d'); stars(100, -2900); ball('#fff6c4', X(0.6, -2800), 1500, -2800, 150, 150, flat);
+    for (const [z, hh, step] of [[-1000, 560, 300], [-1800, 1000, 380]]) for (let x = -half(z) * 1.4; x < half(z) * 1.4; x += step) { const h = R(hh * 0.45, hh), w = step * 0.8; box(pick(['#1b2147', '#252b58', '#31245a']), x, h / 2, z, w, h, 200); for (let y = 80; y < h - 40; y += 90) for (const dx of [-0.25, 0.1]) if (R() > 0.45) box(pick(['#ffd98a', '#4fc3ff', '#ff7ac8']), x + dx * w + 20, y, z + 104, w * 0.18, 44, 6); }
+    for (const f of [-0.92, 0.92]) { cyl('#3b404c', X(f, -380), 170, -380, 10, 340); ball('#fff2a8', X(f, -380), 355, -380, 34); }
+  }
+}

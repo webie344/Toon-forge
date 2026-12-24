@@ -154,6 +154,8 @@ function beardOf(pb, L) {
   if (st === 'long') { pb.E(bd, 0, -0.1, -0.03, 0.09, 0.1, 0.085); pb.K(bd, 0, -0.2, -0.06, 0.07, 0.14, 0.04, [PI, 0, 0]); }
 }
 const HATS = {
+  santa: (pb, c, d) => { pb.Y(d, 0, 0.098, 0, 0.128, 0.042, 0.122); pb.K(c, 0.012, 0.19, 0.006, 0.112, 0.17, 0.108, [0, 0, -0.28]); pb.E(d, 0.078, 0.268, 0.008, 0.033, 0.033, 0.033); },
+  elfhat: (pb, c, d) => { pb.Y(d, 0, 0.1, 0, 0.126, 0.034, 0.12); pb.K(c, 0, 0.215, 0, 0.11, 0.21, 0.105); pb.E('#ffd23f', 0, 0.325, 0, 0.022, 0.022, 0.022); },
   cap: (pb, c, d) => { pb.S(c, 0, 0.03, 0, 0.113, 0.113, 0.12, 1.65, [-0.12, 0, 0]); pb.E(d, 0, 0.045, -0.13, 0.085, 0.011, 0.075, [0.1, 0, 0]); pb.B(d, 0, 0.115, -0.04, 0.02, 0.012, 0.02); },
   beanie: (pb, c, d) => { pb.S(c, 0, 0.025, 0.002, 0.116, 0.13, 0.122, 1.95, [-0.15, 0, 0]); pb.Y(d, 0, 0.05, 0.004, 0.117, 0.045, 0.122); pb.E(d, 0, 0.135, 0.01, 0.025, 0.025, 0.025); },
   helmet: (pb, c, d) => { pb.S(c, 0, 0.03, 0.006, 0.131, 0.138, 0.136, 1.98, [-0.1, 0, 0]); pb.Y(d, 0, 0.052, 0.006, 0.133, 0.016, 0.138); for (const s of [-1, 1]) pb.B(d, s * 0.092, -0.07, -0.03, 0.012, 0.11, 0.012, [0, 0, s * 0.22]); },
@@ -185,6 +187,9 @@ const HATS = {
   turban: (pb, c) => { pb.E(c, 0, 0.07, 0.005, 0.125, 0.085, 0.125); pb.E(c, 0, 0.13, 0, 0.09, 0.06, 0.09, [0, 0.4, 0]); },
 };
 const FACEWEAR = {
+  santabeard: (pb) => { pb.E('#ffffff', 0, -0.135, -0.085, 0.108, 0.075, 0.05); for (const s of [-1, 1]) { pb.E('#ffffff', s * 0.085, -0.085, -0.085, 0.045, 0.06, 0.04); pb.E('#ffffff', s * 0.035, -0.052, -0.118, 0.042, 0.018, 0.018, [0, 0, s * 0.3]); } },
+  elfears: (pb) => { for (const s of [-1, 1]) pb.K('#e8b88f', s * 0.142, 0.028, 0.0, 0.026, 0.1, 0.016, [0, 0, -s * 1.05]); },
+  horns: (pb) => { for (const s of [-1, 1]) pb.K('#f0e6cc', s * 0.075, 0.165, -0.01, 0.028, 0.09, 0.028, [0, 0, -s * 0.45]); },
   glasses: (pb) => { for (const s of [-1, 1]) pb.T('#222', s * 0.045, 0.026, -0.106, 0.036, 0.036, 0.036, 0.1, PI * 2); pb.B('#222', 0, 0.03, -0.108, 0.03, 0.008, 0.008); for (const s of [-1, 1]) pb.B('#222', s * 0.1, 0.03, -0.06, 0.008, 0.008, 0.12); },
   shades: (pb) => { for (const s of [-1, 1]) pb.B('#0e0e10', s * 0.047, 0.026, -0.108, 0.07, 0.04, 0.014); pb.B('#0e0e10', 0, 0.03, -0.108, 0.03, 0.009, 0.012); pb.B('#0e0e10', 0, 0.03, 0, 0.215, 0.008, 0.012); },
   mask: (pb) => { pb.B('#16161a', 0, 0.03, -0.104, 0.2, 0.052, 0.03); },
@@ -199,7 +204,8 @@ const FACEWEAR = {
 /* animal heads. Fur colour = L.skin, L.fur2 = muzzle/belly, L.fur3 = ears/markings */
 function animalHead(pb, L) {
   const sk = L.skin, f2 = L.fur2 || shade(sk, 1.25), f3 = L.fur3 || shade(sk, 0.7), a = L.animal;
-  pb.E(sk, 0, 0.012, 0.004, 0.1, 0.118, 0.108); pb.E(sk, 0, -0.058, -0.02, 0.088, 0.08, 0.09);
+  if (a === 'long') toyB(pb, sk, 0, -0.01, 0, 0.21, 0.21, 0.19, 0.28);
+  else { pb.E(sk, 0, 0.012, 0.004, 0.1, 0.118, 0.108); pb.E(sk, 0, -0.058, -0.02, 0.088, 0.08, 0.09); }
   const muz = (z = -0.07, w = 0.052, h = 0.04) => pb.E(f2, 0, -0.045, z - 0.03, w, h, 0.05);
   if (a === 'dog') { muz(); pb.E('#222', 0, -0.03, -0.138, 0.016, 0.012, 0.012); for (const s of [-1, 1]) pb.E(f3, s * 0.105, 0.03, 0.01, 0.036, 0.1, 0.05, [0, 0, s * 0.25]); }
   else if (a === 'cat') { muz(-0.08, 0.04, 0.03); pb.K('#ff9fb4', 0, -0.03, -0.128, 0.014, 0.018, 0.012, [PI, 0, 0]); for (const s of [-1, 1]) { pb.K(sk, s * 0.07, 0.14, 0.0, 0.045, 0.12, 0.02, [0, 0, -s * 0.25]); pb.K('#ffb3c4', s * 0.07, 0.135, -0.012, 0.026, 0.08, 0.01, [0, 0, -s * 0.25]); } for (const s of [-1, 1]) for (const dy of [-0.012, 0.008]) pb.B('#eee', s * 0.1, -0.05 + dy, -0.1, 0.1, 0.004, 0.004, [0, 0, s * dy * 6]); }
@@ -211,6 +217,24 @@ function animalHead(pb, L) {
   else if (a === 'monkey') { pb.E(f2, 0, -0.025, -0.075, 0.075, 0.075, 0.04); muz(-0.06, 0.05, 0.034); for (const s of [-1, 1]) { pb.E(sk, s * 0.115, 0.0, 0.0, 0.045, 0.05, 0.03); pb.E(f2, s * 0.115, 0.0, -0.01, 0.028, 0.032, 0.02); } }
   else if (a === 'cow') { muz(-0.065, 0.06, 0.04); pb.E('#f3a6b6', 0, -0.05, -0.1, 0.05, 0.034, 0.03); for (const s of [-1, 1]) { pb.E(sk, s * 0.125, 0.04, 0.0, 0.06, 0.028, 0.035, [0, 0, s * 0.3]); pb.K('#f5eedc', s * 0.07, 0.14, 0.0, 0.016, 0.07, 0.016, [0, 0, -s * 0.4]); } pb.E(f3, -0.05, 0.08, -0.06, 0.04, 0.034, 0.02); }
   else if (a === 'goat') { muz(-0.075, 0.04, 0.036); pb.K(f2, 0, -0.14, -0.06, 0.02, 0.07, 0.02, [PI, 0.1, 0]); for (const s of [-1, 1]) { pb.E(sk, s * 0.115, 0.03, 0.0, 0.05, 0.02, 0.03, [0, 0, s * 0.4]); pb.K('#e8dcc0', s * 0.05, 0.16, 0.0, 0.016, 0.1, 0.016, [-0.3, 0, -s * 0.3]); } }
+  else if (a === 'dragon') { pb.E(sk, 0, -0.045, -0.1, 0.07, 0.05, 0.085); pb.E(f2, 0, -0.085, -0.085, 0.06, 0.028, 0.07); for (const s of [-1, 1]) { pb.E('#1b1b1f', s * 0.028, -0.02, -0.178, 0.012, 0.012, 0.012); pb.K('#fff1c2', s * 0.06, 0.155, 0.02, 0.026, 0.13, 0.026, [-0.45, 0, -s * 0.3]); pb.K(f3, s * 0.12, 0.02, 0.01, 0.04, 0.1, 0.012, [0, 0, -s * 1.3]); pb.K('#ffffff', s * 0.035, -0.078, -0.155, 0.008, 0.028, 0.008, [PI, 0, 0]); } for (let k = 0; k < 4; k++) pb.K(f3, 0, 0.13 - k * 0.035, 0.03 + k * 0.035, 0.022, 0.055, 0.022, [0.5 + k * 0.3, 0, 0]); }
+  else if (a === 'long') {       // Chinese dragon: long square snout, antlers, whiskers, fiery mane
+    const gold = '#ffcf3f', mane = L.mane || '#ff7a2f';
+    toyB(pb, sk, 0, -0.04, -0.12, 0.13, 0.075, 0.15, 0.25); toyB(pb, f2, 0, -0.112, -0.105, 0.115, 0.038, 0.13, 0.25); toyB(pb, gold, 0, 0.055, -0.092, 0.2, 0.03, 0.035, 0.3);
+    for (const s of [-1, 1]) {
+      pb.E('#1b1b1f', s * 0.035, -0.005, -0.196, 0.015, 0.013, 0.013); pb.K('#ffffff', s * 0.05, -0.088, -0.178, 0.009, 0.032, 0.009, [PI, 0, 0]);
+      pb.Y(gold, s * 0.065, 0.19, 0.03, 0.014, 0.17, 0.014, [-0.35, 0, -s * 0.35]); pb.Y(gold, s * 0.12, 0.22, 0.05, 0.01, 0.09, 0.01, [-0.3, 0, -s * 1.1]); pb.Y(gold, s * 0.085, 0.28, 0.07, 0.01, 0.08, 0.01, [-0.5, 0, s * 0.3]);
+      pb.Y(gold, s * 0.13, -0.045, -0.17, 0.007, 0.17, 0.007, [0, 0, s * 1.35]); pb.Y(gold, s * 0.235, -0.085, -0.155, 0.006, 0.12, 0.006, [0, 0, s * 0.45]);
+      for (let k = 0; k < 4; k++) pb.K(mane, s * 0.14, 0.085 - k * 0.055, 0.035, 0.04, 0.13, 0.026, [0, 0, -s * (1.0 + k * 0.33)]);
+    }
+    for (let k = 0; k < 5; k++) pb.K(mane, 0, 0.15 - k * 0.022, -0.045 + k * 0.042, 0.035, 0.09, 0.035, [0.3 + k * 0.28, 0, 0]);
+    pb.K(mane, 0, -0.165, -0.055, 0.035, 0.085, 0.03, [PI, 0, 0]);
+  }
+  else if (a === 'reindeer') { muz(-0.08, 0.05, 0.038); pb.E('#ff2e3e', 0, -0.03, -0.142, 0.024, 0.022, 0.022); for (const s of [-1, 1]) { pb.E(sk, s * 0.115, 0.045, 0.0, 0.05, 0.022, 0.03, [0, 0, s * 0.5]); pb.Y(f3, s * 0.065, 0.19, 0.0, 0.012, 0.15, 0.012, [0, 0, -s * 0.35]); pb.Y(f3, s * 0.12, 0.22, 0.0, 0.009, 0.08, 0.009, [0, 0, -s * 1.1]); pb.Y(f3, s * 0.075, 0.26, 0.0, 0.009, 0.07, 0.009, [0, 0, s * 0.45]); } }
+  else if (a === 'unicorn') { muz(-0.085, 0.048, 0.04); pb.K('#ffd23f', 0, 0.2, -0.045, 0.024, 0.17, 0.024, [-0.25, 0, 0]); for (const s of [-1, 1]) pb.K(sk, s * 0.07, 0.135, 0.0, 0.03, 0.08, 0.02, [0, 0, -s * 0.3]); ['#ff5d8f', '#ffb02e', '#ffe14d', '#4fd08a', '#4f9df0', '#b07cff'].forEach((c, k) => pb.E(c, 0, 0.13 - k * 0.04, 0.05 + Math.min(k, 3) * 0.022, 0.05, 0.035, 0.05)); }
+  else if (a === 'snowman') { pb.K('#ff8a1f', 0, -0.025, -0.16, 0.026, 0.11, 0.026, [-PI / 2, 0, 0]); pb.Y('#1b1b1f', 0, 0.115, 0, 0.125, 0.018, 0.125); pb.Y('#1b1b1f', 0, 0.175, 0, 0.078, 0.11, 0.078); pb.Y('#d7263d', 0, 0.135, 0, 0.081, 0.025, 0.081); }
+  else if (a === 'gingerbread') { pb.T('#ffffff', 0, 0.075, -0.096, 0.07, 0.03, 0.02, 0.12, PI, [0, 0, 0]); for (const s of [-1, 1]) pb.E('#ff5d8f', s * 0.062, -0.035, -0.096, 0.018, 0.018, 0.008); }
+  else if (a === 'yeti') { muz(-0.07, 0.062, 0.045); pb.E('#2a3550', 0, -0.028, -0.138, 0.022, 0.015, 0.012); for (const s of [-1, 1]) { pb.K('#f5eedc', s * 0.095, 0.13, 0.0, 0.028, 0.1, 0.028, [0, 0, -s * 0.7]); pb.E(sk, s * 0.1, -0.02, 0.01, 0.045, 0.075, 0.05); } for (let k = -2; k <= 2; k++) pb.K(sk, k * 0.038, 0.135, -0.02, 0.028, 0.075, 0.028, [0, 0, -k * 0.22]); }
   else if (a === 'elephant') { for (const s of [-1, 1]) pb.E(f3, s * 0.15, 0.02, 0.01, 0.01, 0.1, 0.09, [0, s * 0.5, 0]); pb.C(sk, 0, -0.1, -0.13, 0.034, 0.1, 1, 1, [-0.4, 0, 0]); pb.E(sk, 0, -0.185, -0.17, 0.034, 0.034, 0.034); for (const s of [-1, 1]) pb.K('#f5eedc', s * 0.04, -0.09, -0.12, 0.01, 0.06, 0.01, [-1.2, 0, s * 0.2]); }
 }
 function buildHead(L, O) {
@@ -505,6 +529,27 @@ export function createKit(THREE) {
       for (const n of ['thL', 'thR', 'shL', 'shR']) { this.parts[n].scale.y = LEGK; }
       }
       if (L.cape) { const cg = new PB(THREE).B(L.cape, 0, -0.38, 0, 0.42 * bk, 0.84, 0.03).B(shade(L.cape, 0.7), 0, 0.0, 0.0, 0.46 * bk, 0.05, 0.06); this.cape = new THREE.Mesh(cg.geometry(), m); this.cape.position.set(0, 0.42, 0.16 * bk); this.cape.frustumCulled = false; j.chest.add(this.cape); }
+      if (L.wings) {
+        const wg = new PB(THREE), w = L.wings;
+        for (const s of [-1, 1]) { wg.E(w, s * 0.34, 0.14, 0.02, 0.27, 0.11, 0.016, [0, 0, s * 0.62]); wg.E(w, s * 0.27, -0.06, 0.02, 0.19, 0.08, 0.015, [0, 0, -s * 0.5]); wg.E(shade(w, 0.7), s * 0.3, 0.14, 0.0, 0.22, 0.016, 0.014, [0, 0, s * 0.62]); }
+        this.wings = new THREE.Mesh(wg.geometry(), m); this.wings.position.set(0, 0.27, 0.16 * bk); this.wings.frustumCulled = false; j.chest.add(this.wings);
+      }
+      if (L.serpent) {
+        for (const n of Object.keys(this.parts || {})) if (n !== 'head') this.parts[n].visible = false;
+        head.scale.setScalar(O.hk * 1.6);
+        const N = 30, seg = [], sk = L.skin, belly = L.fur2, fin = L.mane || '#ff7a2f';
+        const piece = (pb) => { const me = new THREE.Mesh(pb.geometry(), m); me.frustumCulled = false; this.pivot.add(me); return me; };
+        for (let i = 0; i < N; i++) {
+          const u = i / (N - 1), r = 0.3 * (1 - u * 0.62), pb = new PB(THREE);
+          toyB(pb, i % 2 ? sk : shade(sk, 0.86), 0, 0, 0, 0.14, r, r, 0.3);
+          toyB(pb, belly, 0, -r * 0.4, -r * 0.08, 0.142, r * 0.3, r * 0.9, 0.3);
+          if (i % 2 === 0) pb.K(fin, 0, r * 0.66, 0, 0.045, r * 0.55, 0.02);
+          if (i === 6 || i === 19) for (const s of [-1, 1]) { toyB(pb, shade(sk, 0.75), s * 0.02, -r * 0.72, -r * 0.5, 0.07, r * 0.8, 0.07, 0.3, [0, 0, s * 0.35]); for (const c of [-1, 0, 1]) pb.K('#ffcf3f', s * 0.02 - s * r * 0.14 + c * 0.03, -r * 1.2, -r * 0.5, 0.014, 0.06, 0.014, [PI, 0, 0]); }
+          if (i === N - 1) for (const k of [-1, 0, 1]) pb.K(fin, 0.14, k * 0.085, 0, 0.05, 0.24, 0.025, [0, 0, -PI / 2 + k * 0.55]);
+          seg.push(piece(pb));
+        }
+        this.serpent = seg;
+      }
       if (L.glass) { const gm = new THREE.Mesh(SPH, mat('glass', () => new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.28, depthWrite: false }))); gm.scale.setScalar(0.155); gm.position.set(0, 0.0, 0); head.add(gm); this.glass = gm; const ring = new THREE.Mesh(new PB(THREE).Y('#e9edf3', 0, -0.13, 0, 0.1, 0.04, 0.1).geometry(), m); head.add(ring); }
       if (!rigged) this.buildFace(head); else this.F = null;
       this.rig = this.rig || null; this.held = null; this.heldName = null; this.hat3 = null;
@@ -580,6 +625,17 @@ export function createKit(THREE) {
       this.setHeld(held);
       if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(-1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
       this.life(p, t, action, opt);
+      if (this.serpent) {       // the body hangs from the head and ripples away to one side
+        const N = this.serpent.length, T = this.t + t, speed = ['fly', 'walk', 'run', 'dance', 'cheer'].includes(action) ? 6 : 2.6, top = j.hips.position.y + 0.66;
+        const at = (u) => [u * 2.3, top + (0.52 - top) * Math.min(1, u * 1.7) + sin(u * 10 - T * speed) * 0.27 * Math.min(1, u * 2.6) + (action === 'fly' ? p.lift * 0.004 : 0), 0.1 + sin(u * 6 - T * speed * 0.6) * 0.1];
+        for (let i = 0; i < N; i++) { const u = i / (N - 1), a = at(u), b = at(u + 0.02), me = this.serpent[i]; me.position.set(a[0], a[1], a[2]); me.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+      }
+      if (this.wings) { const flap = sin((this.t + t) * (action === 'fly' ? 13 : 4)) * (action === 'fly' ? 0.3 : 0.08); this.wings.scale.set(1 + flap * 0.4, 1 + flap, 1); }
+      if (action === 'game' && !this.pad) {       // a game controller held in front of the body
+        const g = new PB(THREE).B('#2b2f3a', 0, 0, 0, 0.24, 0.1, 0.07).E('#2b2f3a', -0.12, -0.02, 0, 0.06, 0.07, 0.045).E('#2b2f3a', 0.12, -0.02, 0, 0.06, 0.07, 0.045).E('#e5484d', 0.07, 0.02, -0.045, 0.022, 0.022, 0.014).E('#35e0a1', 0.1, -0.012, -0.045, 0.022, 0.022, 0.014).E('#4f9df0', -0.08, 0.005, -0.045, 0.03, 0.03, 0.014);
+        this.pad = new THREE.Mesh(g.geometry(), puppetMat()); this.pad.frustumCulled = false; this.pad.position.set(0, 0.04, -0.4); j.chest.add(this.pad);
+      }
+      if (this.pad) this.pad.visible = action === 'game';
       // face
       if (this.rig) { this.rig.face(p, t, gaze, opt.viseme, this.t); this.rig.body(p, t, action, Math.min(1, (this._talk || 0) * 1.6) * (['walk', 'run', 'dance', 'jump', 'punch', 'kick', 'hit', 'fall'].includes(action) ? 0.35 : 1), t + this.t); }
       else this.applyFace(p, t, gaze, opt.viseme);

@@ -1,11 +1,12 @@
 /* Toonforge 3D backgrounds: real geometry seen through a perspective camera (depth, shadows, haze).
    One world unit = one screen pixel at the depth where the actors stand (z = 0, ground at y = 0). */
 import { PB, prim } from './puppet3d.js';
+import { WORLD_NAMES, WORLD_SKIES, INDOOR_WORLDS, buildWorld } from './worlds.js';
 
-export const SET_NAMES = ['farm', 'city', 'market', 'forest', 'desert', 'snow', 'pitch', 'arena', 'classroom', 'office', 'kitchen', 'studio'];
+export const SET_NAMES = ['farm', 'city', 'market', 'forest', 'desert', 'snow', 'pitch', 'arena', 'classroom', 'office', 'kitchen', 'studio', ...WORLD_NAMES];
 export const SKIES = {
   farm: ['#1668d6', '#bfe6ff'], city: ['#2f7fe0', '#cdeaff'], market: ['#1f74dc', '#d8efff'], forest: ['#3a8fd0', '#d9f2e4'], desert: ['#2f86d8', '#ffe2b0'],
-  snow: ['#6b9fd8', '#eef6ff'], pitch: ['#1668d6', '#c4e8ff'], arena: ['#1b1440', '#7a4a9a'],
+  snow: ['#6b9fd8', '#eef6ff'], pitch: ['#1668d6', '#c4e8ff'], arena: ['#1b1440', '#7a4a9a'], ...WORLD_SKIES,
 };
 
 /* a cheap 24-corner block: sets are made of thousands of pieces */
@@ -56,10 +57,11 @@ export function buildSet(name, W, D) {
   };
   const fence = (z, col = '#f4efe2') => { for (let x = -half(z) * 1.3; x < half(z) * 1.3; x += 70) box(col, x, 45, z, 16, 90, 14); for (const y of [30, 66]) box(col, 0, y, z, half(z) * 2.6, 14, 8); };
   const hills = (cols, z, h) => { for (let k = -2; k <= 2; k++) dome(cols[(k + 2) % cols.length], X(k * 0.75 + R(-0.2, 0.2), z), z + R(-200, 200), R(800, 1200), R(h * 0.6, h), flat); };
-  const outdoors = !['classroom', 'office', 'kitchen', 'studio'].includes(name);
+  const outdoors = !['classroom', 'office', 'kitchen', 'studio', ...INDOOR_WORLDS].includes(name);
   if (outdoors && name !== 'arena') for (let k = 0; k < 6; k++) cloud(X(R(-1.2, 1.2), -2600), R(750, 1700), -2600 - R(0, 600), R(70, 130));
 
-  if (name === 'farm') {
+  if (WORLD_NAMES.includes(name)) buildWorld(name, { box, ball, dome, cyl, cone, ground, flecks, cloud, tree, pine, house, hills, fence, R, pick, X, half, D, W, pb, flat });
+  else if (name === 'farm') {
     ground('#6cbc3c'); box('#e3bd62', 0, -28, 0, 1500, 60, 1500, null, flat);
     hills(['#57a83a', '#74bd45'], -3800, 520);
     dome('#e8b53c', X(0.35, -1900), -1900, 620, 820);                                  // the great haystack

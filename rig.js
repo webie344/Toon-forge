@@ -1,3 +1,4 @@
+const WORLD_FLAT = { livingroom: 'studio', bedroom: 'studio', northpole: 'snow', toyshop: 'studio', dragoncave: 'arena', enchanted: 'forest', candyland: 'market', space: 'studio', underwater: 'studio', volcano: 'desert', skyisland: 'farm', throneroom: 'studio', gameworld: 'farm', nightcity: 'city' };
 import { PLACE_NAMES, drawPlace } from './places.js';
 /* Toonforge 2D rig: procedural skeleton animation for stick & cartoon actors.
    One shared skeleton, five looks, 16 actions. No image files needed. */
@@ -15,6 +16,7 @@ export const ACTION_INFO = {
   idle: { loop: 1 }, walk: { loop: 1, move: 1, speed: 120 }, run: { loop: 1, move: 1, speed: 330 },
   wave: { loop: 1 }, talk: { loop: 1 }, point: { loop: 1 }, laugh: { loop: 1 }, sad: { loop: 1 }, angry: { loop: 1 }, dance: { loop: 1 },
   surprised: { loop: 1 },
+  sit: { loop: 1 }, game: { loop: 1 }, sleep: { loop: 1 }, cheer: { loop: 1 }, scared: { loop: 1 }, fly: { loop: 1 }, bow: { loop: 1 }, think: { loop: 1 }, cry: { loop: 1 }, facepalm: { loop: 1 }, dab: { loop: 1 }, sneak: { loop: 1, move: 1, speed: 70 },
   jump: { dur: 1.0 }, punch: { dur: 0.8 }, kick: { dur: 0.95 }, hit: { dur: 0.55 }, fall: { dur: 1.0, hold: 1 },
 };
 export const ACTION_NAMES = Object.keys(ACTION_INFO);
@@ -46,6 +48,18 @@ export function getPose(action, t, fx = {}) {
       p.aR = [-s * 1.0, 1.5]; p.aL = [s * 1.0, 1.5];
       p.lean = 0.3; p.tilt = -0.1; p.lift = abs(c) * 5; p.mood = 'smile'; p.mouth = 0.25; p.speed = 2; break;
     }
+    case 'sit': { p.lL = [1.55, 0.12]; p.lR = [1.5, 0.08]; p.aL = [0.35, 0.5]; p.aR = [0.35, 0.5]; p.mood = 'smile'; p.eyes = blink ? 'closed' : 'open'; break; }
+    case 'game': { const b = sin(t * 17); p.lL = [1.55, 0.12]; p.lR = [1.5, 0.08]; p.aL = [0.75 + b * 0.04, 1.15]; p.aR = [0.75 - b * 0.04, 1.15]; p.lean = 0.14 + sin(t * 2.3) * 0.07; p.tilt = sin(t * 3.1) * 0.08; p.lift = max(0, sin(t * 1.7)) * 3; p.mood = 'smile'; p.mouth = max(0, sin(t * 2.6)) * 0.3; p.eyes = 'wide'; break; }
+    case 'sleep': { const br = sin(t * 1.5); p.lL = [1.55, 0.1]; p.lR = [1.5, 0.08]; p.aL = [0.2, 0.3]; p.aR = [0.2, 0.3]; p.lean = 0.28 + br * 0.03; p.tilt = 0.5 + br * 0.05; p.eyes = 'closed'; p.mouth = max(0, br) * 0.25; break; }
+    case 'cheer': { const h = abs(sin(t * 7)); p.aL = [3.9 + sin(t * 14) * 0.2, 0.15]; p.aR = [3.9 - sin(t * 14) * 0.2, 0.15]; p.lift = h * 14; p.lL = [0.1, h * 0.3]; p.lR = [-0.1, h * 0.3]; p.mood = 'smile'; p.mouth = 0.6; p.eyes = 'happy'; break; }
+    case 'scared': { const j = sin(t * 34); p.aL = [1.25, 2.0]; p.aR = [1.25, 2.0]; p.lean = -0.2; p.dx = j * 2.4; p.lL = [0.25, 0.5]; p.lR = [-0.1, 0.45]; p.mood = 'o'; p.mouth = 0.35; p.eyes = 'wide'; break; }
+    case 'fly': { const f = sin(t * 4); p.lift = 42 + f * 9; p.lean = 0.24; p.aL = [1.7 + f * 0.35, 0.15]; p.aR = [1.7 + f * 0.35, 0.15]; p.lL = [-0.35, 0.5]; p.lR = [-0.15, 0.75]; p.mood = 'smile'; p.eyes = 'happy'; break; }
+    case 'bow': { const k = smooth(min(1, t / 0.5)); p.lean = 0.95 * k; p.tilt = 0.25 * k; p.aL = [0.5 * k, 0.3]; p.aR = [0.9 * k, 1.5 * k]; p.mood = 'smile'; p.eyes = 'closed'; break; }
+    case 'think': { p.aR = [0.75, 2.15]; p.aL = [0.45, 1.4]; p.tilt = -0.14 + sin(t * 1.3) * 0.06; p.lean = 0.02; p.eyes = blink ? 'closed' : 'open'; break; }
+    case 'cry': { const s = sin(t * 15); p.aL = [1.15, 2.2]; p.aR = [1.15, 2.2]; p.lean = 0.24 + s * 0.03; p.tilt = 0.35; p.lift = -2 + s; p.mood = 'sad'; p.eyes = 'closed'; p.extra = 'tear'; p.mouth = 0.35 + s * 0.15; break; }
+    case 'facepalm': { p.aR = [1.35, 2.25]; p.aL = [0.1, 0.2]; p.tilt = 0.3 + sin(t * 2) * 0.03; p.lean = 0.1; p.eyes = 'closed'; p.mood = 'sad'; break; }
+    case 'dab': { const k = smooth(min(1, t / 0.2)); p.aR = [2.35 * k, 0.05]; p.aL = [1.55 * k, 2.0 * k]; p.tilt = 0.45 * k; p.lean = 0.12 * k; p.lL = [0.25 * k, 0.1]; p.lR = [-0.25 * k, 0.1]; p.mood = 'smile'; p.eyes = 'closed'; break; }
+    case 'sneak': { const ph = t * 4, s = sin(ph), c = cos(ph); p.lR = [0.45 + s * 0.45, 0.8 + max(0, c) * 0.5]; p.lL = [0.45 - s * 0.45, 0.8 + max(0, -c) * 0.5]; p.aL = [0.9, 1.7]; p.aR = [0.9, 1.7]; p.lean = 0.38; p.tilt = -0.25; p.eyes = 'wide'; break; }
     case 'wave': {
       p.aR = [1.5 + sin(t * 3) * 0.05, 0.95 + sin(t * 9) * 0.42]; p.aL = [0.08, 0.2];
       p.mood = 'smile'; p.eyes = blink ? 'closed' : 'happy'; p.tilt = sin(t * 3) * 0.05; p.lift = abs(sin(t * 4.5)) * 1.5; break;
@@ -515,9 +529,10 @@ function drawGradientBg(ctx, name, W, H, t) {
   const vg = ctx.createLinearGradient(0, gy + 30, 0, H); vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.16)'); ctx.fillStyle = vg; ctx.fillRect(0, gy + 30, W, H);
 }
 
-export const BACKGROUND_NAMES = ['city', 'forest', 'desert', 'snow', 'arena', 'farm', 'studio', 'market', 'classroom', 'office', 'kitchen', 'pitch', ...PLACE_NAMES, ...GRADIENT_BG_NAMES];
+export const BACKGROUND_NAMES = ['city', 'forest', 'desert', 'snow', 'arena', 'farm', 'studio', 'market', 'classroom', 'office', 'kitchen', 'pitch', ...Object.keys(WORLD_FLAT), ...PLACE_NAMES, ...GRADIENT_BG_NAMES];
 
 export function drawBackground(ctx, name, W, H, t = 0) {
+  name = WORLD_FLAT[name] || name;     // flat stand-in used only when 3D is unavailable
   if (GRADS[name]) return drawGradientBg(ctx, name, W, H, t);
   if (PLACE_NAMES.includes(name)) return drawPlace(ctx, name, W, H, H * GROUND, t);
   const gy = H * GROUND, r = rng(name.length * 77 + name.charCodeAt(1));

@@ -130,6 +130,7 @@ const CAMERAS = ['wide', 'medium', 'close'];
 const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
+  sit: 'sits on the floor', game: 'sits playing a video game with a controller (living room!)', sleep: 'sits dozing, eyes closed', cheer: 'jumps with both arms up', scared: 'shakes in fright', fly: 'floats and flaps (dragons, fairies, reindeer)', bow: 'bows politely', think: 'hand on chin', cry: 'sobs into hands', facepalm: 'hand on face', dab: 'victory dab', sneak: 'creeps along quietly',
   idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
   point: 'point at the board or at something (use when presenting)', laugh: 'laugh', sad: 'look sad', angry: 'get angry', dance: 'dance / celebrate',
   surprised: 'look shocked', jump: 'jump (excited)', punch: 'throw a punch (target must be close)', kick: 'throw a kick (target must be close)',
@@ -162,7 +163,7 @@ const STYLE_NOTES = {
 
 const ENERGY_NOTES = {
   calm: 'Delivery is natural and relaxed.',
-  lively: 'Dialogue is lively and expressive: use exclamation marks and interjections (Wow! Oh no! Really?!) where natural.',
+  lively: 'Tell it like an excited Roblox story: the narrator sounds amazed, most sentences are short and punchy, with exclamation marks and hooks (BUT THEN! Wait, what?! You will not believe this!) and a new surprise every scene. Use emotion "excited", "surprised" or "dramatic" on narrator beats.',
   hyped: 'Dialogue is HIGH ENERGY: short punchy lines, many exclamation marks, enthusiasm and big reactions.',
 };
 
@@ -599,7 +600,7 @@ const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[i
 const musicGain = () => 0.08 + state.musicVol * 0.45;
 const EMO_TAG = { excited: 'excited', cheerful: 'cheerful', calm: 'warm', sad: 'sad', angry: 'angry', worried: 'nervous', surprised: 'dramatic gasp', smug: 'smug', curious: 'curious', sarcastic: 'sarcastic', deadpan: 'deadpan', whisper: 'whisper', dramatic: 'dramatic', proud: 'confident', laugh: 'giggling' };
 function ttsText(b) {
-  const tag = EMO_TAG[b.emotion] || (state.voiceEnergy === 'hyped' ? 'excited' : state.voiceEnergy === 'lively' ? 'cheerful' : '');
+  const tag = EMO_TAG[b.emotion] || (state.voiceEnergy === 'calm' ? '' : 'excited');
   return ((tag ? `[${tag}] ` : '') + b.line).slice(0, 200);
 }
 
@@ -874,7 +875,7 @@ async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
   catch { throw new Error('Groq sent back audio this browser could not decode.'); }
 }
 
-const VOICE_RATE = 1.1;    // a touch quicker, like short-video narration
+const VOICE_RATE = 1.18;    // a touch quicker, like short-video narration
 
 /* ---- Audio graph (what we hear AND what gets recorded) ---- */
 const audio = {
@@ -918,7 +919,7 @@ const audio = {
 function speakBrowser(text, member) {
   try {
     const u = new SpeechSynthesisUtterance(text);
-    u.pitch = member.pitch; u.rate = member.rate;
+    u.pitch = Math.min(2, member.pitch * 1.15); u.rate = member.rate * 1.18;
     speechSynthesis.speak(u);
   } catch { /* speech not supported */ }
 }

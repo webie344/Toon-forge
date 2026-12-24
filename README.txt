@@ -172,3 +172,7 @@ v21: Sound effects are now clips from SFX Kit by Wyzowl (CC0), packed in sfxpack
 v22: The page refreshes itself after an update. For each new release, change the number in version.txt, in the
 auto-update script in index.html, and in the "Version N" text.
 Also v22: "Smooth recording" draws 30 frames a second with a lighter 3D picture and no blur/grade while recording.
+
+v23: 20 magic and Christmas characters, 14 new 3D worlds (worlds.js), 12 new poses, more excited voices.
+
+v24: The three dragons are now long, snake-like Chinese dragons.
