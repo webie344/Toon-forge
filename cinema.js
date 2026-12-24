@@ -107,7 +107,7 @@ export function planScene(sc, opts = {}) {
     else if (moving && talky) { p = { ...p, size: 'full', move: 'track', focus: 'speaker', cut: 'glide', why: 'walk-and-talk: the camera travels with them' }; }
     else if (/^(hit|fall)$/.test(b.action || '')) { p = { ...p, size: 'close', move: 'handheld', angle: b.action === 'fall' ? 'high' : 'eye', cut: 'hard', why: 'impact: hard cut in close with a shake' }; runClose++; }
     else if (talky && ids.length > 1) {
-      if (sameSpeaker && last) { p = { ...last, cut: 'glide', move: last.move === 'static' ? 'push_in' : last.move, why: 'same speaker: no cut, the camera keeps creeping in' }; }
+      if (sameSpeaker && last) { p = { ...p, size: ['close', 'full', 'mcu'].filter((x) => x !== last.size)[i % 2], angle: ['low', 'eye', 'high'][i % 3], move: 'push_in', why: 'same speaker: cut to a new angle' }; }
       else if (strong && runClose < 2) { p = { ...p, size: 'close', move: 'push_in', angle: /angry|proud/.test(b.emotion || '') ? 'low' : /sad|scared|worried/.test(b.emotion || '') ? 'high' : 'eye', why: 'emotional peak: close-up with a slow push-in' }; runClose++; }
       else {
         const kinds = ['ots', 'mcu', 'two', 'ots']; const k = kinds[(cyc++) % kinds.length];
@@ -124,6 +124,7 @@ export function planScene(sc, opts = {}) {
     // comedy timing: after a punchline hold on the listener's reaction
     if (talky && listener && (punch || (strong && /[!]\s*$/.test(line) && ['surprised', 'angry', 'excited'].includes(b.emotion))) && reactions < 3 && i < n - 1 && since >= 2) { p.reaction = { id: listener, dur: 0.85 }; reactions++; since = 0; }
     since++;
+    if (p.move === 'static') p.move = ['push_in', 'pan_left', 'pull_out', 'pan_right'][i % 4];   // the camera always drifts
     // the script's own choices override
     if (own.size) { p.size = own.size; p.ots = own.size === 'ots'; }
     if (own.angle) p.angle = own.angle; if (own.move) p.move = own.move; if (own.focus) p.focus = own.focus;

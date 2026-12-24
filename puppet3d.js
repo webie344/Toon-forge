@@ -154,6 +154,11 @@ function beardOf(pb, L) {
   if (st === 'long') { pb.E(bd, 0, -0.1, -0.03, 0.09, 0.1, 0.085); pb.K(bd, 0, -0.2, -0.06, 0.07, 0.14, 0.04, [PI, 0, 0]); }
 }
 const HATS = {
+  bearskin: (pb, c, d) => { pb.E(c, 0, 0.19, 0.006, 0.128, 0.145, 0.128); pb.Y(c, 0, 0.12, 0.006, 0.124, 0.1, 0.124); pb.Y(d, 0, 0.082, 0.006, 0.127, 0.016, 0.127); },
+  samurai: (pb, c, d) => { pb.E(c, 0, 0.105, 0.008, 0.138, 0.085, 0.14); pb.Y(c, 0, 0.082, 0.02, 0.165, 0.02, 0.162); for (const s of [-1, 1]) { pb.K(d, s * 0.075, 0.22, -0.085, 0.018, 0.15, 0.008, [0, 0, -s * 0.55]); pb.B(c, s * 0.128, -0.005, 0.03, 0.03, 0.13, 0.11, [0, 0, s * 0.2]); } pb.E(d, 0, 0.12, -0.132, 0.028, 0.028, 0.012); },
+  viking: (pb, c, d) => { pb.E(c, 0, 0.105, 0.005, 0.128, 0.085, 0.128); pb.Y('#6b5030', 0, 0.085, 0.005, 0.131, 0.024, 0.131); for (const s of [-1, 1]) { pb.K(d, s * 0.155, 0.15, 0, 0.032, 0.09, 0.032, [0, 0, -s * 1.3]); pb.K(d, s * 0.19, 0.205, 0, 0.022, 0.095, 0.022, [0, 0, -s * 0.3]); } },
+  spartan: (pb, c, d) => { pb.E(c, 0, 0.09, 0.008, 0.132, 0.1, 0.132); for (const s of [-1, 1]) pb.B(c, s * 0.112, -0.025, -0.045, 0.02, 0.13, 0.07); pb.B(c, 0, 0.035, -0.112, 0.022, 0.09, 0.012); for (let k = 0; k < 7; k++) pb.E(d, 0, 0.21 - Math.abs(k - 3) * 0.016, -0.1 + k * 0.037, 0.022, 0.055, 0.026); },
+  feathers: (pb, c, d) => { pb.Y(c, 0, 0.082, 0, 0.126, 0.034, 0.122); for (let k = -3; k <= 3; k++) { pb.E(k & 1 ? d : c, k * 0.043, 0.19 - Math.abs(k) * 0.016, 0.01, 0.019, 0.085, 0.01, [0, 0, -k * 0.24]); } },
   santa: (pb, c, d) => { pb.Y(d, 0, 0.098, 0, 0.128, 0.042, 0.122); pb.K(c, 0.012, 0.19, 0.006, 0.112, 0.17, 0.108, [0, 0, -0.28]); pb.E(d, 0.078, 0.268, 0.008, 0.033, 0.033, 0.033); },
   elfhat: (pb, c, d) => { pb.Y(d, 0, 0.1, 0, 0.126, 0.034, 0.12); pb.K(c, 0, 0.215, 0, 0.11, 0.21, 0.105); pb.E('#ffd23f', 0, 0.325, 0, 0.022, 0.022, 0.022); },
   cap: (pb, c, d) => { pb.S(c, 0, 0.03, 0, 0.113, 0.113, 0.12, 1.65, [-0.12, 0, 0]); pb.E(d, 0, 0.045, -0.13, 0.085, 0.011, 0.075, [0.1, 0, 0]); pb.B(d, 0, 0.115, -0.04, 0.02, 0.012, 0.02); },
@@ -230,6 +235,8 @@ function animalHead(pb, L) {
     for (let k = 0; k < 5; k++) pb.K(mane, 0, 0.15 - k * 0.022, -0.045 + k * 0.042, 0.035, 0.09, 0.035, [0.3 + k * 0.28, 0, 0]);
     pb.K(mane, 0, -0.165, -0.055, 0.035, 0.085, 0.03, [PI, 0, 0]);
   }
+  else if (a === 'wolf' || a === 'fox' || a === 'tiger') { muz(-0.09, 0.048, 0.038); pb.E('#1b1b1f', 0, -0.028, -0.17, 0.02, 0.015, 0.013); for (const s of [-1, 1]) { pb.K(sk, s * 0.075, 0.14, 0.0, 0.048, a === 'fox' ? 0.15 : 0.11, 0.028, [0, 0, -s * 0.3]); pb.K(f3, s * 0.085, 0.17, -0.01, 0.022, 0.06, 0.014, [0, 0, -s * 0.3]); pb.K(f2, s * 0.115, -0.035, -0.01, 0.038, 0.09, 0.022, [0, 0, -s * 1.9]); pb.K('#ffffff', s * 0.026, -0.082, -0.15, 0.007, 0.024, 0.007, [PI, 0, 0]); } if (a === 'tiger') for (const s of [-1, 1]) { for (const y of [0.045, 0.0]) pb.B(f3, s * 0.093, y, -0.04, 0.02, 0.014, 0.07, [0, 0, s * 0.3]); pb.B(f3, s * 0.03, 0.115, -0.06, 0.016, 0.05, 0.04, [0.3, 0, s * 0.3]); } }
+  else if (a === 'bird') { pb.K('#ffc933', 0, -0.03, -0.165, 0.042, 0.13, 0.034, [-PI / 2 - 0.15, 0, 0]); pb.K('#e0a020', 0, -0.068, -0.135, 0.028, 0.07, 0.02, [-PI / 2, 0, 0]); for (let k = -2; k <= 2; k++) pb.K(f2, k * 0.034, 0.17 - Math.abs(k) * 0.012, 0.01, 0.022, 0.12, 0.018, [-0.3, 0, -k * 0.32]); for (const s of [-1, 1]) pb.K(f3, s * 0.11, 0.02, 0.02, 0.032, 0.09, 0.016, [0, 0, -s * 1.7]); }
   else if (a === 'reindeer') { muz(-0.08, 0.05, 0.038); pb.E('#ff2e3e', 0, -0.03, -0.142, 0.024, 0.022, 0.022); for (const s of [-1, 1]) { pb.E(sk, s * 0.115, 0.045, 0.0, 0.05, 0.022, 0.03, [0, 0, s * 0.5]); pb.Y(f3, s * 0.065, 0.19, 0.0, 0.012, 0.15, 0.012, [0, 0, -s * 0.35]); pb.Y(f3, s * 0.12, 0.22, 0.0, 0.009, 0.08, 0.009, [0, 0, -s * 1.1]); pb.Y(f3, s * 0.075, 0.26, 0.0, 0.009, 0.07, 0.009, [0, 0, s * 0.45]); } }
   else if (a === 'unicorn') { muz(-0.085, 0.048, 0.04); pb.K('#ffd23f', 0, 0.2, -0.045, 0.024, 0.17, 0.024, [-0.25, 0, 0]); for (const s of [-1, 1]) pb.K(sk, s * 0.07, 0.135, 0.0, 0.03, 0.08, 0.02, [0, 0, -s * 0.3]); ['#ff5d8f', '#ffb02e', '#ffe14d', '#4fd08a', '#4f9df0', '#b07cff'].forEach((c, k) => pb.E(c, 0, 0.13 - k * 0.04, 0.05 + Math.min(k, 3) * 0.022, 0.05, 0.035, 0.05)); }
   else if (a === 'snowman') { pb.K('#ff8a1f', 0, -0.025, -0.16, 0.026, 0.11, 0.026, [-PI / 2, 0, 0]); pb.Y('#1b1b1f', 0, 0.115, 0, 0.125, 0.018, 0.125); pb.Y('#1b1b1f', 0, 0.175, 0, 0.078, 0.11, 0.078); pb.Y('#d7263d', 0, 0.135, 0, 0.081, 0.025, 0.081); }
@@ -477,12 +484,18 @@ function buildHeld(THREE, name) {
     case 'ladle': pb.C('#9aa3b2', 0, 0.16, 0, 0.012, 0.36); pb.E('#9aa3b2', 0, 0.38, 0, 0.055, 0.04, 0.055); break;
     case 'umbrella': pb.C('#2b2f3a', 0, 0.3, 0, 0.012, 0.8); pb.S('#e5484d', 0, 0.7, 0, 0.3, 0.2, 0.3, 1.6); break;
     case 'bag': pb.B('#c9333a', 0, -0.06, 0, 0.26, 0.28, 0.1); pb.T('#7a2020', 0, 0.1, 0, 0.1, 0.1, 0.1, 0.12, PI, [0, 0, 0]); break;
+    case 'sword': pb.B('#4a3320', 0, -0.02, 0, 0.04, 0.16, 0.04); pb.B('#d8b04a', 0, 0.07, 0, 0.2, 0.035, 0.06); pb.B('#dfe5ee', 0, 0.45, 0, 0.065, 0.72, 0.016); pb.K('#dfe5ee', 0, 0.86, 0, 0.033, 0.1, 0.008); break;
+    case 'katana': pb.B('#1b1b1f', 0, -0.04, 0, 0.036, 0.22, 0.036); pb.Y('#d8b04a', 0, 0.075, 0, 0.055, 0.016, 0.055); pb.B('#eef2f8', 0, 0.45, 0, 0.038, 0.74, 0.012, [0, 0, -0.045]); break;
+    case 'spear': pb.C('#8a5a33', 0, 0.35, 0, 0.018, 1.45); pb.K('#dfe5ee', 0, 1.19, 0, 0.055, 0.2, 0.018); pb.E('#c1121f', 0, 1.06, 0, 0.045, 0.035, 0.045); break;
+    case 'axe': pb.C('#6b4a2b', 0, 0.28, 0, 0.024, 0.75); for (const s of [-1, 1]) { pb.B('#aeb6c4', s * 0.09, 0.57, 0, 0.13, 0.17, 0.025); pb.B('#dfe5ee', s * 0.165, 0.57, 0, 0.035, 0.23, 0.016); } break;
+    case 'longbow': pb.T('#8a5a33', -0.18, 0.12, 0, 0.45, 0.45, 0.45, 0.045, PI * 0.72, [0, 0, -PI * 0.36]); pb.B('#eeeeee', 0.0, 0.12, 0, 0.006, 0.8, 0.006); pb.C('#c9a24a', 0.02, 0.12, -0.12, 0.009, 0.5, 1, 1, [PI / 2, 0, 0]); break;
+    case 'shuriken': for (let k = 0; k < 4; k++) pb.K('#cfd5de', Math.sin(k * PI / 2) * 0.07, 0.06 + Math.cos(k * PI / 2) * 0.07, 0, 0.032, 0.12, 0.008, [0, 0, -k * PI / 2]); pb.E('#2b2f3a', 0, 0.06, 0, 0.028, 0.028, 0.014); break;
     case 'microscope': pb.B('#2b2f3a', 0, 0.1, 0, 0.1, 0.2, 0.06); break;
     default: return null;
   }
   return pb.geometry();
 }
-export const HELD3D = ['cane', 'cutlass', 'hoe', 'pointer', 'book', 'phone', 'mic', 'flag', 'ball', 'baton', 'briefcase', 'wrench', 'staff', 'torch', 'clipboard', 'ladle', 'umbrella'];
+export const HELD3D = ['cane', 'cutlass', 'hoe', 'pointer', 'book', 'phone', 'mic', 'flag', 'ball', 'baton', 'briefcase', 'wrench', 'staff', 'torch', 'clipboard', 'ladle', 'umbrella', 'sword', 'katana', 'spear', 'axe', 'longbow', 'shuriken'];
 export const HAT3D = Object.keys(HATS);
 
 /* ---------- the puppet ---------- */
@@ -508,7 +521,7 @@ export function createKit(THREE) {
       const j = this.j = {}, mk = (n, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); j[n] = g; return g; };
       const bk = O.bulk;
       const m = puppetMat(); let head = null, rigged = false;
-      if (opt.rig === true && !L.animal) {
+      if (opt.rig === true && !L.animal && !L.beast && !L.body) {
         try {
           const armL = buildArm(L, O, 'l'), armR = buildArm(L, O, 'r'), legL = buildLeg(L, O, 'l'), legR = buildLeg(L, O, 'r');
           this.rig = buildRigged({ THREE, L, O, pivot: this.pivot, j, toonMat: m, basic, PB, prim, shade, hex2lin, SPH, boxGeo, H0, LEGK, HK,
@@ -550,11 +563,145 @@ export function createKit(THREE) {
         }
         this.serpent = seg;
       }
+      if (L.beast) this.buildBeast(THREE, m, head);
+      else if (L.body) this.buildBody(THREE, m, L.body);
       if (L.glass) { const gm = new THREE.Mesh(SPH, mat('glass', () => new THREE.MeshBasicMaterial({ color: '#bfeaff', transparent: true, opacity: 0.28, depthWrite: false }))); gm.scale.setScalar(0.155); gm.position.set(0, 0.0, 0); head.add(gm); this.glass = gm; const ring = new THREE.Mesh(new PB(THREE).Y('#e9edf3', 0, -0.13, 0, 0.1, 0.04, 0.1).geometry(), m); head.add(ring); }
       if (!rigged) this.buildFace(head); else this.F = null;
       this.rig = this.rig || null; this.held = null; this.heldName = null; this.hat3 = null;
       this.t = Math.random() * 10;
       this.pivot.scale.set(1, 1, 1);
+    }
+    /** true animal bodies: four-legged beasts and birds. Only the head (and its face) stays on the humanoid skeleton. */
+    buildBeast(T3, m, head) {
+      const L = this.look, j = this.j, bird = L.beast === 'bird', fur = L.topC, dark = shade(fur, 0.8), belly = L.belly || L.fur2, f3 = L.fur3 || dark;
+      for (const n of Object.keys(this.parts)) if (n !== 'head') this.parts[n].visible = false;
+      const mesh = (parent, pb, x = 0, y = 0, z = 0) => { const me = new T3.Mesh(pb.geometry(), m); me.frustumCulled = false; me.position.set(x, y, z); parent.add(me); return me; };
+      const grp = (parent, x, y, z) => { const g = new T3.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+      const B = this.beast = { bird, legs: [], tails: [], wings: [] }, root = B.root = grp(this.pivot, 0, 0, 0), body = new PB(T3);
+      head.scale.setScalar(this.O.hk * (bird ? 1.1 : 1.15));
+      if (bird) {
+        body.E(fur, 0, 0.9, 0.06, 0.25, 0.34, 0.27, [0.35, 0, 0]).E(belly, 0, 0.86, -0.07, 0.18, 0.27, 0.18, [0.35, 0, 0]).E(fur, 0, 1.18, 0.0, 0.13, 0.22, 0.13);
+      } else {
+        toyB(body, fur, 0, 0.8, 0.4, 0.46, 0.42, 0.9, 0.42); toyB(body, fur, 0, 0.86, 0.06, 0.5, 0.48, 0.34, 0.45); toyB(body, belly, 0, 0.66, 0.36, 0.34, 0.18, 0.72, 0.45);
+        body.E(belly, 0, 0.84, -0.09, 0.17, 0.2, 0.1); body.C(fur, 0, 1.07, 0.02, 0.14, 0.3, 1, 1, [-0.12, 0, 0]);
+        if (L.stripes) for (const z of [0.12, 0.34, 0.56, 0.76]) { toyB(body, f3, 0, 1.012, z, 0.34, 0.025, 0.07, 0.4); for (const sx of [-1, 1]) toyB(body, f3, sx * 0.232, 0.9, z, 0.012, 0.18, 0.055, 0.3, [0.2, 0, 0]); }
+        if (L.mane) for (let k = 0; k < 6; k++) body.E(L.mane, 0, 1.36 - k * 0.065, 0.13 + k * 0.045, 0.05, 0.07, 0.09);
+      }
+      mesh(root, body);
+      const foot = L.foot || 'paw';
+      const leg = (x, y, z, front) => {
+        const g = grp(root, x, y, z), low = grp(g, 0, -0.34, 0), up = new PB(T3), dn = new PB(T3), thin = bird ? 0.05 : 0.15;
+        const uc = bird ? L.shoeC : fur, talon = foot === 'talon' && (front || bird), lc = talon ? L.shoeC : uc;
+        if (bird) { up.E(fur, 0, -0.02, 0, 0.1, 0.13, 0.1); up.C(uc, 0, -0.2, 0, 0.035, 0.24); dn.C(uc, 0, -0.14, 0, 0.028, 0.26); }
+        else { toyB(up, fur, 0, -0.14, front ? 0 : 0.015, thin + 0.02, 0.4, thin + (front ? 0.03 : 0.07), 0.45); toyB(dn, lc, 0, -0.13, 0, talon ? 0.09 : thin - 0.03, 0.3, talon ? 0.09 : thin - 0.02, 0.4); }
+        const fy = y - 0.34 - 0.045;
+        if (talon) for (const k of [-1, 0, 1]) { dn.C(L.shoeC, k * 0.05, -fy + 0.0, -0.06, 0.024, 0.11, 1, 1, [PI / 2, k * 0.35, 0]); dn.K('#f5eedc', k * 0.08, -fy - 0.01, -0.15, 0.022, 0.08, 0.022, [-PI / 2 - 0.2, 0, 0]); }
+        else if (foot === 'hoof') dn.Y(L.hoofC || '#3a2a22', 0, -fy, -0.01, 0.075, 0.09, 0.08);
+        else { toyB(dn, L.pawC || f3, 0, -fy, -0.035, thin, 0.09, 0.2, 0.45); for (const k of [-1, 0, 1]) dn.E(L.pawC || f3, k * 0.045, -fy - 0.01, -0.13, 0.028, 0.035, 0.035); }
+        mesh(g, up); mesh(low, dn); B.legs.push({ g, low, front, x });
+      };
+      if (bird) for (const sx of [-1, 1]) leg(sx * 0.11, 0.64, 0.08, true);
+      else for (const sx of [-1, 1]) { leg(sx * 0.17, 0.72, 0.03, true); leg(sx * 0.18, 0.72, 0.74, false); }
+      // tail(s)
+      const tc = L.tailC || fur;
+      if (bird) for (let k = -2; k <= 2; k++) { const g = grp(root, k * 0.05, 0.74, 0.26), t = new PB(T3), c = k % 2 ? L.fur2 : L.tailC || fur; for (let i = 0; i < 7; i++) t.E(i > 4 ? f3 : c, 0, -i * 0.045 + i * i * 0.004, i * 0.11, 0.045 - i * 0.004, 0.02, 0.09); t.E('#ffd23f', 0, -0.07, 0.75, 0.05, 0.022, 0.07); mesh(g, t); B.tails.push({ g, y: k * 0.2, x: 0 }); }
+      else {
+        const n = L.tails || 1;
+        for (let k = 0; k < n; k++) {
+          const u = n === 1 ? 0 : k / (n - 1) - 0.5, g = grp(root, u * 0.12, 0.92, 0.82), t = new PB(T3), brush = L.brush || n > 1;
+          for (let i = 0; i < 8; i++) {
+            const r = brush ? 0.045 + sin((i / 7) * PI * 0.85) * (n > 1 ? 0.035 : 0.065) : 0.04 - i * 0.002, tip = brush && i > 5;
+            const col = tip ? '#ffffff' : L.stripes && i % 2 ? f3 : brush && n > 1 ? fur : tc;
+            t.E(col, 0, sin(i / 7 * PI * 0.62) * (L.tailUp ?? 0.42) - (L.droop ? i * 0.07 : 0), i * 0.082, r, r, r + 0.075);
+          }
+          if (L.tuft) t.E(L.tuft, 0, 0.36, 0.62, 0.06, 0.08, 0.07);
+          mesh(g, t); B.tails.push({ g, y: u * 2.1, x: n > 1 ? -0.55 + abs(u) * 0.8 : 0 });
+        }
+      }
+      if (L.wings) {
+        if (this.wings) { this.wings.visible = false; this.wings = null; }
+        const w = L.wings, w2 = shade(w, 0.82), tip = L.wingTip || shade(w, 0.66);
+        for (const sx of [-1, 1]) {
+          const g = grp(root, sx * 0.17, bird ? 1.05 : 1.0, bird ? 0.1 : 0.24), pb = new PB(T3);
+          pb.C(w2, sx * 0.3, 0.06, 0, 0.045, 0.52, 1, 1, [0, 0, -sx * 1.37]);
+          for (let i = 0; i < 7; i++) { const u = i / 6, x = sx * (0.1 + u * 0.55), len = 0.19 + u * 0.19; pb.E(i % 2 ? w : w2, x, 0.02 + u * 0.1 - len * 0.62, 0.012 * (i % 2), 0.065, len * 0.72, 0.02, [0, 0, sx * (0.12 + u * 0.55)]); }
+          for (let i = 0; i < 3; i++) pb.E(tip, sx * (0.66 + i * 0.07), 0.08 - i * 0.07, 0, 0.17, 0.038, 0.016, [0, 0, -sx * (0.1 + i * 0.3)]);
+          mesh(g, pb); B.wings.push({ g, sx });
+        }
+      }
+    }
+    animateBeast(p, t, action) {
+      const B = this.beast, j = this.j, T = this.t + t, bird = B.bird;
+      const go = ['walk', 'run', 'charge', 'sneak', 'dance'].includes(action), sp = action === 'run' || action === 'charge' ? 14 : action === 'sneak' ? 4 : 8;
+      const strike = ['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'powerup', 'cheer', 'scared', 'backflip', 'jump'].includes(action);
+      const sit = !bird && ['sit', 'game', 'think', 'cry', 'kneel'].includes(action), lie = action === 'sleep', fly = action === 'fly' || (bird && action === 'jump');
+      const hit = strike ? Math.min(1, t / 0.22) * (0.75 + 0.25 * sin(t * 7)) : 0;
+      const tip = bird ? hit * 0.25 : hit * 0.55 + (sit ? 0.42 : 0);                 // rear up to strike, or sit back
+      const lift = (p.lift || 0) * 0.01 + (bird ? 0.2 + sin(T * 2.4) * 0.05 + (fly ? 0.25 : 0) : 0) + (go ? abs(sin(t * sp)) * 0.035 : 0) - (lie ? 0.42 : 0) - (action === 'sneak' ? 0.1 : 0);
+      B.root.rotation.x = tip; B.root.position.set(0, lift - (sit ? 0.1 : 0) + sin(tip) * 0.3, -0.38 + (strike ? -hit * 0.12 : 0));
+      // the head rides on the body wherever the body goes
+      const hy = 1.4, hz = 0.0, c = cos(tip), s = sin(tip);
+      j.hips.position.set(0, 0.99 + lift - (sit ? 0.1 : 0) + sin(tip) * 0.3 + (hy * c - hz * s) - hy, -0.38 + (strike ? -hit * 0.12 : 0) + hy * s + hz * c);
+      j.hips.rotation.set(0, 0, 0); j.spine.rotation.set(0, 0, 0); j.chest.rotation.set(0, 0, 0); j.neck.position.set(0, -0.11, 0);
+      B.legs.forEach((l, i) => {
+        let a = 0, b = 0;
+        if (go) { const ph = sin(t * sp + ((l.front ? 0 : PI) + (l.x > 0 ? PI : 0))); a = ph * (sp > 10 ? 0.65 : 0.4); b = -max(0, -ph) * 0.7; }
+        if (strike) { if (bird) { a = hit * 0.8; b = -hit * 0.4; } else if (l.front) { a = hit * (0.7 + 0.35 * sin(t * 11 + (l.x > 0 ? 1.6 : 0))); b = -hit * 0.9; } else { a = -tip * 0.9; } }
+        if (sit) { if (l.front) a = -tip; else { a = 1.15 - tip; b = -1.9; } }
+        if (lie) { if (l.front) { a = 1.45; b = 0.1; } else { a = 1.4; b = -2.6; } }
+        if (fly) { a = bird ? -0.6 : l.front ? 0.8 : -0.8; b = bird ? 0.2 : l.front ? -1.0 : -0.3; }
+        l.g.rotation.x = a; l.low.rotation.x = b;
+      });
+      B.tails.forEach((q, i) => { q.g.rotation.y = q.y + sin(T * (go || strike ? 7 : 2.2) + i * 0.7) * 0.2; q.g.rotation.x = q.x - (strike ? 0.25 : 0) - (sit && !bird ? tip : 0) + sin(T * 1.7 + i) * 0.06; });
+      const fast = fly || strike, flap = sin(T * (fast ? 12 : 3)) * (fast ? 0.55 : 0.12);
+      B.wings.forEach((w) => { w.g.rotation.z = w.sx * ((bird || fast ? 0.12 : -0.12) + flap); w.g.rotation.y = w.sx * (bird ? -0.15 : -0.5); });
+    }
+    /** creatures that stand on two legs but must not look like people: rock giant, skeleton, wolf-man, bull-man */
+    buildBody(T3, m, kind) {
+      const L = this.look, j = this.j, bk = this.O.bulk;
+      const add = (n, pb) => { const me = new T3.Mesh(pb.geometry(), m); me.frustumCulled = false; j[n].add(me); return me; };
+      const hide = () => { for (const n of Object.keys(this.parts)) if (n !== 'head') this.parts[n].visible = false; };
+      const each = (fn) => { for (const [side, s] of [['L', -1], ['R', 1]]) fn(side, s); };
+      const pb = () => new PB(T3);
+      if (kind === 'rock') {
+        hide();
+        const c = L.topC, d = shade(c, 0.8), l = shade(c, 1.18), moss = '#5f8f3e';
+        const rock = (b, col, x, y, z, sx, sy, sz, rx = 0.2, ry = 0.3, rz = 0.15) => toyB(b, col, x, y, z, sx, sy, sz, 0.22, [rx, ry, rz]);
+        let b = pb(); rock(b, c, 0, 0.24, 0, 0.62, 0.4, 0.4, 0.05, 0.08, -0.04); rock(b, l, -0.14, 0.34, -0.12, 0.28, 0.2, 0.2); rock(b, d, 0.15, 0.14, -0.13, 0.24, 0.2, 0.18, -0.2, -0.3, 0.2); rock(b, d, 0, -0.02, 0, 0.36, 0.22, 0.28);
+        b.E('#4ff0e0', 0, 0.27, -0.215, 0.06, 0.06, 0.02); b.E(moss, 0.18, 0.45, 0.0, 0.14, 0.04, 0.13); b.E(moss, -0.24, 0.42, 0.04, 0.09, 0.035, 0.09); add('chest', b);
+        b = pb(); rock(b, d, 0, -0.02, 0, 0.4, 0.2, 0.3); add('hips', b);
+        each((n, s) => {
+          let a = pb(); rock(a, l, s * 0.04, 0.0, 0, 0.3, 0.24, 0.28, 0.3, 0.4, s * 0.3); rock(a, c, 0, -0.19, 0, 0.17, 0.22, 0.18); if (s > 0) a.E(moss, 0.06, 0.12, 0, 0.11, 0.035, 0.1); add('ua' + n, a);
+          a = pb(); rock(a, d, 0, -0.13, 0, 0.23, 0.3, 0.23, 0.15, -0.3, 0.1); add('fa' + n, a);
+          a = pb(); rock(a, c, 0, -0.07, 0, 0.26, 0.22, 0.25, 0.4, 0.3, 0.2); add('h' + n, a);
+          a = pb(); rock(a, c, 0, -0.17, 0, 0.21, 0.34, 0.22); add('th' + n, a); a = pb(); rock(a, l, 0, -0.17, 0, 0.23, 0.32, 0.24, -0.1, -0.2, 0.08); add('sh' + n, a); a = pb(); rock(a, d, 0, -0.03, -0.04, 0.27, 0.12, 0.34, 0, 0.2, 0); add('ft' + n, a);
+        });
+      } else if (kind === 'bones') {
+        hide();
+        const c = L.skin, d = shade(c, 0.82), bone = (b, x, y, len, r = 0.028) => { b.C(c, x, y, 0, r, len); for (const e of [-1, 1]) for (const k of [-1, 1]) b.E(c, x + k * 0.022, y + e * (len / 2), 0, r * 1.15, r * 1.1, r * 1.15); };
+        let b = pb(); b.C(d, 0, 0.14, 0.05, 0.028, 0.42); for (let i = 0; i < 4; i++) { const w = 0.17 - i * 0.012; b.T(c, 0, 0.34 - i * 0.075, 0, w, 0.11, 0.11, 0.13, PI * 2, [PI / 2, 0, 0]); } b.C(c, 0, 0.22, -0.11, 0.022, 0.24); b.C(c, 0, 0.39, 0, 0.025, 0.34, 1, 1, [0, 0, PI / 2]); add('chest', b);
+        b = pb(); b.C(d, 0, 0.08, 0.03, 0.028, 0.14); b.T(c, 0, -0.02, 0, 0.12, 0.08, 0.09, 0.28, PI * 2, [PI / 2, 0, 0]); add('hips', b);
+        each((n) => {
+          let a = pb(); a.E(c, 0, 0, 0, 0.055, 0.055, 0.055); bone(a, 0, -0.15, 0.24); add('ua' + n, a); a = pb(); bone(a, -0.018, -0.14, 0.22, 0.017); bone(a, 0.018, -0.14, 0.22, 0.017); add('fa' + n, a);
+          a = pb(); a.E(c, 0, -0.03, 0, 0.045, 0.045, 0.028); for (let k = -1; k <= 1; k++) a.C(c, k * 0.03, -0.1, 0, 0.012, 0.07, 1, 1, [0, 0, k * 0.25]); add('h' + n, a);
+          a = pb(); bone(a, 0, -0.18, 0.3, 0.036); add('th' + n, a); a = pb(); bone(a, 0, -0.17, 0.28, 0.028); add('sh' + n, a); a = pb(); for (let k = -1; k <= 1; k++) a.C(c, k * 0.035, -0.045, -0.07, 0.018, 0.14, 1, 1, [PI / 2, k * 0.2, 0]); a.E(c, 0, -0.03, 0, 0.05, 0.035, 0.05); add('ft' + n, a);
+        });
+      } else {                                                                              // 'wolfman' or 'bull': hulking, furry, hunched, clawed
+        const c = L.topC, f2 = L.fur2, f3 = L.fur3, wolf = kind === 'wolfman';
+        let b = pb(); b.E(L.skin, 0, 0.36, 0.05, 0.36 * bk, 0.19, 0.2 * bk); b.E(f2, 0, 0.25, -0.12 * bk, 0.17, 0.2, 0.05);
+        if (wolf) for (let k = -3; k <= 3; k++) b.K(f3, k * 0.075, 0.47 - abs(k) * 0.012, 0.09, 0.05, 0.19 - abs(k) * 0.012, 0.05, [0.6, 0, -k * 0.2]);
+        else b.T('#ffcf3f', 0, 0.45, -0.16 * bk, 0.05, 0.05, 0.05, 0.22);
+        add('chest', b);
+        each((n, s) => {
+          let a = pb(); a.E(L.skin, s * 0.01, -0.03, 0, 0.12 * bk, 0.14, 0.12 * bk); if (wolf) a.K(f3, s * 0.11, 0.05, 0, 0.05, 0.16, 0.04, [0, 0, -s * 1.0]); add('ua' + n, a);
+          a = pb(); a.E(L.skin, 0, -0.17, 0, 0.11 * bk, 0.15, 0.11 * bk); add('fa' + n, a);
+          a = pb(); a.E(L.skin, 0, -0.07, 0, 0.09 * bk, 0.085, 0.09 * bk); for (let k = -1; k <= 1; k++) a.K('#fff1d0', k * 0.055, -0.17, -0.04, 0.022, wolf ? 0.13 : 0.06, 0.022, [PI, 0, 0]); add('h' + n, a);
+          a = pb(); if (wolf) { toyB(a, L.skin, 0, -0.02, -0.04, 0.2, 0.11, 0.36, 0.45); for (let k = -1; k <= 1; k++) a.K('#fff1d0', k * 0.055, -0.045, -0.25, 0.022, 0.09, 0.022, [-PI / 2, 0, 0]); } else { a.Y('#2a1a14', 0, -0.02, -0.02, 0.13, 0.15, 0.14); a.E(L.fur2, 0, 0.065, -0.02, 0.12, 0.035, 0.13); } const me = add('ft' + n, a); this.parts['ft' + n].visible = false; me.userData.foot = true;
+          this.parts['h' + n].visible = false;
+        });
+        if (!wolf) { const h = pb(); for (const s of [-1, 1]) { h.K('#f5eedc', s * 0.19, 0.06, 0, 0.035, 0.16, 0.035, [0, 0, -s * 1.45]); h.K('#f5eedc', s * 0.25, 0.14, 0, 0.026, 0.13, 0.026, [0, 0, -s * 0.2]); } h.T('#ffcf3f', 0, -0.078, -0.135, 0.024, 0.024, 0.024, 0.2); add('head', h).scale.setScalar(this.O.hk); }
+        this.hunch = wolf ? 0.3 : 0.2;
+      }
     }
     buildFace(head) {
       const L = this.look, F = this.F = {};
@@ -620,18 +767,26 @@ export function createKit(THREE) {
       const lg = (side, l) => { j['th' + side].rotation.x = l[0]; j['sh' + side].rotation.x = -l[1]; j['ft' + side].rotation.x = -(l[0] - l[1]); };
       lg(far.th, p.lL); lg(nearR ? 'R' : 'L', p.lR);
       if (L.float) { for (const s of ['L', 'R']) { j['th' + s].rotation.x = 0.1 * (s === 'L' ? 1 : -1); j['sh' + s].rotation.x = -0.2; j['ft' + s].rotation.x = 0.4; } }
+      if (this.hunch) { j.spine.rotation.x -= this.hunch; j.head.rotation.x += this.hunch * 0.9; j.uaL.rotation.z -= 0.16; j.uaR.rotation.z += 0.16; }
       if (this.cape) this.cape.rotation.x = 0.15 + max(0, p.speed) * 0.5 + sin(this.t * 3 + t * 5) * 0.05;
       // held item in the near hand
-      this.setHeld(held);
-      if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(-1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
+      this.setHeld(this.beast ? null : held);
+      if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(action === 'slash' ? -2.2 + Math.min(1, t / 0.45) * 1.5 : action === 'stab' ? -1.6 : ['longbow', 'spear', 'shuriken'].includes(held) ? -0.15 : -1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
       this.life(p, t, action, opt);
+      if (this.beast) {          // four-legged and winged bodies read best side-on, with the face turned back to the camera
+        const turn = max(yaw, this.beast.bird ? 0.6 : 1.05), sg = flip ? -1 : 1;
+        this.yaw.rotation.y = PI + sg * turn; j.head.rotation.y -= sg * (turn - 0.3);
+        this.animateBeast(p, t, action);
+      }
+      if (p.spin) this.yaw.rotation.y += p.spin;
+      const fa = p.flipA || 0; this.roll.rotation.x = fa; this.roll.position.y = 0.8 * (1 - cos(fa)); this.roll.position.z = -0.8 * sin(fa);      // somersault around the middle of the body
       if (this.serpent) {       // the body hangs from the head and ripples away to one side
         const N = this.serpent.length, T = this.t + t, speed = ['fly', 'walk', 'run', 'dance', 'cheer'].includes(action) ? 6 : 2.6, top = j.hips.position.y + 0.66;
         const at = (u) => [u * 2.3, top + (0.52 - top) * Math.min(1, u * 1.7) + sin(u * 10 - T * speed) * 0.27 * Math.min(1, u * 2.6) + (action === 'fly' ? p.lift * 0.004 : 0), 0.1 + sin(u * 6 - T * speed * 0.6) * 0.1];
         for (let i = 0; i < N; i++) { const u = i / (N - 1), a = at(u), b = at(u + 0.02), me = this.serpent[i]; me.position.set(a[0], a[1], a[2]); me.rotation.z = Math.atan2(b[1] - a[1], b[0] - a[0]); }
       }
       if (this.wings) { const flap = sin((this.t + t) * (action === 'fly' ? 13 : 4)) * (action === 'fly' ? 0.3 : 0.08); this.wings.scale.set(1 + flap * 0.4, 1 + flap, 1); }
-      if (action === 'game' && !this.pad) {       // a game controller held in front of the body
+      if (action === 'game' && !this.pad && !this.beast) {       // a game controller held in front of the body
         const g = new PB(THREE).B('#2b2f3a', 0, 0, 0, 0.24, 0.1, 0.07).E('#2b2f3a', -0.12, -0.02, 0, 0.06, 0.07, 0.045).E('#2b2f3a', 0.12, -0.02, 0, 0.06, 0.07, 0.045).E('#e5484d', 0.07, 0.02, -0.045, 0.022, 0.022, 0.014).E('#35e0a1', 0.1, -0.012, -0.045, 0.022, 0.022, 0.014).E('#4f9df0', -0.08, 0.005, -0.045, 0.03, 0.03, 0.014);
         this.pad = new THREE.Mesh(g.geometry(), puppetMat()); this.pad.frustumCulled = false; this.pad.position.set(0, 0.04, -0.4); j.chest.add(this.pad);
       }
@@ -735,7 +890,7 @@ export function createKit(THREE) {
         st.x += (r.x - st.x) * k; st.y += (r.y - st.y) * k; st.z += (r.z - st.z) * k;
         r.x = st.x; r.y = st.y; r.z = st.z;
         if (o === this.pivot) { st.sx += (s.x - st.sx) * k; st.sy += (s.y - st.sy) * k; st.sz += (s.z - st.sz) * k; s.x = st.sx; s.y = st.sy; s.z = st.sz; }
-        if (hip) { st.py += (o.position.y - st.py) * k; o.position.y = st.py; }
+        if (hip) { st.py += (o.position.y - st.py) * k; o.position.y = st.py; }   // beasts also move the hips in z, applied directly
       }
       this.squash(dt || 0.016, fresh);
       if (this.rig) this.rig.skin(dt || 0.016);

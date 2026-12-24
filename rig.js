@@ -1,4 +1,4 @@
-const WORLD_FLAT = { livingroom: 'studio', bedroom: 'studio', northpole: 'snow', toyshop: 'studio', dragoncave: 'arena', enchanted: 'forest', candyland: 'market', space: 'studio', underwater: 'studio', volcano: 'desert', skyisland: 'farm', throneroom: 'studio', gameworld: 'farm', nightcity: 'city' };
+const WORLD_FLAT = { livingroom: 'studio', bedroom: 'studio', northpole: 'snow', toyshop: 'studio', dragoncave: 'arena', enchanted: 'forest', candyland: 'market', space: 'studio', underwater: 'studio', volcano: 'desert', skyisland: 'farm', throneroom: 'studio', gameworld: 'farm', nightcity: 'city', palace: 'farm', palacehall: 'studio', stateoffice: 'office', dojo: 'studio', bamboo: 'forest', battlefield: 'desert' };
 import { PLACE_NAMES, drawPlace } from './places.js';
 /* Toonforge 2D rig: procedural skeleton animation for stick & cartoon actors.
    One shared skeleton, five looks, 16 actions. No image files needed. */
@@ -16,6 +16,7 @@ export const ACTION_INFO = {
   idle: { loop: 1 }, walk: { loop: 1, move: 1, speed: 120 }, run: { loop: 1, move: 1, speed: 330 },
   wave: { loop: 1 }, talk: { loop: 1 }, point: { loop: 1 }, laugh: { loop: 1 }, sad: { loop: 1 }, angry: { loop: 1 }, dance: { loop: 1 },
   surprised: { loop: 1 },
+  stance: { loop: 1 }, uppercut: { dur: 0.8 }, jumpkick: { dur: 1.0 }, spinkick: { dur: 0.95 }, slash: { dur: 0.8 }, stab: { dur: 0.7 }, throw: { dur: 0.8 }, block: { loop: 1 }, dodge: { dur: 0.8 }, backflip: { dur: 1.0 }, powerup: { loop: 1 }, charge: { loop: 1, move: 1, speed: 380 }, knockout: { dur: 1.0, hold: 1 }, kneel: { loop: 1 }, salute: { loop: 1 }, guard: { loop: 1 },
   sit: { loop: 1 }, game: { loop: 1 }, sleep: { loop: 1 }, cheer: { loop: 1 }, scared: { loop: 1 }, fly: { loop: 1 }, bow: { loop: 1 }, think: { loop: 1 }, cry: { loop: 1 }, facepalm: { loop: 1 }, dab: { loop: 1 }, sneak: { loop: 1, move: 1, speed: 70 },
   jump: { dur: 1.0 }, punch: { dur: 0.8 }, kick: { dur: 0.95 }, hit: { dur: 0.55 }, fall: { dur: 1.0, hold: 1 },
 };
@@ -60,6 +61,22 @@ export function getPose(action, t, fx = {}) {
     case 'facepalm': { p.aR = [1.35, 2.25]; p.aL = [0.1, 0.2]; p.tilt = 0.3 + sin(t * 2) * 0.03; p.lean = 0.1; p.eyes = 'closed'; p.mood = 'sad'; break; }
     case 'dab': { const k = smooth(min(1, t / 0.2)); p.aR = [2.35 * k, 0.05]; p.aL = [1.55 * k, 2.0 * k]; p.tilt = 0.45 * k; p.lean = 0.12 * k; p.lL = [0.25 * k, 0.1]; p.lR = [-0.25 * k, 0.1]; p.mood = 'smile'; p.eyes = 'closed'; break; }
     case 'sneak': { const ph = t * 4, s = sin(ph), c = cos(ph); p.lR = [0.45 + s * 0.45, 0.8 + max(0, c) * 0.5]; p.lL = [0.45 - s * 0.45, 0.8 + max(0, -c) * 0.5]; p.aL = [0.9, 1.7]; p.aR = [0.9, 1.7]; p.lean = 0.38; p.tilt = -0.25; p.eyes = 'wide'; break; }
+    case 'stance': { const b = sin(t * 7); p.aR = [1.2 + b * 0.05, 1.7]; p.aL = [1.45 - b * 0.05, 1.3]; p.lL = [0.5, 0.45]; p.lR = [-0.45, 0.35]; p.lean = 0.14; p.lift = abs(b) * 2; p.mood = 'angry'; p.eyes = 'angry'; break; }
+    case 'uppercut': { const e = strikeEnv(clamp01(t / 0.8), 0.3, 0.45), w = max(0, -e), s = max(0, e); p.aR = [-0.6 * w + 3.3 * s, 1.6 * w + 0.5 * s]; p.aL = [0.9, 1.9]; p.lean = 0.35 * w - 0.2 * s; p.lift = -5 * w + 22 * s; p.lL = [0.4 * w + 0.2, 0.9 * w]; p.lR = [-0.3, 0.9 * w + 0.3 * s]; p.dx = 46 * s; p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.7 * s; break; }
+    case 'jumpkick': { const u = clamp01(t / 1.0), h = sin(PI * u), k = sin(PI * clamp01((u - 0.2) / 0.6)); p.lift = 62 * h; p.lR = [1.6 * k, 0.05]; p.lL = [0.5 * k, 1.9 * k]; p.lean = -0.45 * k; p.aR = [-0.9 * k, 0.3]; p.aL = [1.4 * k, 0.6]; p.dx = 70 * h; p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.7 * k; break; }
+    case 'spinkick': { const u = clamp01(t / 0.95), h = sin(PI * u); p.spin = smooth(u) * PI * 2; p.lR = [1.55 * h, 0.05]; p.lL = [0.05, 0.25 * h]; p.lean = -0.3 * h; p.aR = [1.7 * h, 0.2]; p.aL = [1.7 * h, 0.2]; p.lift = 16 * h; p.dx = 36 * h; p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.6 * h; break; }
+    case 'slash': { const u = clamp01(t / 0.8), w = max(0, sin(PI * clamp01(u / 0.35))), s = smooth(clamp01((u - 0.3) / 0.2)), back = smooth(clamp01((u - 0.7) / 0.3)); p.aR = [2.9 * w * (1 - s) + 0.45 * s * (1 - back), 0.3]; p.aL = [0.7, 1.4]; p.lean = -0.2 * w + 0.35 * s * (1 - back); p.lL = [0.5 * s + 0.2, 0.35]; p.lR = [-0.45 * s - 0.15, 0.3]; p.dx = 44 * s * (1 - back); p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.6 * s; break; }
+    case 'stab': { const e = strikeEnv(clamp01(t / 0.7), 0.3, 0.45), w = max(0, -e), s = max(0, e); p.aR = [-0.5 * w + 1.55 * s + 0.3, 1.7 * w + 0.05]; p.aL = [1.3 * s + 0.4, 0.6]; p.lean = 0.3 * s; p.lL = [0.6 * s + 0.15, 0.4 * s]; p.lR = [-0.5 * s - 0.15, 0.2]; p.dx = 52 * s; p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.5 * s; break; }
+    case 'throw': { const e = strikeEnv(clamp01(t / 0.8), 0.35, 0.5), w = max(0, -e), s = max(0, e); p.aR = [2.8 * w + 1.4 * s, 1.4 * w + 0.1]; p.aL = [1.2 * w + 0.3, 0.3]; p.lean = -0.25 * w + 0.3 * s; p.lL = [0.45 * s + 0.2, 0.25]; p.lR = [-0.4 * s - 0.2, 0.3]; p.mood = 'angry'; p.eyes = 'angry'; break; }
+    case 'block': { const b = sin(t * 26) * 0.04 * max(0, 1 - t); p.aR = [1.55 + b, 2.0]; p.aL = [1.55 - b, 2.0]; p.lean = -0.08; p.tilt = 0.2; p.lL = [0.4, 0.6]; p.lR = [-0.35, 0.55]; p.dx = -10 * sin(PI * clamp01(t / 0.5)); p.mood = 'angry'; p.eyes = 'angry'; break; }
+    case 'dodge': { const k = sin(PI * clamp01(t / 0.8)); p.lean = -0.85 * k; p.tilt = -0.2 * k; p.lL = [0.9 * k, 1.3 * k]; p.lR = [0.2 * k, 1.1 * k]; p.aR = [1.6 * k, 0.3]; p.aL = [2.0 * k, 0.3]; p.dx = -55 * k; p.eyes = 'wide'; p.mood = 'o'; break; }
+    case 'backflip': { const u = clamp01(t / 1.0), h = sin(PI * u); p.flipA = smooth(clamp01((u - 0.12) / 0.76)) * PI * 2; p.lift = 70 * h; p.lL = [1.5 * h, 2.0 * h]; p.lR = [1.5 * h, 2.0 * h]; p.aL = [1.2 * h, 1.2 * h]; p.aR = [1.2 * h, 1.2 * h]; p.dx = -50 * smooth(u); p.mood = 'smile'; break; }
+    case 'powerup': { const j = sin(t * 38); p.aR = [0.55, 1.6]; p.aL = [0.55, 1.6]; p.lL = [0.55, 0.7]; p.lR = [-0.55, 0.7]; p.lean = -0.12; p.tilt = -0.25; p.dx = j * 2.5; p.lift = 3 + abs(j) * 3; p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.85; break; }
+    case 'charge': { const ph = t * 12, s = sin(ph), c = cos(ph); p.lR = [s * 1.0, 0.35 + max(0, c) * 1.5]; p.lL = [-s * 1.0, 0.35 + max(0, -c) * 1.5]; p.aR = [2.3, 0.4]; p.aL = [-0.7, 0.9]; p.lean = 0.42; p.mood = 'angry'; p.eyes = 'angry'; p.mouth = 0.8; p.speed = 2; break; }
+    case 'knockout': { const q = getPose('fall', t, fx); Object.assign(p, q); p.eyes = 'closed'; p.mouth = 0.3; break; }
+    case 'kneel': { p.lL = [1.45, 1.5]; p.lR = [-0.1, 1.6]; p.aR = [0.45, 0.9]; p.aL = [0.1, 0.2]; p.tilt = 0.35; p.lean = 0.12; p.eyes = 'closed'; break; }
+    case 'salute': { p.aR = [2.0, 2.15]; p.aL = [0.02, 0.05]; p.lL = [0, 0]; p.lR = [0, 0]; p.lean = -0.04; p.eyes = blink ? 'closed' : 'open'; break; }
+    case 'guard': { p.aR = [0.45, 1.1]; p.aL = [0.02, 0.05]; p.lL = [0, 0]; p.lR = [0, 0]; p.lean = -0.03; p.eyes = blink ? 'closed' : 'open'; break; }
     case 'wave': {
       p.aR = [1.5 + sin(t * 3) * 0.05, 0.95 + sin(t * 9) * 0.42]; p.aL = [0.08, 0.2];
       p.mood = 'smile'; p.eyes = blink ? 'closed' : 'happy'; p.tilt = sin(t * 3) * 0.05; p.lift = abs(sin(t * 4.5)) * 1.5; break;

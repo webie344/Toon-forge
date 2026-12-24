@@ -21,7 +21,7 @@ const PLATFORM = {
   instagram: { btn: 'Follow',     done: 'Following',  col: '#0a84ff', doneCol: '#3a3d46', extra: 'heart', line: 'Follow for more cartoons!' },
   facebook:  { btn: 'Follow',     done: 'Following',  col: '#1877f2', doneCol: '#3a3d46', extra: 'like',  line: 'Like & follow for the next episode!' },
 };
-export const END_DURATION = 4;
+export const END_DURATION = 2.8;
 
 function bell(ctx, x, y, s, swing) {
   ctx.save(); ctx.translate(x, y - s * 0.5); ctx.rotate(swing); ctx.translate(0, s * 0.5);

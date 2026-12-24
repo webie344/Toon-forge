@@ -176,3 +176,9 @@ Also v22: "Smooth recording" draws 30 frames a second with a lighter 3D picture 
 v23: 20 magic and Christmas characters, 14 new 3D worlds (worlds.js), 12 new poses, more excited voices.
 
 v24: The three dragons are now long, snake-like Chinese dragons.
+
+v25: Palace and government characters, warriors, mythical creatures, 6 new worlds, 16 new moves, weapons.
+
+v26 (Version 12): creatures now have real animal/monster bodies (four-legged beasts, bird, rock giant, skeleton, wolf-man, bull-man).
+
+v27 (Version 13): TikTok format by default; faster voice with pauses cut; a new camera shot every couple of seconds; hard cuts; first-person storyteller prompt; optional ElevenLabs key.

@@ -102,6 +102,7 @@ const settingsDefaults = () => ({
   chatModel: CONFIG.groq.chatModel,
   ttsProvider: 'groq', ttsFallback: true, ttsDailyLimit: 100,
   ttsModel: CONFIG.groq.ttsModel,
+  elevenKey: '',
   cloudName: isPlaceholder(CONFIG.cloudinary.cloudName) ? '' : CONFIG.cloudinary.cloudName,
   uploadPreset: isPlaceholder(CONFIG.cloudinary.uploadPreset) ? '' : CONFIG.cloudinary.uploadPreset,
 });
@@ -130,6 +131,7 @@ const CAMERAS = ['wide', 'medium', 'close'];
 const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
+  stance: 'fighting stance, ready', uppercut: 'rising uppercut (target close)', jumpkick: 'flying jump kick', spinkick: 'spinning kick', slash: 'sword or katana slash', stab: 'spear or sword thrust', throw: 'throws a shuriken', block: 'blocks an attack', dodge: 'leans back to dodge', backflip: 'backflip', powerup: 'shakes while gathering power', charge: 'runs in attacking', knockout: "knocked out cold (that character's last beat)", kneel: 'kneels respectfully', salute: 'salutes', guard: 'stands at attention', 
   sit: 'sits on the floor', game: 'sits playing a video game with a controller (living room!)', sleep: 'sits dozing, eyes closed', cheer: 'jumps with both arms up', scared: 'shakes in fright', fly: 'floats and flaps (dragons, fairies, reindeer)', bow: 'bows politely', think: 'hand on chin', cry: 'sobs into hands', facepalm: 'hand on face', dab: 'victory dab', sneak: 'creeps along quietly',
   idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
   point: 'point at the board or at something (use when presenting)', laugh: 'laugh', sad: 'look sad', angry: 'get angry', dance: 'dance / celebrate',
@@ -137,10 +139,10 @@ const ACTION_DESC = {
   hit: 'flinch from being hit', fall: "fall down and stay down (a character's very last beat only)",
 };
 const ACTION_ALIASES = {
-  walking: 'walk', running: 'run', sprint: 'run', dash: 'run', jog: 'run', flying: 'jump', fly: 'jump', fight: 'punch', punching: 'punch', kicking: 'kick',
-  die: 'fall', death: 'fall', dead: 'fall', collapse: 'fall', dodge: 'jump', roll: 'jump', aim: 'point', pointing: 'point', present: 'point', presenting: 'point',
-  explain: 'talk', speak: 'talk', talking: 'talk', gesture: 'talk', stand: 'idle', greet: 'wave', hurt: 'hit', react: 'hit', cry: 'sad', cheer: 'jump',
-  laughing: 'laugh', shocked: 'surprised', mad: 'angry', dancing: 'dance', celebrate: 'dance', slash: 'punch', shoot: 'point',
+  walking: 'walk', running: 'run', sprint: 'run', dash: 'run', jog: 'run', fight: 'punch', punching: 'punch', kicking: 'kick',
+  die: 'fall', death: 'fall', dead: 'fall', collapse: 'fall', roll: 'jump', aim: 'point', pointing: 'point', present: 'point', presenting: 'point',
+  explain: 'talk', speak: 'talk', talking: 'talk', gesture: 'talk', stand: 'idle', greet: 'wave', hurt: 'hit', react: 'hit', 
+  laughing: 'laugh', shocked: 'surprised', mad: 'angry', dancing: 'dance', celebrate: 'dance', shoot: 'point',
 };
 const actionKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const resolveAction = (s) => { const k = actionKey(s); return ACTION_INFO[k] ? k : ACTION_ALIASES[k] || null; };
@@ -277,7 +279,8 @@ RULES
 - Every line of dialogue goes on a beat; at most 20 words per line; write in the same language as the idea. Every character should speak.
 - TELL IT LIKE A VIRAL TALL TALE (scene layout):
   * COLD OPEN: scene 1 drops the viewer into the most gripping moment, mid-action. No greeting, title, topic statement, introduction or "today we". If that moment comes from later in the story, give scene 2 "transition":"rewind" and start telling how it began. Use rewind at most once.
-  * NARRATOR: one character in the story tells it, set top-level "narrator" to their id. Narrator lines are beats with "vo": true; "character" is whoever is ON CAMERA (usually not the narrator) and "action" is what they visibly do. Most lines are narration; keep a few in-character lines for punchlines.
+  * NARRATOR: one excited character tells THEIR OWN story in the first person ("I", "my"), like hot gossip to a best friend; set top-level "narrator" to their id. Narrator lines are beats with "vo": true; "character" is whoever is ON CAMERA and "action" is what they visibly do. Most lines are narration; characters jump in with short shouts of 1-4 words.
+  * KEEP THEM WATCHING: the first line is a shocking claim of at most 10 words. Every 2 or 3 lines add a turn ("But that's not the worst part.", "Then I saw it."), a question or a shout. Use exclamation marks and varied emotions. Never use "pause".
   * ONE SENTENCE = ONE PICTURE: each line is 4-14 plain spoken words and the picture changes with it (new action, person, prop, shot or place).
   * STORY SHAPE: one impossible but simple premise with a number or price ("five million straws, one golden needle"); a world obsessed with it; 3 escalating attempts, each sillier and bigger; a named side character who returns; the whole town joins; total failure; then a twist that was PLANTED in scene 1 (a prop or detail visible from the start, never pointed out); finally a short payoff that calls back the running jokes.
   * Be specific and surprising (names, ages, odd objects, exact numbers). Banned: morals, "learned a lesson", "friendship", generic chatter, explaining the joke.
@@ -586,15 +589,16 @@ const state = {
   user: null, authReady: false, projects: [], projectId: null,
   look: 'auto', ref: null, refMode: 'exact', seriesId: null, part: 1, cast: [], castQuery: '', castGroup: 'All', genre: 'auto', length: 'standard',
   images: [], script: null, scriptKey: '', busy: false, videoBlob: null, videoUrl: null,
-  voices: {}, voiceEnergy: 'lively', music: 'none', musicVol: 0.5, format: 'youtube', endCard: true, endHandle: '', cine: 'on', grade: 'auto', bars: false,
+  voices: {}, voiceEnergy: 'lively', music: 'none', musicVol: 0.5, format: 'tiktok', endCard: true, endHandle: '', cine: 'on', grade: 'auto', bars: false,
 };
 const PREFS_KEY = 'toonforge.prefs.v1';
 try {
   const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
   if (!saved.musicV2) delete saved.music;   // music now starts switched off
+  if (!saved.fmtV2) delete saved.format;   // videos now start in the tall TikTok shape
   Object.assign(state, saved);
 } catch { /* */ }
-const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicV2: true, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle, cine: state.cine, grade: state.grade, bars: state.bars })); } catch { /* */ } };
+const savePrefs = () => { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ voices: state.voices, voiceEnergy: state.voiceEnergy, music: state.music, musicV2: true, fmtV2: true, musicVol: state.musicVol, format: state.format, endCard: state.endCard, endHandle: state.endHandle, cine: state.cine, grade: state.grade, bars: state.bars })); } catch { /* */ } };
 const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
 const musicGain = () => 0.08 + state.musicVol * 0.45;
@@ -875,7 +879,59 @@ async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
   catch { throw new Error('Groq sent back audio this browser could not decode.'); }
 }
 
-const VOICE_RATE = 1.18;    // a touch quicker, like short-video narration
+const VOICE_RATE = 1.1;    // the rest of the speed-up happens in tighten(), which does not raise the pitch
+
+/** cut dead air out of a voice clip and speed it up 1.18x without making the voice squeaky (overlap-add on matching waveforms) */
+function tighten(buf, speed = 1.18) {
+  if (!buf?.getChannelData) return buf;
+  const src = buf.getChannelData(0), sr = buf.sampleRate, f = Math.round(sr * 0.01), rms = [];
+  let peak = 0;
+  for (let i = 0; i < src.length; i += f) { let s = 0; const e = Math.min(src.length, i + f); for (let k = i; k < e; k++) s += src[k] * src[k]; const r = Math.sqrt(s / (e - i)); rms.push(r); peak = Math.max(peak, r); }
+  const thr = Math.max(0.006, peak * 0.04), first = rms.findIndex((r) => r > thr);
+  if (first < 0) return buf;
+  let last = rms.length - 1; while (rms[last] <= thr) last--;
+  const keep = []; let quiet = 0;
+  for (let i = Math.max(0, first - 2); i <= Math.min(rms.length - 1, last + 6); i++) { quiet = rms[i] > thr ? 0 : quiet + 1; if (quiet <= 12 || i > last) keep.push(i); }
+  const cut = new Float32Array(keep.length * f); keep.forEach((i, n) => cut.set(src.subarray(i * f, Math.min(src.length, (i + 1) * f)), n * f));
+  const win = Math.round(sr * 0.04), hop = win >> 1, seek = Math.round(sr * 0.008);
+  if (cut.length < win * 4) return toBuffer(sr, cut);
+  const out = new Float32Array(Math.ceil(cut.length / speed) + win), weight = new Float32Array(out.length);
+  let prev = 0, o = 0;
+  for (; o + win < out.length; o += hop) {
+    const want = Math.round(o * speed); if (want + win + seek >= cut.length) break;
+    let best = want;
+    if (o) { const tail = prev + hop; let top = -Infinity; for (let d = -seek; d <= seek; d += 4) { const p = want + d; if (p < 0 || tail + hop >= cut.length) continue; let c = 0; for (let k = 0; k < hop; k += 4) c += cut[p + k] * cut[tail + k]; if (c > top) { top = c; best = p; } } }
+    for (let k = 0; k < win; k++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * (k + 0.5)) / win); out[o + k] += cut[best + k] * w; weight[o + k] += w; }
+    prev = best;
+  }
+  const n = o + hop; for (let k = 0; k < n; k++) if (weight[k] > 0.001) out[k] /= weight[k];
+  return toBuffer(sr, out.slice(0, n));
+}
+
+/* ---- ElevenLabs (optional, the person's own key) ---- */
+let elevenVoices = null;
+const ELEVEN_GENDER = { autumn: 'female', diana: 'female', hannah: 'female', austin: 'male', daniel: 'male', troy: 'male' };
+async function elevenVoiceFor(voice) {
+  const key = state.settings.elevenKey;
+  if (!elevenVoices || elevenVoices.key !== key) {
+    const res = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': key } });
+    if (!res.ok) throw new Error(`ElevenLabs rejected the key (${res.status}).`);
+    const list = (await res.json()).voices || [];
+    elevenVoices = { key, list: [...list.filter((v) => v.category === 'premade'), ...list.filter((v) => v.category !== 'premade')] };
+  }
+  const g = ELEVEN_GENDER[voice] || 'male', same = elevenVoices.list.filter((v) => v.labels?.gender === g), pool = same.length ? same : elevenVoices.list;
+  if (!pool.length) throw new Error('Your ElevenLabs account has no voices.');
+  const mates = Object.keys(ELEVEN_GENDER).filter((k) => ELEVEN_GENDER[k] === g);
+  return pool[Math.max(0, mates.indexOf(voice)) % pool.length].voice_id;
+}
+async function elevenTTS(text, voice) {
+  const id = await elevenVoiceFor(voice);
+  const ask = (model, t) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': state.settings.elevenKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, model_id: model }) });
+  let res = await ask('eleven_v3', text);   // v3 acts out tags such as [excited]
+  if (!res.ok && res.status !== 401 && res.status !== 429) res = await ask('eleven_multilingual_v2', text.replace(/^\[[^\]]*\]\s*/, ''));
+  if (!res.ok) { let m = ''; try { const j = await res.json(); m = j.detail?.message || j.detail?.status || ''; } catch { /* */ } throw new Error(`ElevenLabs: ${m || res.status}`); }
+  return audio.decode(await res.arrayBuffer());
+}
 
 /* ---- Audio graph (what we hear AND what gets recorded) ---- */
 const audio = {
@@ -935,7 +991,20 @@ async function prepareVoices(script, onProgress, note = () => {}) {
   let failed = 0, done = 0, firstError = '', cached = 0, free = 0;
   const tick = () => onProgress?.(++done / Math.max(1, jobs.length));
   const useGroq = provider === 'groq' && hasGroqAccess();
-  let pending = jobs.slice();
+  let pending = jobs.slice(), elevenError = '';
+  if (provider !== 'browser' && S.elevenKey) {
+    const rest = [];
+    note('Making ElevenLabs voices…');
+    for (const j of pending) {
+      const ck = cacheKey('eleven', j.voice, j.text), hit = await cacheGet(ck);
+      if (hit) { buffers.set(j.key, toBuffer(hit.sr, hit.data)); cached++; tick(); continue; }
+      if (elevenError) { rest.push(j); continue; }
+      try { const buf = await elevenTTS(j.text, j.voice); buffers.set(j.key, buf); tick(); cachePut(ck, buf.sampleRate, buf.getChannelData(0)); }
+      catch (e) { elevenError = e.message || String(e); rest.push(j); }
+    }
+    pending = rest;
+    if (elevenError) note(`${elevenError} The other lines use the usual voices.`);
+  }
   if (provider !== 'browser') {
     // 1) saved lines
     const rest = [];
@@ -984,6 +1053,7 @@ async function prepareVoices(script, onProgress, note = () => {}) {
   if (provider === 'browser') failed = jobs.length;
   let reason = firstError;
   if (!reason && failed) reason = provider === 'browser' ? 'Voices are set to browser mode in Settings. Browser voices play live but cannot be recorded into the video.' : 'No Groq key yet (add it in Settings), so there are no recordable voices.';
+  for (const [k, b] of buffers) buffers.set(k, tighten(b));
   return { buffers, failed, reason, total: jobs.length, cached, free };
 }
 const makeVoice = (prep) => ({
@@ -1557,6 +1627,10 @@ async function produce({ record, override = null }) {
       toast(`The voices failed, so this video has music and captions only. ${prep.reason}`, 'info', 9000);   // no pop-up: some phone browsers block them and nothing got recorded
     }
 
+    // build every set and puppet once before recording, so scene changes do not freeze the video
+    for (const sc of script.scenes) { try { stage.setupScene(sc); stage.frame(0.016); } catch (e) { console.warn(e); } await new Promise((r) => setTimeout(r, 30)); }
+    stage.setupScene(script.scenes[0]); stage.frame(0.016);
+
     // record
     setBusy(true, { canStop: true });
     stage.setLight(record && $('#smoothRec').checked);
@@ -2103,6 +2177,7 @@ function readSettingsForm() {
     chatModel: $('#setChatModel').value.trim() || CONFIG.groq.chatModel,
     ttsProvider: $('#setTtsProvider').value, ttsFallback: $('#setTtsFallback').checked, ttsDailyLimit: Math.max(1, Number($('#setTtsLimit').value) || 100),
     ttsModel: $('#setTtsModel').value.trim() || CONFIG.groq.ttsModel,
+    elevenKey: $('#setElevenKey').value.trim(),
     cloudName: $('#setCloudName').value.trim(),
     uploadPreset: $('#setUploadPreset').value.trim(),
   };
@@ -2112,7 +2187,7 @@ function fillSettings() {
   $('#setGroqKey').value = s.groqKey; $('#setGroqBase').value = s.groqBase || '';
   $('#setChatModel').value = s.chatModel;
   $('#setTtsProvider').value = s.ttsProvider; $('#setTtsModel').value = s.ttsModel; $('#setTtsFallback').checked = s.ttsFallback !== false; $('#setTtsLimit').value = s.ttsDailyLimit || 100; $('#ttsUsed').textContent = String(quotaUsed());
-  $('#setCloudName').value = s.cloudName; $('#setUploadPreset').value = s.uploadPreset;
+  $('#setCloudName').value = s.cloudName; $('#setUploadPreset').value = s.uploadPreset; $('#setElevenKey').value = s.elevenKey || '';
 }
 // Runs `fn` with the (unsaved) values currently typed into the form.
 async function withFormSettings(fn) {

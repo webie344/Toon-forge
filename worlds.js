@@ -1,13 +1,14 @@
 /* Toonforge 3D worlds: living room, North Pole, dragon cave and more. Drawn with the same blocks as set3d.js. */
-export const WORLD_NAMES = ['livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity'];
-export const INDOOR_WORLDS = ['livingroom', 'bedroom', 'toyshop', 'dragoncave', 'space', 'underwater', 'throneroom'];
+export const WORLD_NAMES = ['livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity', 'palace', 'palacehall', 'stateoffice', 'dojo', 'bamboo', 'battlefield'];
+export const INDOOR_WORLDS = ['livingroom', 'bedroom', 'toyshop', 'dragoncave', 'space', 'underwater', 'throneroom', 'palacehall', 'stateoffice', 'dojo'];
 export const WORLD_SKIES = {
+  palace: ['#2f86e0', '#d6efff'], bamboo: ['#7fc8b0', '#e8f8e0'], battlefield: ['#4a1f3a', '#ff9a4a'],
   northpole: ['#0b1b4a', '#4a78b8'], enchanted: ['#1a1450', '#5b3f8f'], candyland: ['#ff9ed2', '#ffe6f4'], volcano: ['#3a0d14', '#ff7a2f'],
   skyisland: ['#2f8fe8', '#d8f1ff'], gameworld: ['#35b6ff', '#d8f6ff'], nightcity: ['#070b24', '#2b3170'], space: ['#03040f', '#1a1240'], underwater: ['#043a63', '#1aa0b8'], dragoncave: ['#120a14', '#3a2030'],
 };
 
 export function buildWorld(name, k) {
-  const { box, ball, dome, cyl, cone, ground, flecks, cloud, pine, house, R, pick, X, half, D, flat } = k;
+  const { box, ball, dome, cyl, cone, ground, flecks, cloud, pine, house, hills, R, pick, X, half, D, flat } = k;
   const bright = ['#e5484d', '#ffd23f', '#35b36b', '#3b82f6', '#b07cff', '#ff7ac8'];
   const gift = (x, y, z, s) => { const c = pick(bright), r = pick(['#ffffff', '#ffd23f']); box(c, x, y + s / 2, z, s, s, s); box(r, x, y + s / 2, z, s * 0.18, s * 1.04, s * 1.04); box(r, x, y + s / 2, z, s * 1.04, s * 1.04, s * 0.18); ball(r, x, y + s + 6, z, s * 0.14); };
   const xmas = (x, z, s) => { cyl('#6b4022', x, 25 * s, z, 22 * s, 50 * s); for (let i = 0; i < 4; i++) { const rr = (170 - i * 34) * s, y = (105 + i * 85) * s; cone(i % 2 ? '#27804a' : '#1f6b3a', x, y, z, rr, 150 * s); for (let a = 0; a < 7; a++) ball(pick(bright), x + Math.cos(a * 0.9 + i) * rr * 0.62, y - 35 * s, z + Math.abs(Math.sin(a * 0.9 + i)) * rr * 0.62, 13 * s); } ball('#ffe14d', x, 450 * s, z, 30 * s); };
@@ -21,7 +22,46 @@ export function buildWorld(name, k) {
   const win = (x, y, sky) => { box('#ffffff', x, y, -736, 260, 280, 12); box(sky, x, y, -728, 228, 248, 10); box('#ffffff', x, y, -720, 12, 248, 8); box('#ffffff', x, y, -720, 228, 12, 8); };
   const shelf = (x, y) => { box('#8a5a33', x, y, -700, 320, 18, 80); for (let i = -3; i <= 3; i++) { if (i % 2) ball(pick(bright), x + i * 42, y + 34, -690, 26); else box(pick(bright), x + i * 42, y + 38, -690, 34, 58, 40); } };
 
-  if (name === 'livingroom') {
+  const column = (x, z, h, c = '#f4efe2') => { box('#d9a62e', x, 18, z, 130, 36, 130); cyl(c, x, h / 2, z, 46, h); box('#d9a62e', x, h, z, 140, 40, 140); };
+  const banner = (x, y, z, c) => { box(c, x, y, z, 120, 380, 8); box('#d9a62e', x, y + 195, z, 150, 18, 14); ball('#ffd23f', x, y + 20, z + 12, 30); };
+  if (name === 'palace') {
+    ground('#7cc455'); box('#e9dfc8', 0, -28, -300, 560, 60, 2200, null, flat);
+    const z = -1500; box('#f4ead4', 0, 260, z, 1500, 520, 260); box('#d9a62e', 0, 535, z, 1540, 30, 290);
+    for (let i = -6; i <= 6; i++) { if (i) { box('#ffffff', i * 112, 300, z + 134, 70, 150, 8); box('#4a78b8', i * 112, 300, z + 140, 54, 130, 6); } cyl('#ffffff', i * 112 + 56, 250, z + 175, 17, 500); }
+    box('#6b3f22', 0, 130, z + 140, 160, 260, 12); dome('#d9a62e', 0, z, 0.1, 0.1); ball('#d9a62e', 0, 560, z, 260, 190); cyl('#d9a62e', 0, 770, z, 14, 130); box('#2e8b57', 66, 800, z, 120, 70, 6);
+    for (const s of [-1, 1]) { cyl('#f4ead4', s * 820, 340, z, 130, 680); cone('#c1121f', s * 820, 800, z, 170, 250); }
+    for (const f of [-0.85, -0.5, 0.5, 0.85]) { const x = X(f, -520); ball('#2f9a3c', x, 105, -520, 70, 105); cyl('#e9e4da', x, 20, -520, 50, 40); }
+    for (const f of [-0.95, 0.95]) { const x = X(f, -380); cyl('#c9ced8', x, 190, -380, 9, 380); box('#2e8b57', x - Math.sign(f) * 65, 340, -380, 120, 80, 6); }
+    for (let i = 0; i < 4; i++) cloud(X(R(-1.2, 1.2), -2800), R(900, 1600), -2800, R(80, 120));
+  } else if (name === 'palacehall') {
+    room('#efe1c2', '#e9e4da', '#c9c2b4'); box('#a3122e', 0, 5, -100, 340, 6, 1500, null, flat);
+    for (const f of [-0.95, -0.55, 0.55, 0.95]) column(X(f, -620), -620, 820);
+    for (const f of [-0.75, 0.75]) banner(X(f, -730), 500, -728, '#a3122e');
+    box('#6b3f22', 0, 250, -732, 320, 500, 16); box('#d9a62e', 0, 512, -722, 360, 26, 14); for (const s of [-1, 1]) ball('#ffd23f', s * 34, 230, -710, 14);
+    for (let i = -3; i <= 3; i++) ball('#fff6c4', i * 55, 760 - Math.abs(i) * 14, -520, 22); cyl('#d9a62e', 0, 880, -520, 6, 240);
+  } else if (name === 'stateoffice') {
+    room('#cfd8e8', '#6b4a32', '#5d3f2a'); box('#1f3a6b', 0, 4, -180, 760, 5, 440, null, flat);
+    for (const f of [-0.5, 0.5]) win(X(f, -750), 480, '#8fd3ff');
+    box('#f4efe2', 0, 500, -734, 210, 210, 12); ball('#d9a62e', 0, 500, -722, 70, 70); ball('#1f7a4a', 0, 500, -690, 42, 42);
+    for (const s of [-1, 1]) { const x = s * 290; cyl('#d9a62e', x, 260, -640, 8, 520); ball('#ffd23f', x, 530, -640, 16); box(s < 0 ? '#2e8b57' : '#c1121f', x + s * 40, 410, -640, 80, 190, 14); }
+    box('#5b3420', 0, 110, -520, 520, 200, 140); box('#7a4a2b', 0, 222, -520, 560, 24, 170); box('#c1121f', -170, 250, -480, 70, 34, 60); box('#2b2f3a', 170, 262, -500, 80, 60, 14); box('#22262f', 0, 300, -640, 180, 330, 40);
+    shelf(X(-0.95, -700), 300); shelf(X(0.95, -700), 300);
+  } else if (name === 'dojo') {
+    room('#e8d8b0', '#c9a060', '#b98f50');
+    for (let x = -half(-735); x < half(-735); x += 190) { box('#5b3a22', x, 400, -736, 16, 800, 12); box('#f7f1de', x + 95, 420, -738, 160, 520, 8); for (const y of [300, 440, 580]) box('#5b3a22', x + 95, y, -730, 172, 8, 8); }
+    box('#8a1c1c', 0, 640, -722, 200, 200, 8); ball('#f7f1de', 0, 640, -712, 55, 55); box('#5b3a22', 0, 780, -700, 1500, 34, 60);
+    for (const f of [-0.85, 0.85]) { const x = X(f, -560); box('#5b3a22', x, 110, -560, 220, 20, 60); for (let i = -2; i <= 2; i++) { box('#8a5a33', x + i * 40, 190, -560, 12, 300, 12); ball('#dfe5ee', x + i * 40, 350, -560, 14, 30); } cyl('#a3122e', X(f * 0.62, -640), 330, -640, 40, 90); }
+  } else if (name === 'bamboo') {
+    ground('#6fae4a'); hills(['#4f8f4a', '#69a85a'], -3600, 700);
+    for (let i = 0; i < 70; i++) { const z = R(-1900, -420), x = X(R(-1.35, 1.35), z), h = R(500, 1100), c = pick(['#7fbf3f', '#5fa53a', '#97cf4f']); for (let j = 0; j < h / 110; j++) cyl(j % 2 ? c : '#6c9a34', x, 55 + j * 110, z, 15, 104); for (let k = 0; k < 4; k++) box(c, x + R(-60, 60), h - R(0, 260), z, 90, 12, 24, [0, 0, R(-0.7, 0.7)]); }
+    for (const f of [-0.9, 0.9]) { const x = X(f, -350); box('#8a93a3', x, 40, -350, 90, 80, 90); box('#aeb6c4', x, 120, -350, 60, 80, 60); ball('#fff2a8', x, 120, -310, 20); box('#8a93a3', x, 180, -350, 120, 40, 120); }
+    flecks(['#97cf4f', '#5fa53a'], 500, 20, 8, 3);
+  } else if (name === 'battlefield') {
+    ground('#8a6a48'); hills(['#5b3f36', '#6b4a3a'], -3200, 700);
+    for (let i = 0; i < 46; i++) { const z = R(-2200, -650), x = X(R(-1.35, 1.35), z); cyl('#4a3320', x, 140, z, 8, 280); box(pick(['#c1121f', '#2456c7', '#d9a62e', '#1b1b22']), x + 48, 245, z, 96, 66, 6); }
+    for (let i = 0; i < 26; i++) { const z = R(-900, -160); ball(pick(['#6b5a4a', '#57483c']), X(pick([-1, 1]) * R(0.55, 1.3), z), 16, z, R(30, 90), R(22, 60)); }
+    for (const [f, z] of [[-0.75, -750], [0.8, -900]]) { const x = X(f, z); box('#3a2a20', x, 40, z, 120, 40, 40, [0, 0.6, 0]); for (let i = 0; i < 7; i++) cone(pick(['#ff7a2f', '#ffd23f', '#e5484d']), x + R(-45, 45), R(75, 120), z, R(16, 30), R(60, 130)); for (let i = 0; i < 6; i++) ball('#4a3f44', x + R(-40, 40), 200 + i * 75, z - 40, 40 + i * 9); }
+  } else if (name === 'livingroom') {
     room('#e9c9a5', '#a86f42', '#97623a');
     box('#8e2f45', 0, 3, -170, 760, 5, 420, null, flat); box('#e8b96a', 0, 6, -170, 640, 4, 320, null, flat); box('#8e2f45', 0, 8, -170, 560, 4, 250, null, flat);
     win(X(-0.55, -750), 470, '#17306b'); stars(0, 0);
