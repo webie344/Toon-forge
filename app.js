@@ -392,7 +392,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       if (move && ATTACKS.includes(action)) move = null;
       if (move && !ACTION_INFO[action].move) action = 'walk';
       // speaking: stand and talk, never punch/jump/fall while speaking
-      if (line && !move && !ACTION_INFO[action].loop) action = 'talk';
+      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout'].includes(action)) action = 'talk';   // narrated beats keep their action
       if (line && !move && ['idle', 'walk', 'run'].includes(action)) action = 'talk';
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
@@ -411,7 +411,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       let reaction = null;
       if (b?.reaction && typeof b.reaction === 'object') {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
-        if (rc && rc !== character && (ra === 'hit' || ra === 'fall')) reaction = { character: rc, action: ra };
+        if (rc && rc !== character && (ra === 'hit' || ra === 'fall' || ra === 'knockout')) reaction = { character: rc, action: ra };
       }
       return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(b?.vo && line ? { vo: true } : {}) };
     });
@@ -451,7 +451,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     } else beats.forEach((b) => { b.card = false; });
 
     const bg = String(sc?.background || '').toLowerCase().trim();
-    const bgOk = BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
+    const bgOk = bg === 'village' ? 'farm' : BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
     const cam = String(sc?.camera || '').toLowerCase();
     const propPos = (v, d) => (PROP_POS.includes(String(v)) ? String(v) : d);
     const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 8).map((p) => {

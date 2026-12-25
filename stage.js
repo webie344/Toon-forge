@@ -17,6 +17,14 @@ const VEH_YAW = 0.4, VZ = -80;
 import { layoutHouse, drawHouse, normHouse } from './house.js';
 import { planScene, framing, moveOffsets, handheld, Blur, Post, lookFor, normTransition, ease as cEase } from './cinema.js';
 
+/* The drawings of small things were made about as big as a person. Bring them down to hand-sized next to the actors. */
+const PROP_SIZE = { cookie: 0.3, gingerbread_cookie: 0.35, cupcake: 0.3, apple: 0.25, banana: 0.3, donut: 0.3, burger: 0.32, bread: 0.38, ice_cream: 0.38, lollipop: 0.45, juice_bottle: 0.38, popcorn: 0.4, watermelon: 0.38, pizza: 0.45, cake: 0.45,
+  cookie_jar: 0.4, candle: 0.4, gem: 0.35, golden_key: 0.3, crown: 0.4, lightbulb: 0.45, camera: 0.4, hammer: 0.4, bone: 0.4, kettle: 0.4, pot: 0.5, frying_pan: 0.45, potion: 0.4, magic_wand: 0.4, crystal_ball: 0.5, magic_lamp: 0.45, spellbook: 0.5, money_bag: 0.5, football: 0.5, teddy_bear: 0.6, dragon_egg: 0.6, pumpkin: 0.6 };
+const sizeOfProp = (id) => PROP_SIZE[id] || 1;
+
+const STUNTS = new Set(['kick', 'punch', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'block', 'dodge', 'backflip', 'charge', 'knockout', 'jump', 'fall', 'run', 'fly', 'dance']);
+const isStunt = (b) => !!(b.move || b.enter || b.drive || b.exit || STUNTS.has(b.action));
+
 const { abs, min, max } = Math;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const ease = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -221,6 +229,11 @@ export class Stage {
     const p = this.plan && bi >= 0 ? this.plan[bi] : null;
     if (p) {
       this._beatNo = (this._beatNo || 0) + 1;
+      if (!beat.camera && isStunt(beat)) {   // something is happening: stand back far enough to see it
+        this._hook = false;
+        const big = beat.move || beat.enter || beat.drive || beat.exit;
+        this.applyPlan({ ...p, size: big ? 'wide' : 'full', angle: 'eye', move: 'push_in', focus: big ? 'all' : 'both', cut: 'hard', ots: false }, beat, a); return;
+      }
       if (this._hook) { this._hook = false; this.applyPlan({ ...p, size: 'close', angle: 'low', move: 'push_in', focus: 'speaker', speaker: a.id, cut: 'hard', ots: false }, beat, a); this.later(1.0, () => this.recut(a, 3)); }   // open on a face, then show the world
       else this.applyPlan(p, beat, a);
       return;
@@ -768,7 +781,7 @@ export class Stage {
     for (const p of this.props || []) {
       if (!p.object || p._veh || this.isSkyProp(p)) continue;
       const { q, moving, dir } = this.propState(p), lift = p.lift || 0, front = this.propFront(p);
-      out.push({ k: 'prop', id: p.object, x: q.x, y: q.y + 4, z: this.propDepth(p) * 100 - 50 + (front ? 90 : 0), scale: 1.5 * (p.scale || 1) * q.s, dir, yaw: 0.3, lift, t: this.time, moving, half: (objectInfo(p.object)?.w || 100) / 2, shadow: lift < 30 });
+      out.push({ k: 'prop', id: p.object, x: q.x, y: q.y + 4, z: this.propDepth(p) * 100 - 50 + (front ? 90 : 0), scale: 1.5 * (p.scale || 1) * q.s * sizeOfProp(p.object), dir, yaw: 0.3, lift, t: this.time, moving, half: (objectInfo(p.object)?.w || 100) / 2, shadow: lift < 30 });
     }
     return out;
   }
@@ -783,7 +796,7 @@ export class Stage {
     const q = this.proj(lo + (hi - lo) * f, this.propDepth(p)), x = q.x, moving = f1 !== f0 && k > 0 && k < 1;
     if (p.object) {
       const sc2 = 1.5 * (p.scale || 1) * q.s;
-      drawObject(ctx, p.object, x, q.y + 4, sc2, this.time, { moving, dir: f1 < f0 ? -1 : 1, flip: p.flip, lift: p.lift });
+      drawObject(ctx, p.object, x, q.y + 4, sc2 * sizeOfProp(p.object), this.time, { moving, dir: f1 < f0 ? -1 : 1, flip: p.flip, lift: p.lift });
     } else if (p.icon) {
       ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.2)'; ctx.beginPath(); ctx.ellipse(x, this.groundY + 6, 54, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       drawIcon(ctx, p.icon, x, this.groundY - 54, 120);
@@ -1035,7 +1048,7 @@ export class Stage {
     }
 
     this.beatSfx(beat, a, speech);
-    if (beat.line && this.cine.on && !this.presenter && !beat.camera && speech > 1.7) this.later(speech * 0.52, () => { if (a.seq === seq) this.recut(a); });
+    if (beat.line && this.cine.on && !this.presenter && !beat.camera && !isStunt(beat) && speech > 1.7) this.later(speech * 0.52, () => { if (a.seq === seq) this.recut(a); });
     if (beat.line && /!\s*$/.test(beat.line) && !beat.reaction) {
       this.shake = 0.55;
       const l = listeners[0];
@@ -1047,7 +1060,7 @@ export class Stage {
         const r = this.actors.get(beat.reaction.character); if (!r) return;
         r.flip = a.x < r.x; this.setAction(r, beat.reaction.action);
         this.shake = 1; this.sfx('thud');
-        if (beat.reaction.action === 'hit' && !beat.fx) this.fx.add({ type: 'word', text: ['POW!', 'BAM!', 'WHACK!', 'BOOM!'][Math.floor(Math.random() * 4)], at: 'center' }, this.time, 1);
+        if (['hit', 'knockout'].includes(beat.reaction.action) && !beat.fx) this.fx.add({ type: 'word', text: ['POW!', 'BAM!', 'WHACK!', 'BOOM!'][Math.floor(Math.random() * 4)], at: 'center' }, this.time, 1);
       });
     }
 

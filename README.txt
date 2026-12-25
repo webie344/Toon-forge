@@ -182,3 +182,5 @@ v25: Palace and government characters, warriors, mythical creatures, 6 new world
 v26 (Version 12): creatures now have real animal/monster bodies (four-legged beasts, bird, rock giant, skeleton, wolf-man, bull-man).
 
 v27 (Version 13): TikTok format by default; faster voice with pauses cut; a new camera shot every couple of seconds; hard cuts; first-person storyteller prompt; optional ElevenLabs key.
+v28 (Version 14): food and small objects are now drawn at a sensible size next to the actors; new gingerbread cookie prop.
+v29 (Version 15): the camera stays back during riding, walking, jumping and fighting so the action can be seen.
