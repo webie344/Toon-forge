@@ -13,6 +13,11 @@ service cloud.firestore {
       allow update: if isAdmin();
       allow delete: if false;
     }
+    // the owner's keys: signed-in users' apps read them, only the owner changes them
+    match /config/shared {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
     // credits: only the owner adds them; a user can only spend exactly 50 of their own
     match /wallets/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isAdmin());

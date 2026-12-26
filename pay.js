@@ -22,17 +22,27 @@ const planById = (id) => PLANS.find((p) => p.id === id);
 const what = (p) => (p.days ? `unlimited videos for ${p.days} days` : `${p.credits} credits (${p.credits / COST} videos)`);
 const millis = (t) => (t?.toMillis ? t.toMillis() : 0);
 
-export function createPay({ backend, toast, esc, onAdmin }) {
+const SHARED = ['groqKey', 'groqBase', 'chatModel', 'ttsProvider', 'ttsModel', 'ttsDailyLimit', 'elevenKey', 'cloudName', 'uploadPreset'];
+const filled = (o) => Object.fromEntries(SHARED.filter((k) => o && o[k] !== undefined && o[k] !== '').map((k) => [k, o[k]]));
+
+export function createPay({ backend, toast, esc, onAdmin, ownerSettings }) {
   const $ = (s) => document.querySelector(s);
-  let seq = 0, user = null, config = null, configKnown = false, wallet = null, mine = [], all = [], unsubs = [];
+  let shared = {}, seq = 0, user = null, config = null, configKnown = false, wallet = null, mine = [], all = [], unsubs = [];
   const online = () => backend.mode === 'firebase' && !!backend.fb;
   const fs = () => backend.fb.fs, db = () => backend.fb.db;
   const isAdmin = () => !!(user && config && config.adminUid === user.uid);
   const unlimited = () => millis(wallet?.unlimitedUntil) > Date.now();
   const balanceText = () => (isAdmin() ? 'Owner account: downloads are free.' : unlimited() ? `Unlimited until ${new Date(millis(wallet.unlimitedUntil)).toLocaleDateString()}.` : `You have ${wallet?.credits || 0} credits. Each video costs ${COST}.`);
   const stop = () => { unsubs.forEach((u) => u()); unsubs = []; };
-  const oops = (what2) => (e) => { console.warn(what2, e); toast(`${what2}: ${e.code === 'permission-denied' ? 'Firebase refused. Publish the rules in firestore.rules.' : e.message}`, 'error', 8000); };
+  const oops = (what2) => (e) => { console.warn(what2, e); if (config && !isAdmin()) return toast('Something went wrong. Please try again.', 'error'); toast(`${what2}: ${e.code === 'permission-denied' ? 'Firebase refused. Publish the rules in firestore.rules.' : e.message}`, 'error', 8000); };
 
+  /** owner only: save the keys where users' apps can read them. `merge` keeps keys this device does not have. */
+  async function shareKeys(settings, merge) {
+    const data = filled(settings);
+    if (!online() || !isAdmin() || (merge && !Object.keys(data).length)) return;
+    try { await fs().setDoc(fs().doc(db(), 'config', 'shared'), data, { merge }); }
+    catch (e) { oops('Could not share your keys with users')(e); }
+  }
   async function readConfig() {
     const n = seq;
     if (!online()) { config = null; configKnown = false; return; }
@@ -42,10 +52,13 @@ export function createPay({ backend, toast, esc, onAdmin }) {
 
   async function onUser(u) {
     const n = ++seq;
-    user = u; stop(); wallet = null; mine = []; all = []; config = null; configKnown = false;
+    user = u; stop(); wallet = null; mine = []; all = []; config = null; configKnown = false; shared = {};
     await readConfig();
     if (n !== seq) return;                       // the account changed while we were reading
     if (user && online() && config) {
+      // the owner's keys: every signed-in user's app uses them, they are never put in a field on screen
+      unsubs.push(fs().onSnapshot(fs().doc(db(), 'config', 'shared'), (s) => { shared = s.exists() ? filled(s.data()) : {}; }, (e) => console.warn('shared keys', e)));
+      if (isAdmin()) shareKeys(ownerSettings(), true);
       unsubs.push(fs().onSnapshot(fs().doc(db(), 'wallets', user.uid), (s) => {
         const before = wallet; wallet = s.exists() ? s.data() : { credits: 0 };
         if (before && ((wallet.credits || 0) > (before.credits || 0) || millis(wallet.unlimitedUntil) > millis(before.unlimitedUntil))) toast('Payment accepted. Your credits are ready!', 'ok', 8000);
@@ -69,6 +82,7 @@ export function createPay({ backend, toast, esc, onAdmin }) {
 
   function render() {
     onAdmin(isAdmin());
+    const ai = $('#aiUrl'); if (ai && document.activeElement !== ai) ai.value = config?.aiProxy || '';
     const setup = $('#ownerSetup'); if (setup) setup.hidden = !(user && online() && configKnown && !config);
     const nav = $('#navAdmin'); if (nav) nav.hidden = !isAdmin();
     for (const id of ['#myBalance', '#payBalance']) { const el = $(id); if (el) el.textContent = config ? balanceText() : ''; }
@@ -157,6 +171,16 @@ export function createPay({ backend, toast, esc, onAdmin }) {
         toast(ok ? 'Accepted. Credits added.' : 'Rejected.', 'ok');
       } catch (err) { oops('That did not work')(err); b.disabled = false; }
     });
+    $('#aiForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const url = $('#aiUrl').value.trim().replace(/\/+$/, '');
+      if (url && !/^https:\/\/\S+$/.test(url)) return toast('The address must start with https://', 'error');
+      try {
+        await fs().updateDoc(fs().doc(db(), 'config', 'app'), { aiProxy: url });
+        config = { ...config, aiProxy: url }; render();
+        toast(url ? 'Saved. Every user can now write stories from their own idea.' : 'AI server removed.', 'ok', 7000);
+      } catch (err) { oops('Could not save the address')(err); }
+    });
     // the one-time owner setup: after the first submit, config/app exists and this form never shows again
     $('#ownerForm').addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -181,5 +205,5 @@ export function createPay({ backend, toast, esc, onAdmin }) {
     });
     render();
   }
-  return { init, onUser, unlock, free, openPay, isAdmin };
+  return { init, onUser, unlock, free, openPay, isAdmin, aiServer: () => config?.aiProxy || '', shared: () => shared, shareKeys };
 }

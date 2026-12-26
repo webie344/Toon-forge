@@ -450,3 +450,30 @@ input[type=range] { padding: 0; accent-color: var(--accent); background: transpa
 [hidden] { display: none !important; }
 .pay-row.plan input { width: auto; flex: none; margin: 0; }
 @media (max-width: 480px) { #topbar { gap: 6px; padding-left: 10px; padding-right: 10px; } #nav { gap: 0; } #nav a { padding-left: 8px; padding-right: 8px; } .nav .count:not(:empty) { margin-left: -4px; } }
+
+/* chat screen */
+.view.chat { max-width: 640px; margin: 0 auto; padding: 12px 12px 0; }
+#chatLog { display: flex; flex-direction: column; gap: 10px; min-height: 50vh; padding-bottom: 12px; }
+.msg { max-width: 88%; padding: 12px 14px; border-radius: 16px; line-height: 1.45; overflow-wrap: anywhere; display: grid; gap: 8px; }
+.msg.bot { align-self: flex-start; background: var(--panel); border: 1px solid var(--line); }
+.msg.me { align-self: flex-end; background: var(--panel-2); }
+.msg video { width: 100%; max-height: 60vh; background: #000; border-radius: 10px; }
+.magic-bar { height: 8px; width: 220px; max-width: 100%; background: var(--line); border-radius: 8px; overflow: hidden; }
+.magic-bar i { display: block; height: 100%; width: 4%; background: linear-gradient(90deg, #ffb23f, #ff6a3d); transition: width .4s; }
+.chat-bottom { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 12px; }
+#chatForm { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
+#chatText { flex: 1; min-width: 0; resize: none; }
+body.simple #nav [data-nav="studio"] { display: none; }
+body.simple [data-act="open"] { display: none; }
+body.simple #settingsForm { display: none; }
+
+/* cast strip on the chat screen */
+.chat-top { margin-bottom: 10px; min-width: 0; }
+.view.chat > * { min-width: 0; }
+#chatCast { display: flex; gap: 8px; overflow-x: auto; padding: 6px 0; }
+.face { flex: none; width: 68px; background: none; border: 2px solid transparent; border-radius: 12px; padding: 3px; color: var(--text); display: grid; justify-items: center; gap: 2px; }
+.face[aria-pressed="true"] { border-color: var(--accent); }
+.face .portrait { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background-size: cover; background-position: center; }
+.face small { font-size: 11px; max-width: 62px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-bottom .chips { flex-wrap: nowrap; overflow-x: auto; margin-top: 6px; }
+.chat-bottom .chip { flex: none; text-decoration: none; }

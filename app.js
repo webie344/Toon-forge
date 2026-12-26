@@ -83,6 +83,12 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const isPlaceholder = (v) => !v || /^YOUR_/i.test(v);
 
 function toast(msg, kind = 'info', ms = 4500) {
+  // users never see technical messages; the chat tells them what they need in plain words
+  if (/voices failed/i.test(msg)) state.voiceless = true;
+  if (isSimple() && (kind !== 'ok' || state.busy)) { console.log('[toonforge]', msg); return; }
+  say(msg, kind, ms);
+}
+function say(msg, kind = 'info', ms = 4500) {
   const t = document.createElement('div');
   t.className = `toast ${kind}`;
   t.textContent = msg;
@@ -186,7 +192,27 @@ function refBlock(ref) {
   return `\n\nREFERENCE VIDEO: the user supplied a reference video (${ref.duration}s, ${ref.scenes.length} scenes${ref.words ? ', ' + ref.words + ' words spoken' : ''}). ${exact ? 'RECREATE it as a cartoon: same story beats, same order, same jokes and pacing, but in your own words and with catalogue characters and objects that fit (never copy lines word for word).' : 'REUSE ITS STRUCTURE with a NEW story: keep the same number of scenes, shot types, pacing and mood, but write a new story from the user idea.'}\n${rows}\nRules for the reference: output exactly ${ref.scenes.length} scenes in this order. Spoken dialogue in a scene should take roughly as long as the scene (about 2.5 words per second), so a long scene needs more lines. The user's idea says what to change, add or keep.`;
 }
 
+// Groq's free plan allows about 8,000 tokens a minute, counting the question AND the answer, so the built-in
+// writer gets a short brief. (The long one is still what "Copy brief for Claude" gives.)
+function compactPrompt(pinned, length, images, energy, ref) {
+  const scenes = ref?.scenes?.length || (length === 'long' ? 7 : 6);
+  const ids = 'tom bean boy girl dad mom granny grandpa student_boy student_girl teacher_man teacher_woman scientist farmer village_chief market_woman policeman thief doctor nurse firefighter chef builder pilot astronaut reporter footballer musician king queen princess knight wizard witch pirate ninja cowboy clown bolt alien zombie ghost kit dog bear panda lion monkey cow goat elephant dragon santa elf_girl fairy snowman gingerbread genie ogre president'.split(' ');
+  return `You write short, funny cartoon stories that are acted out by 3D puppets. Return ONLY JSON.
+STORY: one impossible but simple rule, said in the first line while we see it happen. A narrator in the story tells it ("vo":true). Try three times, each bigger and sillier, then a twist planted in scene 1. The last line leads back to the first. Short spoken lines (4-14 words). No morals. Voice: ${energy === 'calm' ? 'calm' : 'excited'}. If the idea is a fact or lesson, teach it through the story.
+EXACTLY ${scenes} scenes, 3 beats each. Every beat has an action and an emotion. At most 4 characters per scene.
+characters: ${[...new Set([...pinned, ...ids])].join(' ')}
+backgrounds: ${BACKGROUND_NAMES.join(' ')}${images.length ? ' ' + images.map((i) => i.id).join(' ') : ''}
+actions: ${ACTION_NAMES.join(' ')}
+emotions: excited cheerful calm sad angry worried surprised smug curious sarcastic deadpan whisper dramatic proud laugh
+props: house village_hut school shop castle tree palm_tree bush rock haystack car bus truck motorbike table chair bed sofa tv fridge gift_box cake balloon fireworks trophy_podium market_stall fountain crown potion
+held items: ${HELD3D.join(' ')}
+sfx (only some beats): boing bonk vineboom scratch wahwah drumroll tada gasp slide kaching
+${pinned.length ? `Include these characters: ${pinned.join(', ')}.\n` : ''}JSON shape (leave out fields you do not need):
+{"title":"","narrator":"id","music":"upbeat|playful|calm|dramatic","cast":["id"],"scenes":[{"background":"","cast":["id"],"props":[{"object":"","at":"far_left|left|center|right|far_right"}],"beats":[{"character":"id","action":"","line":"","vo":true,"emotion":"","camera":"wide|medium|close","target":"id","move":"left|center|right|toward|away","prop":"held item","sfx":""}]}]}`;
+}
+
 function buildSystemPrompt(pinned, genre, length, images, energy = 'lively', ref = null, opts = {}) {
+  if (!opts.custom) return compactPrompt(pinned, length, images, energy, ref);
   const sceneCount = ref?.scenes?.length ? `exactly ${ref.scenes.length}` : { short: '5 or 6', standard: '8 to 10', long: '11 to 14' }[length] || '8 to 10';
   const castList = CAST_GROUPS.map((g) => `${g}: ${CAST.filter((c) => c.group === g).map((c) => `${c.id} (${c.role.split(/ (?:in|with|who|that) /)[0].toLowerCase()})`).join(', ')}`).join('\n');
   const objCats = [...new Set(OBJECTS.map((o) => o.cat))];
@@ -549,26 +575,18 @@ async function condenseIdea(idea, length) {
 
 async function generateScript({ idea, genre, length, cast, images, energy, ref = null }) {
   const ids = images.map((i) => i.id);
+  if (!hasGroqAccess() && backend.mode === 'firebase') {
+    throw new Error('Writing from your own idea is not switched on yet. Tap a free starter story, or use "Copy brief for Claude" and paste the script back.');
+  }
   if (!hasGroqAccess()) {
     toast('No Groq key yet, so this is a demo script. Add your key in Settings for real AI scripts.', 'info', 6500);
     return normalizeScript(demoScript(idea, cast.length ? cast : ['teacher_woman', 'farmer'], images), cast, idea, ids);
   }
   const brief = await condenseIdea(idea, length);
-  let plot = '';
-  if (!ref && genre !== 'explainer' && genre !== 'promo') {
-    setStatus('Inventing the story…');
-    try {
-      const o = parseJsonLoose(await groqChat([
-        { role: 'system', content: 'You write short viral cartoon tall tales. Privately think of three very different premises, pick the most surprising, and return ONLY JSON: {"premise":"impossible but simple, with a number or price","cold_open":"the most gripping moment to start on","planted_clue":"a detail visible in the first scene that solves it at the end","narrator":"who tells it","attempts":["3 escalating, visual, funny tries"],"running_joke":"a named side character or object that returns","climax":"the whole town joins and it fails","twist":"how the planted clue pays off","payoff":"last one or two lines"}. No morals, no lessons. Invent original characters and plot.' },
-        { role: 'user', content: brief },
-      ]));
-      plot = `\n\nSTORY PLAN (follow it, scene by scene):\n${JSON.stringify(o).slice(0, 1800)}`;
-    } catch (e) { console.warn('[toonforge] story plan skipped', e); }
-    setStatus('Writing the script…');
-  }
+  setStatus('Writing the script…');
   const text = await groqChat([
     { role: 'system', content: buildSystemPrompt(cast, genre, length, images, energy, ref) },
-    { role: 'user', content: brief + plot },
+    { role: 'user', content: brief.slice(0, 2500) },
   ]);
   const out = normalizeScript(parseJsonLoose(text), cast, idea, ids);
   applyForcedStyle(out);
@@ -804,7 +822,7 @@ const backend = {
    ===================================================================== */
 function uploadToCloudinary(blob, filename, onProgress, kind = 'video') {
   return new Promise((resolve, reject) => {
-    const { cloudName, uploadPreset } = state.settings;
+    const { cloudName, uploadPreset } = cfg();
     if (!cloudName || !uploadPreset) return reject(new Error('Cloudinary is not configured (Settings → Cloudinary).'));
     const fd = new FormData();
     fd.append('file', blob, filename);
@@ -832,12 +850,12 @@ const cloudMp4 = (url) => url.replace('/upload/', '/upload/fl_attachment,f_mp4,v
 const GROQ_DIRECT = 'https://api.groq.com/openai/v1';
 const TERMS_URL = 'https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english';
 // With a proxy URL set (see worker.js) the key stays on the server and CORS is handled for you.
-const usingProxy = () => !!state.settings.groqBase;
-const groqBase = () => (state.settings.groqBase || GROQ_DIRECT).replace(/\/+$/, '');
-const hasGroqAccess = () => !!state.settings.groqKey || usingProxy();
+const usingProxy = () => !!(cfg().groqBase || pay.aiServer());
+const groqBase = () => (cfg().groqBase || pay.aiServer() || GROQ_DIRECT).replace(/\/+$/, '');
+const hasGroqAccess = () => !!cfg().groqKey || usingProxy();
 function groqHeaders() {
   const h = { 'Content-Type': 'application/json' };
-  if (state.settings.groqKey) h.Authorization = `Bearer ${state.settings.groqKey}`;
+  if (cfg().groqKey) h.Authorization = `Bearer ${cfg().groqKey}`;
   return h;
 }
 
@@ -845,12 +863,14 @@ const FALLBACK_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 
 // Tries the chosen model, then fallbacks if Groq says it is gone. Also retries without JSON mode if a model rejects it.
 async function groqChat(messages, waited = false) {
-  const { chatModel } = state.settings;
+  const { chatModel } = cfg();
   const models = [chatModel, ...FALLBACK_MODELS.filter((m) => m !== chatModel)];
   let lastErr = '';
   for (const model of models) {
     for (const jsonMode of [true, false]) {
-      const body = { model, temperature: 0.85, max_tokens: 5200, messages };
+      // the question and the answer together must stay under the free plan's 8,000 tokens a minute
+      const room = 7600 - Math.ceil(messages.reduce((n, m) => n + String(m.content).length, 0) / 3.3);
+      const body = { model, temperature: 0.85, max_tokens: Math.max(1500, Math.min(5200, room)), messages };
       if (jsonMode) body.response_format = { type: 'json_object' };
       if (/gpt-oss/.test(model)) body.reasoning_effort = 'low';
       let res;
@@ -915,14 +935,14 @@ async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
     res = await fetch(`${groqBase()}/audio/speech`, {
       method: 'POST',
       headers: groqHeaders(),
-      body: JSON.stringify({ model: state.settings.ttsModel, input: text, voice: member.voice, response_format: 'wav' }),
+      body: JSON.stringify({ model: cfg().ttsModel, input: text, voice: member.voice, response_format: 'wav' }),
     });
   } catch {
     throw new Error(networkMessage());
   }
   if (res.status === 429) {
     let msg = ''; try { const j = await res.clone().json(); msg = j.error?.message || ''; } catch { /* */ }
-    if (/per day|\bRPD\b|\bTPD\b|daily/i.test(msg)) { quotaFull(Number(state.settings.ttsDailyLimit) || 100); throw Object.assign(new Error('Groq\'s daily voice limit is used up (it resets every day).'), { daily: true }); }
+    if (/per day|\bRPD\b|\bTPD\b|daily/i.test(msg)) { quotaFull(Number(cfg().ttsDailyLimit) || 100); throw Object.assign(new Error('Groq\'s daily voice limit is used up (it resets every day).'), { daily: true }); }
     if (tries > 1) { // per-minute limit: wait and slow down for the rest of this video
       const wait = clamp(Number(res.headers.get('retry-after')) || 7, 2, 30);
       gap.s = Math.max(gap.s, 6.3);
@@ -972,7 +992,7 @@ function tighten(buf, speed = 1.18) {
 let elevenVoices = null;
 const ELEVEN_GENDER = { autumn: 'female', diana: 'female', hannah: 'female', austin: 'male', daniel: 'male', troy: 'male' };
 async function elevenVoiceFor(voice) {
-  const key = state.settings.elevenKey;
+  const key = cfg().elevenKey;
   if (!elevenVoices || elevenVoices.key !== key) {
     const res = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': key } });
     if (!res.ok) throw new Error(`ElevenLabs rejected the key (${res.status}).`);
@@ -986,7 +1006,7 @@ async function elevenVoiceFor(voice) {
 }
 async function elevenTTS(text, voice) {
   const id = await elevenVoiceFor(voice);
-  const ask = (model, t) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': state.settings.elevenKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, model_id: model }) });
+  const ask = (model, t) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': cfg().elevenKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, model_id: model }) });
   let res = await ask('eleven_v3', text);   // v3 acts out tags such as [excited]
   if (!res.ok && res.status !== 401 && res.status !== 429) res = await ask('eleven_multilingual_v2', text.replace(/^\[[^\]]*\]\s*/, ''));
   if (!res.ok) { let m = ''; try { const j = await res.json(); m = j.detail?.message || j.detail?.status || ''; } catch { /* */ } throw new Error(`ElevenLabs: ${m || res.status}`); }
@@ -1004,10 +1024,11 @@ const audio = {
       this.analyser = this.ctx.createAnalyser(); this.analyser.fftSize = 1024;
       this.data = new Uint8Array(this.analyser.fftSize);
       this.out.connect(this.analyser);
-      this.out.connect(this.ctx.destination);
+      this.monitor = this.ctx.createGain(); this.monitor.connect(this.ctx.destination);   // what you hear; turned down while a chat video is being made
+      this.out.connect(this.monitor);
       this.out.connect(this.dest);
-      this.sfx = new Sfx(this.ctx, [this.ctx.destination, this.dest]);
-      this.music = new Music(this.ctx, [this.ctx.destination, this.dest]); // music bypasses the analyser so mouths follow voices only
+      this.sfx = new Sfx(this.ctx, [this.monitor, this.dest]);
+      this.music = new Music(this.ctx, [this.monitor, this.dest]); // music bypasses the analyser so mouths follow voices only
       // a near-silent tone keeps the recorder's audio track alive between lines
       const o = this.ctx.createOscillator(), g = this.ctx.createGain();
       g.gain.value = 0.0002; o.connect(g); g.connect(this.dest); o.start();
@@ -1047,11 +1068,11 @@ const toBuffer = (sr, data) => { const b = audio.ctx.createBuffer(1, data.length
 async function prepareVoices(script, onProgress, note = () => {}) {
   const jobs = [];
   script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), voice: voiceFor(b.vo ? script.narrator || b.character : b.character) }); }));
-  const buffers = new Map(), S = state.settings, provider = S.ttsProvider;
+  const buffers = new Map(), S = cfg(), provider = S.ttsProvider;
   let failed = 0, done = 0, firstError = '', cached = 0, free = 0;
   const tick = () => onProgress?.(++done / Math.max(1, jobs.length));
   const useGroq = provider === 'groq' && hasGroqAccess();
-  let pending = jobs.slice(), elevenError = '';
+  let pending = jobs.slice(), elevenError = '', eleven = 0;
   if (provider !== 'browser' && S.elevenKey) {
     const rest = [];
     note('Making ElevenLabs voices…');
@@ -1062,7 +1083,7 @@ async function prepareVoices(script, onProgress, note = () => {}) {
       try { const buf = await elevenTTS(j.text, j.voice); buffers.set(j.key, buf); tick(); cachePut(ck, buf.sampleRate, buf.getChannelData(0)); }
       catch (e) { elevenError = e.message || String(e); rest.push(j); }
     }
-    pending = rest;
+    pending = rest; eleven = buffers.size;
     if (elevenError) note(`${elevenError} The other lines use the usual voices.`);
   }
   if (provider !== 'browser') {
@@ -1114,12 +1135,12 @@ async function prepareVoices(script, onProgress, note = () => {}) {
   let reason = firstError;
   if (!reason && failed) reason = provider === 'browser' ? 'Voices are set to browser mode in Settings. Browser voices play live but cannot be recorded into the video.' : 'No Groq key yet (add it in Settings), so there are no recordable voices.';
   for (const [k, b] of buffers) buffers.set(k, tighten(b, squeaky() ? 1 : 1.18));
-  return { buffers, failed, reason, total: jobs.length, cached, free };
+  return { buffers, failed, reason, total: jobs.length, cached, free, eleven, elevenError };
 }
 const makeVoice = (prep) => ({
   buffers: prep.buffers, silent: 0,
   play: (buf) => audio.play(buf),
-  fallback: (text, id) => { speakBrowser(text, castById(id) || { pitch: 1, rate: 1 }); return estimateSpeech(text); },
+  fallback: (text, id) => { if (!chatJob) speakBrowser(text, castById(id) || { pitch: 1, rate: 1 }); return estimateSpeech(text); },
 });
 
 /* =====================================================================
@@ -1171,7 +1192,7 @@ async function addImages(files) {
       const blob = await shrinkImage(file);
       const im = { id, label: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').slice(0, 40) || 'image', local: URL.createObjectURL(blob), url: '', busy: false };
       state.images.push(im); renderImages(); await syncImageMap();
-      const { cloudName, uploadPreset } = state.settings;
+      const { cloudName, uploadPreset } = cfg();
       if (cloudName && uploadPreset) {
         im.busy = true; renderImages();
         im.uploading = uploadToCloudinary(blob, `${id}.jpg`, (f) => {
@@ -1253,17 +1274,18 @@ try { Object.defineProperty(window, '__toonforge', { get: () => ({ stage, state 
 let stageReady = false;
 
 /* ---------- Router ---------- */
-const VIEWS = ['auth', 'studio', 'library', 'settings', 'admin'];
+const VIEWS = ['chat', 'auth', 'studio', 'library', 'settings', 'admin'];
 function currentRoute() {
-  const r = (location.hash.replace(/^#\//, '') || 'studio').split(/[?/]/)[0];
-  return VIEWS.includes(r) ? r : 'studio';
+  const r = (location.hash.replace(/^#\//, '') || 'chat').split(/[?/]/)[0];
+  return VIEWS.includes(r) ? r : 'chat';
 }
 function route() {
   if (!state.authReady) return;
   let r = currentRoute();
   if (!state.user && r !== 'auth') { location.hash = '#/auth'; return; }
-  if (state.user && r === 'auth') { location.hash = '#/studio'; return; }
-  if (r === 'admin' && !pay.isAdmin()) { location.hash = '#/studio'; return; }
+  if (state.user && r === 'auth') { location.hash = '#/chat'; return; }
+  if ((r === 'admin' && !pay.isAdmin()) || (r === 'studio' && isSimple())) { location.hash = '#/chat'; return; }
+  document.body.classList.toggle('simple', isSimple());
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== r; });
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r));
   $('#topbar').hidden = r === 'auth';
@@ -1610,12 +1632,16 @@ function setBusy(on, { canStop = false } = {}) {
   stage?.setActive(on || currentRoute() === 'studio');
 }
 function setStatus(text, { rec = false } = {}) {
+  chatStatus(text);
   const pill = $('#stagePill');
   pill.hidden = !text;
   pill.classList.toggle('rec', rec);
   $('#pillText').textContent = text || '';
 }
-const setProgress = (f) => { $('#progressBar').style.width = `${clamp(f, 0, 1) * 100}%`; };
+const setProgress = (f) => {
+  $('#progressBar').style.width = `${clamp(f, 0, 1) * 100}%`;
+  const bar = chatJob?.querySelector('.magic-bar i'); if (bar) bar.style.width = `${Math.round(clamp(f, 0, 1) * 100)}%`;
+};
 
 /* ---------- Studio: actions ---------- */
 function readIdea() {
@@ -1696,6 +1722,96 @@ function initSamples() {
   $('#btnDownloadVideo').addEventListener('click', onDownloadClick);
 }
 
+/* ---------- chat screen: type an idea, watch it come to life ---------- */
+let chatJob = null;                       // the bubble that is being filled
+const FRIENDLY = [[/reading|inventing|writing|preparing/i, '✍️ Writing your story…'], [/voices/i, '🎭 Bringing your characters to life…'], [/^recording|preview/i, '✨ Creating the magic…'], [/upload/i, '☁️ Uploading…'], [/finishing|mp4/i, '🎁 Wrapping it up…'], [/busy/i, '✨ Still working on it…']];
+function chatStatus(text) {
+  const t = chatJob?.querySelector('.magic-text'); if (!t || !text) return;
+  t.textContent = FRIENDLY.find((f) => f[0].test(text))?.[1] || '✨ Creating the magic…';
+}
+function chatBubble(who, html) {
+  const d = document.createElement('div'); d.className = `msg ${who}`; d.innerHTML = html;
+  $('#chatLog').appendChild(d); d.scrollIntoView({ behavior: 'smooth', block: 'end' }); return d;
+}
+function chatVoices(prep) {
+  const el = chatJob?.querySelector('.voice-line'); if (!el) return;
+  if (!prep) { el.textContent = cfg().elevenKey && cfg().ttsProvider !== 'browser' ? '🎙️ Voices: asking ElevenLabs…' : '🎙️ Making the voices…'; return; }
+  const rest = prep.total - prep.failed - prep.eleven, parts = [];
+  if (prep.eleven) parts.push(`ElevenLabs (${prep.eleven} of ${prep.total} lines)`);
+  if (rest > 0) parts.push(`${prep.free ? 'free built-in voice' : 'standard voices'} (${rest} line${rest > 1 ? 's' : ''})`);
+  el.textContent = parts.length ? `🎙️ Voices: ${parts.join(' + ')}` : '🔇 No voices this time: captions and music only.';
+  if (pay.isAdmin() && !prep.eleven) el.textContent += cfg().elevenKey ? ` · ElevenLabs said: ${prep.elevenError || 'voices are set to browser mode'}` : ' · No ElevenLabs key is saved in Settings.';
+}
+function renderChatCast() {
+  const box = $('#chatCast');
+  if (!box.children.length) {
+    box.innerHTML = CAST.map((c) => `<button type="button" class="face" data-id="${c.id}" aria-pressed="false"><span class="portrait" data-thumb="${c.id}" style="background-color:${c.color}33">${esc(c.name[0])}</span><small>${esc(c.name)}</small></button>`).join('');
+    fillThumbs(box);
+  }
+  box.querySelectorAll('.face').forEach((b) => b.setAttribute('aria-pressed', String(state.cast.includes(b.dataset.id))));
+  $('#chatCastHint').textContent = state.cast.length ? `${state.cast.length} picked for your story` : 'Tap characters to put them in your story (optional)';
+}
+async function chatMake(label, prepare) {
+  if (state.busy) return;
+  chatBubble('me', esc(label));
+  $$('#chatLog video').forEach((v) => { v.parentElement.innerHTML = 'An earlier video. Make it again to watch it.'; });
+  const bubble = chatBubble('bot', '<div class="magic-text">✨ Creating the magic…</div><div class="magic-bar"><i></i></div><div class="voice-line hint"></div><div class="hint">This takes a few minutes. Keep this screen open.</div>');
+  chatJob = bubble; state.voiceless = false; $('#chatSend').disabled = true;
+  audio.ensure(); audio.monitor.gain.value = 0;                     // silent until the video is finished
+  try {
+    clearVideo();
+    await prepare();
+    if (state.script) await produce({ record: true });
+  } catch (e) { console.warn(e); }
+  const voices = bubble.querySelector('.voice-line')?.textContent || '';
+  chatJob = null; audio.monitor.gain.value = 1; $('#chatSend').disabled = false;
+  if (!state.videoBlob) { bubble.innerHTML = 'I couldn’t make that one. Please try again, or tap a starter story.'; return; }
+  bubble.innerHTML = `<div>🎉 Your video is ready!</div><div class="hint">${esc(voices)}</div>${state.voiceless ? '<div class="hint">Some voices did not work. You can make it again before downloading.</div>' : ''}
+    <video controls playsinline controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
+    <button type="button" class="btn primary wide chat-dl">Download video</button>`;
+  const v = bubble.querySelector('video'); v.src = state.videoUrl; v.addEventListener('contextmenu', (e) => e.preventDefault());
+  bubble.querySelector('.chat-dl').addEventListener('click', () => $('#btnDownloadVideo').click());
+  bubble.scrollIntoView({ behavior: 'smooth', block: 'end' });
+}
+function initChat() {
+  renderChatCast();
+  $('#chatCast').addEventListener('click', (e) => {
+    const b = e.target.closest('.face'); if (!b || state.busy) return;
+    const i = state.cast.indexOf(b.dataset.id);
+    if (i >= 0) state.cast.splice(i, 1);
+    else if (state.cast.length >= MAX_PINNED) return say(`Pick up to ${MAX_PINNED} characters.`, 'info');
+    else state.cast.push(b.dataset.id);
+    renderChatCast(); renderCast(); syncCast();
+  });
+  $('#chatCopy').addEventListener('click', async () => {
+    $('#idea').value = $('#chatText').value.trim();
+    const text = externalPrompt();
+    let ok = true;
+    try { await navigator.clipboard.writeText(text); } catch { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); }
+    if (!ok) { downloadBlob('toonforge-brief.txt', text, 'text/plain'); }
+    chatBubble('bot', ok ? '📋 Copied! Paste it into Claude or ChatGPT. Then paste their whole answer here and press Send.' : '📄 Saved as a file. Attach it in Claude or ChatGPT, then paste their answer here and press Send.');
+  });
+  $('#chatChips').innerHTML = SAMPLES.map((x, i) => `<button type="button" class="chip" data-i="${i}">${esc(x.label)}</button>`).join('');
+  $('#chatChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-i]'); if (!b) return;
+    const x = SAMPLES[b.dataset.i];
+    chatMake(x.label, async () => { state.script = null; await useExternalAnswer(JSON.stringify(x.script)); });
+  });
+  $('#chatForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = $('#chatText').value.trim();
+    if (state.busy) return;
+    if (text.length < 8) return say('Tell me a little more about your idea.', 'info');
+    if (text.includes('{') && text.includes('"scenes"')) {          // an answer from Claude or ChatGPT
+      $('#chatText').value = '';
+      return chatMake('My script', async () => { state.script = null; await useExternalAnswer(text); });
+    }
+    if (!hasGroqAccess() && backend.mode === 'firebase') { chatBubble('me', esc(text)); chatBubble('bot', 'I can’t write new stories just now. Tap a starter story to make a video.'); return; }
+    $('#chatText').value = '';
+    chatMake(text, async () => { $('#idea').value = text; $('#idea').dispatchEvent(new Event('input')); state.script = null; await ensureScript({ force: true }); });
+  });
+}
+
 async function produce({ record, override = null }) {
   if (!stageReady) return toast('The stage is still loading. One moment.', 'error');
   audio.ensure();
@@ -1714,9 +1830,11 @@ async function produce({ record, override = null }) {
 
     // voices
     setStatus('Recording voices…');
+    chatVoices(null);
     const prep = await prepareVoices(script, (f) => setProgress(f * 0.25), (m) => toast(m, 'ok', 6000));
     const voice = makeVoice(prep);
     reportVoices(prep);
+    chatVoices(prep);
     if (record && prep.total && prep.failed) {
       toast(`The voices failed, so this video has music and captions only. ${prep.reason}`, 'info', 9000);   // no pop-up: some phone browsers block them and nothing got recorded
     }
@@ -1778,7 +1896,7 @@ async function produce({ record, override = null }) {
 async function uploadVideo(blob, script, ext) {
   state.cloudJob = { blob, script, ext };
   if (!state.paid || !state.projectId) return;          // the library copy is only made once the video is yours
-  const { cloudName, uploadPreset } = state.settings;
+  const { cloudName, uploadPreset } = cfg();
   if (!cloudName || !uploadPreset) {
     toast('Video not saved to the cloud: add your Cloudinary details in Settings. You can still download it.', 'info', 7000);
     return;
@@ -2323,7 +2441,10 @@ async function withFormSettings(fn) {
 // The key fields exist only for the owner account (saved by the one-time owner setup).
 function showKeys(open) { $$('[data-key]').forEach((el) => { el.style.display = open ? '' : 'none'; }); }
 let wasAdmin = false;
-const pay = createPay({ backend, toast, esc, onAdmin: (on) => { showKeys(on); if (on !== wasAdmin) { wasAdmin = on; route(); } } });
+const pay = createPay({ backend, toast: say, esc, ownerSettings: () => state.settings, onAdmin: (on) => { showKeys(on); document.body.classList.toggle('simple', isSimple()); if (on !== wasAdmin) { wasAdmin = on; route(); } } });
+// "simple" = a signed-in user who is not the owner
+const isSimple = () => backend.mode === 'firebase' && !!state.user && !pay.isAdmin();
+const cfg = () => (pay.isAdmin() ? state.settings : { ...state.settings, ...pay.shared() });
 function initSettings() {
   pay.init();
   $('#btnClearVoices')?.addEventListener('click', async () => { await cacheClear(); toast('Saved voices cleared.', 'ok', 2500); });
@@ -2331,6 +2452,7 @@ function initSettings() {
     e.preventDefault();
     state.settings = readSettingsForm();
     saveSettings(state.settings);
+    pay.shareKeys(state.settings, false);
     toast('Settings saved.', 'ok', 2500);
   });
   $('#btnTestGroq').addEventListener('click', () => withFormSettings(async () => {
@@ -2362,7 +2484,7 @@ function initSettings() {
 
 /* ---------- Boot ---------- */
 async function boot() {
-  initAuthUI(); initComposer(); initEditorAndSeries(); initRef(); initBridge(); initLibrary(); initSettings(); initSamples();
+  initAuthUI(); initComposer(); initEditorAndSeries(); initRef(); initBridge(); initLibrary(); initSettings(); initSamples(); initChat();
   updateCount();
   try {
     await Promise.race([
