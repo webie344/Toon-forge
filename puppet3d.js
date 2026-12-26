@@ -411,7 +411,13 @@ function toyChest(L, O) {
   if (t === 'hoodie') { toyB(pb, d, 0, 0.4, dp * 0.55, 0.24, 0.13, 0.1, 0.3); panel(d, 0, 0.02, w * 0.6, 0.1); }
   if (t === 'armor') { panel(a2, 0, 0.22, w * 0.9, 0.34); panel(L.hat2, 0, 0.23, 0.09, 0.13); }
   if (t === 'overalls') { panel(a2, 0, 0.07, w * 0.65, 0.34); for (const s of [-1, 1]) panel(a2, s * 0.11 * b, 0.31, 0.045, 0.22); }
-  if (t === 'jersey') for (const y of [0.08, 0.3]) toyB(pb, a2, 0, y, 0, w + 0.008, 0.055, dp + 0.008);
+  if (t === 'jersey' && L.num == null) for (const y of [0.08, 0.3]) toyB(pb, a2, 0, y, 0, w + 0.008, 0.055, dp + 0.008);
+  if (t === 'jersey' && L.num != null) {          // big seven-segment shirt number, front and back
+    const SEG = ['abcdef', 'bc', 'abged', 'abgcd', 'fgbc', 'afgcd', 'afgedc', 'abc', 'abcdefg', 'abfgcd'], AT = { a: [0, 0.07, 1], g: [0, 0, 1], d: [0, -0.07, 1], f: [-0.035, 0.035, 0], b: [0.035, 0.035, 0], e: [-0.035, -0.035, 0], c: [0.035, -0.035, 0] };
+    const ds = String(L.num), ink = a2.toLowerCase() === c.toLowerCase() ? '#ffffff' : a2;
+    for (const side of [-1, 1]) [...ds].forEach((ch, k) => { const cx = (k - (ds.length - 1) / 2) * 0.11; for (const sg of SEG[+ch]) { const [dx, dy, flat] = AT[sg]; toyB(pb, ink, side * (cx + dx), 0.2 + dy, side * (dp / 2 + 0.01), flat ? 0.092 : 0.026, flat ? 0.026 : 0.092, 0.014, 0.2); } });
+    toyB(pb, ink, 0, -0.06, 0, w + 0.008, 0.03, dp + 0.008);
+  }
   if (t === 'tee') { pb.E(shade(c, 0.78), 0, 0.245, f, 0.092, 0.092, 0.008); pb.E(a2, 0, 0.245, f - 0.008, 0.055, 0.055, 0.006); }
   if (t === 'scrubs') { panel(shade(c, 0.78), 0, 0.33, 0.1, 0.1, [0, 0, PI / 4]); }
   if (t === 'agbada' || t === 'robe' || t === 'sheet') { toyB(pb, c, 0, -0.32, 0, w * 1.22, 0.66, dp * 1.25, 0.08); toyB(pb, a2, 0, 0.0, -dp * 0.63, 0.07, 0.78, 0.016); }
@@ -773,6 +779,7 @@ export function createKit(THREE) {
       this.setHeld(this.beast ? null : held);
       if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(action === 'slash' ? -2.2 + Math.min(1, t / 0.45) * 1.5 : action === 'stab' ? -1.6 : ['longbow', 'spear', 'shuriken'].includes(held) ? -0.15 : -1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
       this.life(p, t, action, opt);
+      this.sportBall(action, t, flip);
       if (this.beast) {          // four-legged and winged bodies read best side-on, with the face turned back to the camera
         const turn = max(yaw, this.beast.bird ? 0.6 : 1.05), sg = flip ? -1 : 1;
         this.yaw.rotation.y = PI + sg * turn; j.head.rotation.y -= sg * (turn - 0.3);
@@ -880,6 +887,30 @@ export function createKit(THREE) {
       if (md === 'smile' && mode === 'happy') { F.smile.scale.set(0.044, 0.044, 0.012); } else F.smile.scale.set(0.034, 0.034, 0.012);
     }
     /** Critically-damped smoothing of every joint towards the pose just applied, so actions blend instead of snapping. */
+    /** the ball that footballers and basketball players actually play with; flies forward (local -z) on shots */
+    sportBall(action, t, flip) {
+      const foot = ['dribble', 'shoot', 'header', 'keeper'].includes(action), hoops = ['bounce', 'hoop', 'dunk'].includes(action);
+      for (const k of ['fball', 'bball']) if (this[k]) this[k].visible = false;
+      if (!(foot || hoops) || this.beast) return;
+      const key = foot ? 'fball' : 'bball';
+      if (!this[key]) {
+        const b = new PB(THREE);
+        if (foot) { b.E('#ffffff', 0, 0, 0, 0.14, 0.14, 0.14); for (const [x, y, z] of [[0, 0, 1], [0, 0, -1], [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0]]) b.E('#20242f', x * 0.115, y * 0.115, z * 0.115, 0.05, 0.05, 0.05); }
+        else { b.E('#f07b22', 0, 0, 0, 0.17, 0.17, 0.17); b.T('#2b1a10', 0, 0, 0, 0.171, 0.171, 0.171, 0.035); b.T('#2b1a10', 0, 0, 0, 0.171, 0.171, 0.171, 0.035, PI * 2, [PI / 2, 0, 0]); }
+        this[key] = new THREE.Mesh(b.geometry(), puppetMat()); this[key].frustumCulled = false; this.yaw.add(this[key]);
+      }
+      const ball = this[key], sg = flip ? -1 : 1, mix = (a, b, k) => a + (b - a) * k, c01 = (v) => max(0, Math.min(1, v));
+      let x = 0, y = 0.14, z = -0.45;
+      if (action === 'dribble') { z = -0.45 - abs(sin(t * 4.5)) * 0.35; y = 0.14 + abs(sin(t * 9)) * 0.06; }
+      else if (action === 'shoot') { const u = c01((t - 0.45) / 0.75); z = mix(-0.5, -5.2, u); y = 0.14 + u * 1.5 - u * u * 0.5; }
+      else if (action === 'header') { const a = c01(t / 0.6), u = c01((t - 0.6) / 0.6); if (u <= 0) { z = mix(-2.6, -0.28, a); y = mix(3.1, 2.15, a); } else { z = mix(-0.28, -4.6, u); y = 2.15 - u * u * 1.2; } }
+      else if (action === 'keeper') { const u = c01(t / 0.7); z = mix(-4.5, -0.85, u); y = mix(1.0, 1.9, u) + sin(PI * u) * 0.5; x = 0.05; }
+      else if (action === 'bounce') { z = -0.5; x = -0.25; y = 0.17 + abs(sin(t * 7 * 0.5 + 0.8)) * 0.85; }
+      else if (action === 'hoop') { const u = c01((t - 0.55) / 0.7); if (u <= 0) { z = -0.42; y = mix(1.2, 2.3, c01(t / 0.55)); } else { z = mix(-0.42, -4.2, u); y = mix(2.3, 2.2, u) + sin(PI * u) * 1.5; } }
+      else if (action === 'dunk') { const u = c01((t - 0.62) / 0.4), h = sin(PI * c01(t / 1.02)); z = -0.45; y = u <= 0 ? 1.7 + h * 1.5 : mix(2.6, 0.17, u); }
+      ball.position.set(x, y, z); ball.rotation.x = -(this.t + t) * 8; ball.visible = true;
+      this.yaw.rotation.y = PI + sg * 1.32; this.j.head.rotation.y = -sg * 0.75;          // side-on so the ball travels across the screen
+    }
     smooth(dt, fresh) {
       if (!this._sm) { this._sm = [this.roll, this.yaw, this.pivot, ...Object.values(this.j)]; this._st = new Map(); }
       const dts = Math.min(dt || 0.016, 0.1), kBase = fresh ? 1 : 1 - Math.exp(-dts * 20), kLag = fresh ? 1 : 1 - Math.exp(-dts * 11), kHand = fresh ? 1 : 1 - Math.exp(-dts * 14), J = this.j;

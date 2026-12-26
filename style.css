@@ -427,3 +427,8 @@ input[type=range] { padding: 0; accent-color: var(--accent); background: transpa
 .ref-strip figure { margin: 0; flex: none; text-align: center; }
 .ref-strip img { height: 56px; border-radius: 8px; display: block; border: 1px solid var(--line-soft); }
 .ref-strip figcaption { font-size: 10.5px; color: var(--muted); margin-top: 2px; }
+
+/* character portraits in the cast list */
+.cast { max-height: 460px; }
+.cast-card { flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+.cast-card .swatch.portrait { width: 92px; height: 92px; border-radius: 16px; background-size: cover; background-position: center; box-shadow: none; }

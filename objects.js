@@ -50,6 +50,9 @@ const DRAW = {
   school_bus: (c, t, o) => { R(c, -150, -138, 300, 108, 14, '#ffc933'); c.fillStyle = INK; c.fillRect(-150, -92, 300, 7); for (let i = 0; i < 5; i++) R(c, -134 + i * 50, -126, 40, 30, 4, '#bfe4f7', 2.5); R(c, 106, -126, 34, 76, 5, '#bfe4f7', 2.5); txt(c, 'SCHOOL BUS', -22, -66, 18, INK); glowDot(c, 140, -112, 5, '#ff3b3b', flash(t)); wheel(c, -90, -24, 26, t, o.moving); wheel(c, 90, -24, 26, t, o.moving); },
   truck: (c, t, o) => bigBox(c, '#f2f4f8', '#3b82f6', t, o.moving, { len: 280, boxH: 110, label: 'CARGO' }),
   tractor: (c, t, o) => { R(c, -20, -80, 90, 46, 8, '#35b36b'); R(c, -70, -126, 70, 70, 6, '#2e9a5c'); R(c, -64, -120, 58, 38, 4, '#bfe4f7', 2.5); L(c, [[-72, -128], [-4, -128]], 5); c.fillStyle = INK; c.fillRect(66, -110, 7, 36); wheel(c, -42, -42, 42, t, o.moving); wheel(c, 56, -24, 24, t, o.moving); },
+  race_car: (c, t, o) => carBody(c, '#e5233d', t, o.moving),
+  race_car_blue: (c, t, o) => carBody(c, '#1f6fe0', t, o.moving),
+  race_car_yellow: (c, t, o) => carBody(c, '#ffc81f', t, o.moving),
   motorbike: (c, t, o) => {
     wheel(c, -50, -26, 26, t, o.moving); wheel(c, 54, -26, 26, t, o.moving);
     L(c, [[54, -26], [46, -62], [40, -86]], 6, '#9aa3b2');                      // front fork
@@ -306,6 +309,7 @@ const META = [
   ['car', 'Car', 'vehicle', 'Everyday red car', 200, 100, 'back'], ['taxi', 'Taxi', 'vehicle', 'Yellow taxi', 200, 110, 'back'], ['police_car', 'Police car', 'vehicle', 'Police car with flashing lights', 200, 110, 'back'],
   ['ambulance', 'Ambulance', 'vehicle', 'Ambulance with flashing lights', 250, 135, 'back'], ['fire_truck', 'Fire truck', 'vehicle', 'Red fire engine with ladder', 300, 140, 'back'], ['bus', 'Bus', 'vehicle', 'City passenger bus', 300, 140, 'back'],
   ['school_bus', 'School bus', 'vehicle', 'Yellow school bus', 300, 140, 'back'], ['truck', 'Truck', 'vehicle', 'Cargo delivery truck', 280, 150, 'back'], ['tractor', 'Tractor', 'vehicle', 'Green farm tractor', 200, 130, 'back'],
+  ['race_car', 'Race car (red)', 'vehicle', 'Red racing car', 230, 80, 'back'], ['race_car_blue', 'Race car (blue)', 'vehicle', 'Blue racing car', 230, 80, 'back'], ['race_car_yellow', 'Race car (yellow)', 'vehicle', 'Yellow racing car', 230, 80, 'back'],
   ['motorbike', 'Motorbike', 'vehicle', 'Motorcycle', 150, 100, 'back'], ['bicycle', 'Bicycle', 'vehicle', 'Bicycle', 150, 110, 'back'], ['tricycle', 'Tricycle (keke)', 'vehicle', 'Yellow three-wheeler taxi', 190, 130, 'back'],
   ['plane', 'Plane', 'vehicle', 'Airplane flying in the sky', 340, 140, 'back'], ['helicopter', 'Helicopter', 'vehicle', 'Helicopter with spinning blades', 340, 150, 'back'], ['boat', 'Boat', 'vehicle', 'Sailboat', 200, 200, 'back'],
   ['rocket', 'Rocket', 'vehicle', 'Space rocket', 150, 260, 'back'], ['ufo', 'UFO', 'vehicle', 'Flying saucer with beam', 200, 80, 'back'], ['train', 'Train', 'vehicle', 'Steam train with carriage', 360, 170, 'back'], ['horse_cart', 'Horse cart', 'vehicle', 'Horse pulling a cart', 300, 150, 'back'],

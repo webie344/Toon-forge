@@ -36,6 +36,7 @@ import { CAST_LIST, CAST_BY_ID, CAST_GROUPS, castId } from './cast.js';
 import { OBJECTS, OBJECT_IDS } from './objects.js';
 import { HAT3D, HELD3D } from './puppet3d.js';
 import { Cast3D, loadThree } from './cast3d.js';
+import { fillThumbs } from './thumbs.js';
 import { extractScenes, audioToWav16k } from './ref.js';
 import { STYLE_NAMES, STYLE_INFO } from './styles.js';
 import { cleanMotion, POSE_NAMES, EASE_NAMES } from './choreo.js';
@@ -123,7 +124,7 @@ function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringi
 const CAST = CAST_LIST.map((c) => ({ id: c.id, name: c.name, role: c.role, group: c.group, voice: c.voice || 'austin', color: c.color || c.look.topC || '#5b6389', pitch: c.pitch || 1, rate: c.rate || 1 }));
 const CAST_MAP = new Map(CAST.map((c) => [c.id, c]));
 const castById = (id) => CAST_MAP.get(id);
-const MAX_PINNED = 6, MAX_CAST = 8, MAX_SCENE_CAST = 6;
+const MAX_PINNED = 6, MAX_CAST = 14, MAX_SCENE_CAST = 8;
 const DEFAULT_PREVIEW = ['tom', 'girl'];
 
 const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
@@ -131,6 +132,7 @@ const CAMERAS = ['wide', 'medium', 'close'];
 const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
+  dribble: 'runs with a football at the feet (add move)', shoot: 'shoots the football at goal', header: 'jumps and heads the football', keeper: 'goalkeeper dive and save', celebrate: 'goal celebration', bounce: 'dribbles a basketball (add move)', hoop: 'basketball jump shot', dunk: 'slam dunk', sprint: 'sprints at full speed (add move)',
   stance: 'fighting stance, ready', uppercut: 'rising uppercut (target close)', jumpkick: 'flying jump kick', spinkick: 'spinning kick', slash: 'sword or katana slash', stab: 'spear or sword thrust', throw: 'throws a shuriken', block: 'blocks an attack', dodge: 'leans back to dodge', backflip: 'backflip', powerup: 'shakes while gathering power', charge: 'runs in attacking', knockout: "knocked out cold (that character's last beat)", kneel: 'kneels respectfully', salute: 'salutes', guard: 'stands at attention', 
   sit: 'sits on the floor', game: 'sits playing a video game with a controller (living room!)', sleep: 'sits dozing, eyes closed', cheer: 'jumps with both arms up', scared: 'shakes in fright', fly: 'floats and flaps (dragons, fairies, reindeer)', bow: 'bows politely', think: 'hand on chin', cry: 'sobs into hands', facepalm: 'hand on face', dab: 'victory dab', sneak: 'creeps along quietly',
   idle: 'stand still', walk: 'walk (can travel)', run: 'run (can travel)', wave: 'wave hello/goodbye', talk: 'speak (default for dialogue)',
@@ -351,7 +353,18 @@ function normBoard(b, imageIds) {
 
 function applyForcedStyle(script) { if (STYLE_NAMES.includes(state.look)) { script.style = state.look; script.scenes.forEach((sc) => { sc.style = ''; }); } return script; }
 
+const talkMode = () => $('#talkSel')?.value || 'auto';
+/** "narrator only": every line is voice-over. "talk": every line is spoken on screen by that character. */
+function applyTalk(script) {
+  const m = talkMode(); if (m === 'auto' || !script) return script;
+  for (const sc of script.scenes) for (const b of sc.beats) if (b.line) {
+    if (m === 'narrator') b.vo = true; else { delete b.vo; if (!b.action || b.action === 'idle') b.action = 'talk'; }
+  }
+  return script;
+}
+const TALK_NOTE = { narrator: '\nVOICES: NARRATOR ONLY. Every line is narration with "vo": true. No character shouts or dialogue. The characters act out what the narrator says.', talk: '\nVOICES: CONVERSATION. There is NO narrator: never use "vo". Every line is spoken by the on-screen "character" to another one ("target"), like a real cartoon: short back-and-forth replies, questions, comebacks, interruptions and reactions. This overrides the narrator rules below.' };
 function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
+  applyTalk(raw);   // the "Voices" choice
   const idMap = {}, characters = [];
   (Array.isArray(raw?.characters) ? raw.characters : []).slice(0, 6).forEach((d) => {
     const e = registerCharacter(d); if (!e) return;
@@ -392,7 +405,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       if (move && ATTACKS.includes(action)) move = null;
       if (move && !ACTION_INFO[action].move) action = 'walk';
       // speaking: stand and talk, never punch/jump/fall while speaking
-      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout'].includes(action)) action = 'talk';   // narrated beats keep their action
+      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint'].includes(action)) action = 'talk';   // narrated beats keep their action
       if (line && !move && ['idle', 'walk', 'run'].includes(action)) action = 'talk';
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
@@ -490,7 +503,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     if (hat || held) outfits[id] = { hat, held };
   });
   return {
-    characters, style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet', narrator: cid(raw?.narrator) || cast[0],
+    characters, talk: talkMode(), style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet', narrator: cid(raw?.narrator) || cast[0],
     title: String(raw?.title || 'Untitled Toon').slice(0, 80),
     logline: String(raw?.logline || idea).slice(0, 300),
     master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
@@ -603,9 +616,20 @@ const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
 const musicGain = () => 0.08 + state.musicVol * 0.45;
 const EMO_TAG = { excited: 'excited', cheerful: 'cheerful', calm: 'warm', sad: 'sad', angry: 'angry', worried: 'nervous', surprised: 'dramatic gasp', smug: 'smug', curious: 'curious', sarcastic: 'sarcastic', deadpan: 'deadpan', whisper: 'whisper', dramatic: 'dramatic', proud: 'confident', laugh: 'giggling' };
+/** what the voice actually reads. Subtitles keep the original; this removes the things that make voices stall or act strangely. */
+function speakable(line) {
+  return String(line)
+    .replace(/[\p{Extended_Pictographic}\uFE0F*_~"“”()\[\]]/gu, '')
+    .replace(/\s*(\.{2,}|…)\s*/g, ' ').replace(/\s*(—|–|\s-\s)\s*/g, ', ')                 // "..." and dashes = long, odd pauses
+    .replace(/([aeiou])\1{2,}(?=[aeiou])/gi, '$1').replace(/([a-z])\1{2,}/gi, '$1$1')      // GOOOOAL, VROOOOM
+    .replace(/\b[A-Z]{2,}(?:'[A-Z]+)?\b/g, (w) => w.toLowerCase())                          // SHOUTED words get spelled out or over-stressed
+    .replace(/\s*[!?]*\?[!?]*/g, '?').replace(/!{2,}/g, '!').replace(/\s+/g, ' ').trim()
+    .replace(/(^|[.!?]\s+)([a-z])/g, (m, a, c) => a + c.toUpperCase());
+}
 function ttsText(b) {
   const tag = EMO_TAG[b.emotion] || (state.voiceEnergy === 'calm' ? '' : 'excited');
-  return ((tag ? `[${tag}] ` : '') + b.line).slice(0, 200);
+  const safe = ['excited', 'cheerful', 'sad', 'angry', 'whisper'].includes(tag) ? tag : (state.voiceEnergy === 'calm' || !tag ? '' : 'excited');   // no gasps, smirks etc.
+  return ((safe ? `[${safe}] ` : '') + speakable(b.line)).slice(0, 200);
 }
 
 
@@ -846,7 +870,8 @@ async function groqError(res, prefix) {
   if (res.status === 401) msg = 'Groq rejected the API key. Check it in Settings.';
   else if (res.status === 429) msg = 'Groq rate limit reached. Wait a moment and try again.';
   else if (/terms/i.test(msg)) msg += ` Accept the model terms here, then try again: ${TERMS_URL}`;
-  return `${prefix}: ${msg}`;
+  const talkNote = TALK_NOTE[talkMode()] || '';
+  return talkNote + `${prefix}: ${msg}`;
 }
 
 
@@ -879,7 +904,9 @@ async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
   catch { throw new Error('Groq sent back audio this browser could not decode.'); }
 }
 
-const VOICE_RATE = 1.1;    // the rest of the speed-up happens in tighten(), which does not raise the pitch
+// Normal: play 1.1x and let tighten() do the rest without raising the pitch. High-pitched: play 1.3x, so the voice rises with the speed.
+const squeaky = () => !!$('#squeakChk')?.checked;
+const voiceRate = () => (squeaky() ? 1.3 : 1.1);
 
 /** cut dead air out of a voice clip and speed it up 1.18x without making the voice squeaky (overlap-add on matching waveforms) */
 function tighten(buf, speed = 1.18) {
@@ -957,10 +984,10 @@ const audio = {
   decode(buf) { return this.ctx.decodeAudioData(buf); },
   play(buffer) {
     const s = this.ctx.createBufferSource();
-    s.buffer = buffer; s.playbackRate.value = VOICE_RATE; s.connect(this.out); s.start();
-    this.music?.duck(buffer.duration / VOICE_RATE);
+    s.buffer = buffer; s.playbackRate.value = voiceRate(); s.connect(this.out); s.start();
+    this.music?.duck(buffer.duration / voiceRate());
     this.sources.add(s); s.onended = () => this.sources.delete(s);
-    return buffer.duration / VOICE_RATE;
+    return buffer.duration / voiceRate();
   },
   // 0..1 loudness right now; moves the speaker's mouth
   level() {
@@ -975,7 +1002,7 @@ const audio = {
 function speakBrowser(text, member) {
   try {
     const u = new SpeechSynthesisUtterance(text);
-    u.pitch = Math.min(2, member.pitch * 1.15); u.rate = member.rate * 1.18;
+    u.pitch = Math.min(2, member.pitch * (squeaky() ? 1.5 : 1.15)); u.rate = member.rate * 1.18;
     speechSynthesis.speak(u);
   } catch { /* speech not supported */ }
 }
@@ -1053,7 +1080,7 @@ async function prepareVoices(script, onProgress, note = () => {}) {
   if (provider === 'browser') failed = jobs.length;
   let reason = firstError;
   if (!reason && failed) reason = provider === 'browser' ? 'Voices are set to browser mode in Settings. Browser voices play live but cannot be recorded into the video.' : 'No Groq key yet (add it in Settings), so there are no recordable voices.';
-  for (const [k, b] of buffers) buffers.set(k, tighten(b));
+  for (const [k, b] of buffers) buffers.set(k, tighten(b, squeaky() ? 1 : 1.18));
   return { buffers, failed, reason, total: jobs.length, cached, free };
 }
 const makeVoice = (prep) => ({
@@ -1283,7 +1310,7 @@ function onAuthChange(user) {
 }
 
 /* ---------- Studio: composer ---------- */
-function scriptKeyNow() { return JSON.stringify([$('#idea').value.trim(), state.genre, state.length, state.cast, state.images.map((i) => [i.id, i.label]), state.ref ? [state.ref.name, state.ref.duration, state.refMode] : null, state.look]); }
+function scriptKeyNow() { return JSON.stringify([talkMode(), $('#idea').value.trim(), state.genre, state.length, state.cast, state.images.map((i) => [i.id, i.label]), state.ref ? [state.ref.name, state.ref.duration, state.refMode] : null, state.look]); }
 const castFor = (script) => (script ? script.cast : state.cast.length ? state.cast : DEFAULT_PREVIEW).map((id) => ({ id, ...(script?.outfits?.[id] || {}) }));
 
 function renderCast() {
@@ -1293,12 +1320,13 @@ function renderCast() {
   $('#castGrid').innerHTML = list.map((c) => {
     const idx = state.cast.indexOf(c.id);
     return `<button type="button" class="cast-card ${idx >= 0 ? 'on' : ''}" data-id="${c.id}" aria-pressed="${idx >= 0}">
-      <span class="swatch" style="background:${c.color}">${esc(c.name[0])}</span>
+      <span class="swatch portrait" data-thumb="${c.id}" style="background-color:${c.color}33">${esc(c.name[0])}</span>
       <span><b>${esc(c.name)}</b><small>${esc(c.role)}</small></span>
       <span class="order">${idx + 1}</span>
     </button>`;
   }).join('') || '<p class="muted" style="grid-column:1/-1;padding:8px">No characters match.</p>';
   const n = state.cast.length;
+  fillThumbs($('#castGrid'));
   $('#castHint').textContent = n ? `${n} pinned · AI adds the rest it needs` : `Auto · AI picks from all ${CAST.length} characters`;
   $('#castClear').hidden = !n;
   if ($('#voiceGrid')) renderVoices();
@@ -1388,6 +1416,10 @@ function initComposer() {
   }));
   $('#lookSel').addEventListener('change', (e) => { state.look = e.target.value; });
   $('#fmtSel').value = FORMATS[state.format] ? state.format : 'youtube'; $('#endCard').checked = !!state.endCard; $('#endHandle').value = state.endHandle || '';
+  try { $('#talkSel').value = localStorage.getItem('tf_talk') || 'auto'; } catch { /* storage off */ }
+  $('#talkSel').addEventListener('change', (e) => { try { localStorage.setItem('tf_talk', e.target.value); } catch { /* storage off */ } if (state.script) { applyTalk(state.script); toast('Voices updated'); } });
+  try { $('#squeakChk').checked = localStorage.getItem('tf_squeak') === '1'; } catch { /* storage off */ }
+  $('#squeakChk').addEventListener('change', (e) => { try { localStorage.setItem('tf_squeak', e.target.checked ? '1' : '0'); } catch { /* storage off */ } });
   $('#fmtSel').addEventListener('change', (e) => { if (state.busy) { e.target.value = state.format; return; } state.format = e.target.value; savePrefs(); applyFormat(); });
   $('#cineSel').value = state.cine === 'off' ? 'off' : 'on';
   $('#gradeSel').innerHTML = '<option value="auto">Auto (matches the scene mood)</option>' + LOOK_IDS.map((k) => `<option value="${k}">${LOOKS[k].label}</option>`).join('');

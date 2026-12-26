@@ -1,7 +1,8 @@
 /* Toonforge 3D worlds: living room, North Pole, dragon cave and more. Drawn with the same blocks as set3d.js. */
-export const WORLD_NAMES = ['livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity', 'palace', 'palacehall', 'stateoffice', 'dojo', 'bamboo', 'battlefield'];
+export const WORLD_NAMES = ['stadium', 'court', 'racetrack', 'runtrack', 'jungle', 'mountains', 'livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity', 'palace', 'palacehall', 'stateoffice', 'dojo', 'bamboo', 'battlefield'];
 export const INDOOR_WORLDS = ['livingroom', 'bedroom', 'toyshop', 'dragoncave', 'space', 'underwater', 'throneroom', 'palacehall', 'stateoffice', 'dojo'];
 export const WORLD_SKIES = {
+  stadium: ['#1668d6', '#c4e8ff'], court: ['#241a4a', '#6a4a9a'], racetrack: ['#2f86e0', '#d6efff'], runtrack: ['#2f7fe0', '#e0f2ff'], jungle: ['#2f8f9a', '#d6f5dc'], mountains: ['#2a6fd0', '#d8ecff'],
   palace: ['#2f86e0', '#d6efff'], bamboo: ['#7fc8b0', '#e8f8e0'], battlefield: ['#4a1f3a', '#ff9a4a'],
   northpole: ['#0b1b4a', '#4a78b8'], enchanted: ['#1a1450', '#5b3f8f'], candyland: ['#ff9ed2', '#ffe6f4'], volcano: ['#3a0d14', '#ff7a2f'],
   skyisland: ['#2f8fe8', '#d8f1ff'], gameworld: ['#35b6ff', '#d8f6ff'], nightcity: ['#070b24', '#2b3170'], space: ['#03040f', '#1a1240'], underwater: ['#043a63', '#1aa0b8'], dragoncave: ['#120a14', '#3a2030'],
@@ -24,7 +25,63 @@ export function buildWorld(name, k) {
 
   const column = (x, z, h, c = '#f4efe2') => { box('#d9a62e', x, 18, z, 130, 36, 130); cyl(c, x, h / 2, z, 46, h); box('#d9a62e', x, h, z, 140, 40, 140); };
   const banner = (x, y, z, c) => { box(c, x, y, z, 120, 380, 8); box('#d9a62e', x, y + 195, z, 150, 18, 14); ball('#ffd23f', x, y + 20, z + 12, 30); };
-  if (name === 'palace') {
+  const crowd = (z0, rows) => { for (let row = 0; row < rows; row++) { const z = z0 - row * 120, y = 70 + row * 85; box(row & 1 ? '#8f99ab' : '#aeb6c4', 0, y - 50, z, 8000, 60, 110); for (let x = -half(z) * 1.3; x < half(z) * 1.3; x += 64) { box(pick(bright), x, y + 12, z + 20, 34, 46, 24); ball(pick(['#f3d2b3', '#c98f66', '#7b4a2d']), x, y + 52, z + 20, 16); } } };
+  const lamps = (z) => { for (const f of [-0.92, 0.92]) { const x = X(f, z); cyl('#8b93a3', x, 420, z, 14, 840); box('#3a4050', x, 870, z, 190, 90, 30); for (let i = -2; i <= 2; i++) ball('#fff7c0', x + i * 36, 870, z + 22, 15); } };
+  if (name === 'stadium') {
+    ground('#4cae3f'); for (let k = -10; k < 10; k++) box(k & 1 ? '#57bd48' : '#46a139', k * 170, -27, 0, 170, 60, 2600, null, flat);
+    box('#ffffff', 0, 4, -620, 4200, 3, 10, null, flat); box('#ffffff', 0, 4, -200, 10, 3, 840, null, flat);
+    for (let a = 0; a < 40; a++) { const q = (a / 40) * Math.PI * 2; box('#ffffff', Math.cos(q) * 250, 4, -200 + Math.sin(q) * 250, 42, 3, 10, [0, -q - Math.PI / 2, 0], flat); }
+    for (const s of [-1, 1]) {          // goals face each other from the two sides
+      const x = X(s * 0.7, -240);
+      for (const dz of [-150, 150]) { cyl('#ffffff', x, 120, -240 + dz, 9, 240); cyl('#ffffff', x + s * 110, 85, -240 + dz, 6, 170); }
+      box('#ffffff', x, 240, -240, 18, 18, 318);
+      for (let i = 0; i <= 8; i++) box('#e8eef6', x + s * 110, 85, -390 + i * 37.5, 3, 170, 3);
+      for (let j = 1; j <= 4; j++) box('#e8eef6', x + s * 110, j * 40, -240, 3, 3, 300);
+    }
+    const boards = ['#e5484d', '#2f6fd1', '#ffd23f', '#35b36b']; for (let x = -half(-900) * 1.3, i = 0; x < half(-900) * 1.3; x += 260, i++) box(boards[i % 4], x, 45, -900, 250, 90, 20);
+    crowd(-1080, 7); lamps(-1000);
+  } else if (name === 'court') {
+    ground('#c98a4b'); for (let k = -14; k < 14; k++) box(k & 1 ? '#d39655' : '#bd7f42', k * 120, -27, 0, 120, 60, 2400, null, flat);
+    box('#ffffff', 0, 4, -620, 3000, 3, 10, null, flat); box('#ffffff', 0, 4, -200, 10, 3, 840, null, flat);
+    for (let a = 0; a < 32; a++) { const q = (a / 32) * Math.PI * 2; box('#ffffff', Math.cos(q) * 200, 4, -220 + Math.sin(q) * 200, 42, 3, 10, [0, -q - Math.PI / 2, 0], flat); }
+    for (const s of [-1, 1]) {
+      const x = X(s * 0.66, -220);
+      cyl('#3a4050', x + s * 70, 190, -220, 13, 380); box('#f4f8ff', x + s * 30, 380, -220, 16, 150, 230); box('#e5484d', x + s * 20, 355, -220, 6, 60, 90);
+      for (let a = 0; a < 18; a++) { const q = (a / 18) * Math.PI * 2; box('#ff6a1f', x - s * 32 + Math.cos(q) * 46, 320, -220 + Math.sin(q) * 46, 18, 9, 9, [0, -q - Math.PI / 2, 0]); }
+      for (let a = 0; a < 8; a++) { const q = (a / 8) * Math.PI * 2; box('#ffffff', x - s * 32 + Math.cos(q) * 36, 285, -220 + Math.sin(q) * 36, 3, 66, 3); }
+    }
+    crowd(-900, 7); lamps(-850);
+  } else if (name === 'racetrack') {
+    ground('#5fb844'); box('#4a4f5c', 0, -26, -240, 14000, 60, 700, null, flat);
+    for (const z of [110, -590]) for (let x = -3200, i = 0; x < 3200; x += 90, i++) box(i & 1 ? '#ffffff' : '#e5484d', x, 5, z, 90, 6, 40, null, flat);
+    for (let x = -3200; x < 3200; x += 190) box('#ffffff', x, 5, -240, 90, 3, 10, null, flat);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 14; j++) box((i + j) & 1 ? '#1b1b1f' : '#ffffff', -90 + i * 34, 6, -570 + j * 49, 34, 3, 49, null, flat);
+    for (let x = -half(-700) * 1.3; x < half(-700) * 1.3; x += 75) for (let j = 0; j < 2; j++) cyl('#22252e', x, 16 + j * 30, -700, 36, 28);
+    box('#3a4050', -360, 260, -760, 22, 520, 22); box('#3a4050', 360, 260, -760, 22, 520, 22); box('#1b1b1f', 0, 500, -760, 760, 100, 24); for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) box((i + j) & 1 ? '#ffffff' : '#1b1b1f', -352 + i * 47, 478 + j * 45, -746, 47, 45, 4);
+    crowd(-1100, 6); hills(['#57a83a', '#74bd45'], -3800, 460);
+  } else if (name === 'runtrack') {
+    ground('#4cae3f'); box('#c8553d', 0, -26, -200, 14000, 60, 760, null, flat);
+    for (let k = 0; k < 7; k++) box('#ffffff', 0, 5, -560 + k * 120, 14000, 3, 8, null, flat);
+    for (const x of [-520, 520]) box('#ffffff', x, 6, -200, 16, 3, 720, null, flat);
+    box('#3a4050', 520, 170, -610, 16, 340, 16); box('#ffd23f', 520, 360, -610, 190, 70, 14);
+    crowd(-900, 7); lamps(-850);
+  } else if (name === 'jungle') {
+    ground('#3f8a35'); hills(['#1f5f34', '#2b7440'], -3600, 900);
+    for (let k = 0; k < 90; k++) { const z = R(-2600, -480), x = X(R(-1.4, 1.4), z), s = R(1, 2.2); cyl('#5b3a22', x, 120 * s, z, 20 * s, 240 * s); for (let l = 0; l < 4; l++) ball(pick(['#1f7a34', '#2a9440', '#3aa84a', '#176129']), x + R(-90, 90) * s, (250 + R(-40, 70)) * s, z + R(-40, 40), R(60, 100) * s, R(40, 70) * s); }
+    for (const [f, z] of [[-1.05, -180], [1.08, -200], [-0.8, -420], [0.85, -440]]) { const x = X(f, z); cyl('#5b3a22', x, 300, z, 34, 600); for (let l = 0; l < 6; l++) ball(pick(['#1f7a34', '#2a9440']), x + R(-110, 110), R(520, 700), z, R(80, 130), R(55, 90)); for (let v = 0; v < 3; v++) box('#3aa84a', x + R(-120, 120), 420, z + 20, 7, R(150, 340), 7); }
+    for (let k = 0; k < 40; k++) { const z = R(-500, -80), x = X(pick([-1, 1]) * R(0.6, 1.25), z); for (let l = 0; l < 5; l++) box(pick(['#2a9440', '#4cbf52']), x + (l - 2) * 22, 34, z, 16, R(50, 100), 30, [0, 0, (l - 2) * -0.4]); }
+    flecks(['#4cbf52', '#2a7a30', '#6fd15f'], 900, 9, 6, 26);
+  } else if (name === 'mountains') {
+    ground('#6cbc3c');
+    for (const [f, z, r, h] of [[-0.8, -4200, 1000, 1700], [0.15, -4800, 1250, 2300], [1.0, -4000, 900, 1500], [-0.25, -3300, 650, 900], [0.7, -3000, 600, 800]]) { const x = X(f, z); cone('#6f7f9e', x, h / 2, z, r, h); cone('#ffffff', x, h * 0.83, z + 14, r * 0.35, h * 0.35); }
+    hills(['#3f8f45', '#57a83a'], -2500, 380);
+    box('#3fa9f5', 0, -24, -900, 14000, 58, 300, null, flat); for (let k = 0; k < 40; k++) box('#bfe6ff', X(R(-1.3, 1.3), -900), 6, R(-1020, -780), R(50, 130), 3, 9, null, flat);
+    for (const z of [-730, -1070]) for (let k = 0; k < 24; k++) ball(pick(['#9aa0ab', '#7d838f']), X(R(-1.3, 1.3), z), 10, z + R(-20, 20), R(25, 55), R(18, 36));
+    for (let k = 0; k < 34; k++) { const z = R(-2000, -1150); pine(X(R(-1.3, 1.3), z), z, R(0.8, 1.5)); }
+    pine(X(-1.02, -350), -350, 1.5); pine(X(1.05, -420), -420, 1.7);
+    for (let k = 0; k < 70; k++) { const z = R(-600, D * 0.4); ball(pick(['#ffffff', '#ffd23f', '#ff7ab0', '#b07cff']), X(R(-1.2, 1.2), z), 9, z, 7); }
+    flecks(['#62b447', '#7cc455'], 700, 8, 6, 20);
+  } else if (name === 'palace') {
     ground('#7cc455'); box('#e9dfc8', 0, -28, -300, 560, 60, 2200, null, flat);
     const z = -1500; box('#f4ead4', 0, 260, z, 1500, 520, 260); box('#d9a62e', 0, 535, z, 1540, 30, 290);
     for (let i = -6; i <= 6; i++) { if (i) { box('#ffffff', i * 112, 300, z + 134, 70, 150, 8); box('#4a78b8', i * 112, 300, z + 140, 54, 130, 6); } cyl('#ffffff', i * 112 + 56, 250, z + 175, 17, 500); }

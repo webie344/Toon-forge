@@ -184,3 +184,6 @@ v26 (Version 12): creatures now have real animal/monster bodies (four-legged bea
 v27 (Version 13): TikTok format by default; faster voice with pauses cut; a new camera shot every couple of seconds; hard cuts; first-person storyteller prompt; optional ElevenLabs key.
 v28 (Version 14): food and small objects are now drawn at a sensible size next to the actors; new gingerbread cookie prop.
 v29 (Version 15): the camera stays back during riding, walking, jumping and fighting so the action can be seen.
+
+v30 (Version 16): sports pack (footballers, basketball players, runners, racing drivers, ball actions, stadium, court, tracks, jungle, mountains, race cars), cast portraits, Voices choice.
+v31 (Version 17): cleaner text sent to the voice (no odd pauses/expressions), optional high-pitched storyteller voice.

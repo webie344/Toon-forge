@@ -64,7 +64,7 @@ const LF = new Map();
 const loftC = (key, make) => { let g = LF.get(key); if (!g) LF.set(key, g = make()); return g; };
 
 export const HALF_W = { bus: 51, school_bus: 51, limo: 45, train: 43, ship: 48, cargo_ship: 47, plane: 30, helicopter: 30, boat: 37, speedboat: 33, submarine: 37, hot_air_balloon: 30, rocket: 40, ufo: 70, truck: 48, fire_truck: 48, ambulance: 48, motorbike: 32, bicycle: 18, tricycle: 43, tractor: 51, horse_cart: 42, pickup: 46, van: 48, car: 42, taxi: 42, police_car: 42, jeep: 44 };
-export const HALF_LEN = { bus: 150, school_bus: 150, limo: 150, train: 185, ship: 215, cargo_ship: 225, plane: 150, helicopter: 90, boat: 100, speedboat: 105, submarine: 150, hot_air_balloon: 60, rocket: 60, ufo: 100, truck: 140, fire_truck: 150, ambulance: 125, motorbike: 70, bicycle: 55, tricycle: 90, tractor: 80, horse_cart: 130, pickup: 116, van: 112 };
+export const HALF_LEN = { race_car: 125, race_car_blue: 125, race_car_yellow: 125, bus: 150, school_bus: 150, limo: 150, train: 185, ship: 215, cargo_ship: 225, plane: 150, helicopter: 90, boat: 100, speedboat: 105, submarine: 150, hot_air_balloon: 60, rocket: 60, ufo: 100, truck: 140, fire_truck: 150, ambulance: 125, motorbike: 70, bicycle: 55, tricycle: 90, tractor: 80, horse_cart: 130, pickup: 116, van: 112 };
 export const SEAT_Z = { ship: 34, cargo_ship: 0 };
 export function createWorld(THREE) {
   const cache = new Map();
@@ -608,7 +608,17 @@ export function createWorld(THREE) {
 
   /* =============== catalog =============== */
   const lightbar = (v, y, a, b) => { v.rb('#3a3f4e', 0, y, 0, 40, 10, 22, 4); v.E(a, -10, y + 6, 0, 8, 6, 8); v.E(b, 10, y + 6, 0, 8, 6, 8); };
+  function raceCar(col, trim) {
+    const v = new VB({ hw: 38 });
+    v.rb(col, -8, 30, 0, 150, 24, 56, 10); v.rb(col, 82, 25, 0, 64, 15, 28, 6); v.rb(trim, 116, 18, 0, 20, 6, 92, 3);
+    v.rb(col, -34, 46, 0, 54, 18, 34, 8); v.rb(trim, 30, 44, 0, 60, 4, 14, 2);
+    for (const z of [-26, 26]) { v.rb('#2b2f3a', -92, 50, z, 6, 40, 4, 1); v.rb(col, -8, 28, z * 1.35, 70, 18, 16, 6); }
+    v.rb(trim, -96, 72, 0, 24, 6, 90, 3);
+    v.wheels2(70, 20, 20, 18, 40); v.wheels2(-68, 25, 25, 22, 40);
+    return v;
+  }
   const BUILD = {
+    race_car: () => raceCar('#e5233d', '#ffffff'), race_car_blue: () => raceCar('#1f6fe0', '#ffd23f'), race_car_yellow: () => raceCar('#ffc81f', '#1b1b1f'),
     car: () => car({ col: '#e5484d' }),
     taxi: () => car({ col: '#ffc933', sp: (v, d) => { v.rb('#fff', d.cx, d.top + d.cabH + 12, 0, 44, 16, 24, 4); for (let i = -2; i <= 2; i++) v.rb('#2b2f3a', -56 + i * 28, 38, 41.4, 14, 6, 1, 1); } }),
     police_car: () => car({ col: '#f4f6fa', roof: '#2f5fd0', sp: (v, d) => { v.rb('#2f5fd0', 0, 40, 0, 196, 14, 82.6, 2); lightbar(v, d.top + d.cabH + 8, '#ff3b3b', '#3b82ff'); } }),

@@ -10,6 +10,9 @@ const carRide = (len, door = '#e5484d', seats = 2) => { const h = len / 2, all =
 const busSeats = (x0, step, n, y) => Array.from({ length: n }, (_, i) => ({ x: x0 - i * step, y, d: 26 }));
 
 export const RIDES = {
+  race_car: { seats: [{ x: 0, y: -66, d: 26 }], clip: [rect(-24, -96, 50, 46)], door: null, speed: 620 },
+  race_car_blue: { seats: [{ x: 0, y: -66, d: 26 }], clip: [rect(-24, -96, 50, 46)], door: null, speed: 620 },
+  race_car_yellow: { seats: [{ x: 0, y: -66, d: 26 }], clip: [rect(-24, -96, 50, 46)], door: null, speed: 620 },
   car: carRide(200), taxi: carRide(200, '#ffc933'), police_car: carRide(200, '#f4f6fa'), jeep: { ...carRide(190, '#6b8e23'), speed: 300 }, limo: { ...carRide(300, '#1f232e', 3), speed: 300 },
   pickup: { seats: [{ x: 42, y: -78, d: 26 }, { x: 16, y: -78, d: 24 }], clip: [{ p: [[0, -92], [0, -66], [66, -66], [46, -92]] }], door: { x: 0, y: -66, w: 62, h: 30, col: '#c0392b' }, speed: 320 },
   van: { seats: [{ x: 82, y: -90, d: 26 }, { x: 30, y: -90, d: 26 }, { x: -20, y: -90, d: 26 }, { x: -70, y: -90, d: 26 }], clip: [{ p: [[62, -108], [62, -72], [106, -72], [98, -108]] }, rect(-92, -104, 42, 32), rect(-42, -104, 42, 32), rect(8, -104, 42, 32)], door: { x: 10, y: -104, w: 46, h: 70, col: '#6a4be0' }, speed: 300 },

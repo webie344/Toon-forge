@@ -22,7 +22,8 @@ const PROP_SIZE = { cookie: 0.3, gingerbread_cookie: 0.35, cupcake: 0.3, apple: 
   cookie_jar: 0.4, candle: 0.4, gem: 0.35, golden_key: 0.3, crown: 0.4, lightbulb: 0.45, camera: 0.4, hammer: 0.4, bone: 0.4, kettle: 0.4, pot: 0.5, frying_pan: 0.45, potion: 0.4, magic_wand: 0.4, crystal_ball: 0.5, magic_lamp: 0.45, spellbook: 0.5, money_bag: 0.5, football: 0.5, teddy_bear: 0.6, dragon_egg: 0.6, pumpkin: 0.6 };
 const sizeOfProp = (id) => PROP_SIZE[id] || 1;
 
-const STUNTS = new Set(['kick', 'punch', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'block', 'dodge', 'backflip', 'charge', 'knockout', 'jump', 'fall', 'run', 'fly', 'dance']);
+const STUNTS = new Set(['kick', 'punch', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'block', 'dodge', 'backflip', 'charge', 'knockout', 'jump', 'fall', 'run', 'fly', 'dance', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint']);
+const SPORTS = new Set(['dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint']);
 const isStunt = (b) => !!(b.move || b.enter || b.drive || b.exit || STUNTS.has(b.action));
 
 const { abs, min, max } = Math;
@@ -231,7 +232,7 @@ export class Stage {
       this._beatNo = (this._beatNo || 0) + 1;
       if (!beat.camera && isStunt(beat)) {   // something is happening: stand back far enough to see it
         this._hook = false;
-        const big = beat.move || beat.enter || beat.drive || beat.exit;
+        const big = (beat.move || beat.enter || beat.drive || beat.exit) || SPORTS.has(beat.action);
         this.applyPlan({ ...p, size: big ? 'wide' : 'full', angle: 'eye', move: 'push_in', focus: big ? 'all' : 'both', cut: 'hard', ots: false }, beat, a); return;
       }
       if (this._hook) { this._hook = false; this.applyPlan({ ...p, size: 'close', angle: 'low', move: 'push_in', focus: 'speaker', speaker: a.id, cut: 'hard', ots: false }, beat, a); this.later(1.0, () => this.recut(a, 3)); }   // open on a face, then show the world
@@ -990,7 +991,7 @@ export class Stage {
     if (beat.drive && veh) driveTime = this.driveVeh(veh, beat.drive);
     if (beat.exit && a.ride) { await this.alight(a); veh = null; if (!beat.line && !beat.move && ACTION_INFO[action]?.move) action = 'idle'; }
     // stand still to talk/explain: a walk/run with nowhere to go becomes talk/idle
-    if (ACTION_INFO[action]?.move && !beat.move) action = beat.line ? 'talk' : 'idle';
+    if (ACTION_INFO[action]?.move && !beat.move && !['dribble', 'bounce', 'sprint'].includes(action)) action = beat.line ? 'talk' : 'idle';
 
     let moveTime = 0;
     const faceBoard = !!this.boardRect && action === 'point';
