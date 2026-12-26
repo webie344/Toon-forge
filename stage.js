@@ -425,9 +425,12 @@ export class Stage {
     const { ctx, W, H } = this, sc = this.scene, bg = sc?.background || 'studio';
     const img = this.images.get(bg);
     if (this.c3?.renderSet && !this.presenter && !sc?.art && !img && this.style === 'puppet') {
-      const z = 1 + (v.z * (v.bgz || 1) - 1) * 0.9;
+      // the ground must use exactly the same camera as the people and props standing on it (same zoom, limits and shake),
+      // otherwise it slides underneath them and they seem to fall from the sky
+      const z = v.z, sk = this._shk || [0, 0];
+      const cx = clamp(v.cx, W / (2 * z), W - W / (2 * z)) - sk[0], cy = clamp(v.cy, H / (2 * z), H - H / (2 * z)) - sk[1];
       ctx.save(); this.sky(bg);
-      const ok = this.c3.renderSet(bg, { cx: v.cx, cy: v.cy, z }, this.groundY, this.orbit * 40);
+      const ok = this.c3.renderSet(bg, { cx, cy, z }, this.groundY, this.orbit * 40);
       if (ok) ctx.drawImage(this.c3.canvas, 0, 0, W, H);
       ctx.restore(); if (ok) return;
     }

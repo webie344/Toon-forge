@@ -1,0 +1,9 @@
+TOONFORGE VERSION 23 - SETUP (do these in order)
+1. In your GitHub repo make a new file: firebase-config.js
+   Copy the contents of firebase-config.example.js into it and put your real Firebase values
+   (they are in your current app.js, or in app.js "History" if you already replaced it).
+2. Upload all the other files from this zip.
+3. Firebase console -> Firestore Database -> Rules: paste everything in firestore.rules, press Publish.
+4. Open the app, sign in, go to Settings -> Owner setup. Fill it straight away: whoever submits first is the owner.
+5. Admin page (shield icon): check your OPay/MoMo app for the money, then press Accept.
+To fix a typo later: Firebase console -> Firestore -> config -> app.

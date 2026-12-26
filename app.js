@@ -1,4 +1,6 @@
 import { MODELS, registerModels, modelKey } from './models.js';
+import { createPay } from './pay.js';
+import { SAMPLES } from './samples.js';
 /* =====================================================================
    Toonforge — idea → script → 2D cartoon (stickmen, boards, icons, your images), recorded in the browser.
 
@@ -66,6 +68,10 @@ const CONFIG = {
     ttsModel: 'canopylabs/orpheus-v1-english', // check Groq's current TTS models; change in Settings
   },
 };
+
+// your own values live in firebase-config.js, so updating the app never wipes them
+if (window.TF_FIREBASE) Object.assign(CONFIG.firebase, window.TF_FIREBASE);
+if (window.TF_CLOUDINARY?.cloudName) Object.assign(CONFIG.cloudinary, window.TF_CLOUDINARY);
 
 /* ---------------------------------------------------------------------
    Small helpers
@@ -1247,7 +1253,7 @@ try { Object.defineProperty(window, '__toonforge', { get: () => ({ stage, state 
 let stageReady = false;
 
 /* ---------- Router ---------- */
-const VIEWS = ['auth', 'studio', 'library', 'settings'];
+const VIEWS = ['auth', 'studio', 'library', 'settings', 'admin'];
 function currentRoute() {
   const r = (location.hash.replace(/^#\//, '') || 'studio').split(/[?/]/)[0];
   return VIEWS.includes(r) ? r : 'studio';
@@ -1257,6 +1263,7 @@ function route() {
   let r = currentRoute();
   if (!state.user && r !== 'auth') { location.hash = '#/auth'; return; }
   if (state.user && r === 'auth') { location.hash = '#/studio'; return; }
+  if (r === 'admin' && !pay.isAdmin()) { location.hash = '#/studio'; return; }
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== r; });
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r));
   $('#topbar').hidden = r === 'auth';
@@ -1322,6 +1329,7 @@ function initAuthUI() {
 }
 
 function onAuthChange(user) {
+  pay.onUser(user);
   state.user = user;
   state.authReady = true;
   $('#splash').classList.add('gone');
@@ -1656,10 +1664,36 @@ function showDownload(blob, script, raw) {
   if (state.videoUrl) { try { URL.revokeObjectURL(state.videoUrl); } catch { /* */ } }
   state.videoBlob = blob; state.videoUrl = URL.createObjectURL(blob);
   const ext = blob.type.includes('mp4') ? 'mp4' : 'webm', dl = $('#btnDownloadVideo');
-  dl.href = state.videoUrl; dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false;
+  state.paid = state.paid || pay.free();
+  if (state.paid) dl.href = state.videoUrl; else dl.removeAttribute('href');       // no link until it is paid for
+  dl.download = `${slug(script.title)}.${ext}`; dl.hidden = false;
   dl.lastChild.textContent = raw ? ' Download video (raw)' : ' Download video';
   dl.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-  const sh = $('#btnShareVideo'); if (sh) sh.hidden = !(navigator.canShare && ext === 'mp4' && !raw);
+  const sh = $('#btnShareVideo'); if (sh) sh.hidden = !(state.paid && navigator.canShare && ext === 'mp4' && !raw);
+}
+
+async function onDownloadClick(e) {
+  if (state.paid) return;                                // the normal link does the download
+  e.preventDefault();
+  const url = state.videoUrl;
+  if (state.paying || !url) return;
+  state.paying = true;
+  try {
+    if (!(await pay.unlock()) || state.videoUrl !== url) return;
+    state.paid = true;
+    const dl = $('#btnDownloadVideo'); dl.href = url; dl.click();
+    const j = state.cloudJob;
+    if (j) { const sh = $('#btnShareVideo'); if (sh) sh.hidden = !(navigator.canShare && j.ext === 'mp4'); if (!state.busy) await uploadVideo(j.blob, j.script, j.ext); }
+  } finally { state.paying = false; }
+}
+
+function initSamples() {
+  $('#sampleChips').innerHTML = SAMPLES.map((x, i) => `<button type="button" class="chip" data-i="${i}">${esc(x.label)}</button>`).join('');
+  $('#sampleChips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-i]'); if (!b || state.busy) return;
+    useExternalAnswer(JSON.stringify(SAMPLES[b.dataset.i].script));
+  });
+  $('#btnDownloadVideo').addEventListener('click', onDownloadClick);
 }
 
 async function produce({ record, override = null }) {
@@ -1742,7 +1776,8 @@ async function produce({ record, override = null }) {
 }
 
 async function uploadVideo(blob, script, ext) {
-  if (!state.projectId) return;
+  state.cloudJob = { blob, script, ext };
+  if (!state.paid || !state.projectId) return;          // the library copy is only made once the video is yours
   const { cloudName, uploadPreset } = state.settings;
   if (!cloudName || !uploadPreset) {
     toast('Video not saved to the cloud: add your Cloudinary details in Settings. You can still download it.', 'info', 7000);
@@ -1760,7 +1795,7 @@ async function uploadVideo(blob, script, ext) {
 
 function clearVideo() {
   if (state.videoUrl) URL.revokeObjectURL(state.videoUrl);
-  state.videoUrl = null; state.videoBlob = null;
+  state.videoUrl = null; state.videoBlob = null; state.paid = false; state.cloudJob = null;
   $('#btnDownloadVideo').hidden = true; const sh = $('#btnShareVideo'); if (sh) sh.hidden = true;
 }
 
@@ -2285,26 +2320,12 @@ async function withFormSettings(fn) {
   state.settings = { ...prev, ...readSettingsForm() };
   try { return await fn(); } finally { state.settings = prev; }
 }
-// Owner lock for the key fields. This hides them on screen; a browser-only app cannot truly secure anything.
-const LOCK_HASH = '6b9d76b837e00b992d1a72be43ff95aae3e6e8c2ce1904d115386986738a76bd';
-function showKeys(open) {
-  $$('[data-key]').forEach((el) => { el.style.display = open ? '' : 'none'; });
-  $('#keyLockForm').style.display = open ? 'none' : ''; $('#btnLock').hidden = !open;
-  $('#keyLockMsg').textContent = open ? 'Unlocked. Remember to press Save settings.' : 'Sign in to see or change the keys.';
-}
-async function unlockKeys() {
-  try {
-    const bytes = new TextEncoder().encode(`${$('#lockEmail').value.trim().toLowerCase()}\n${$('#lockPass').value}`);
-    const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
-    if (hex !== LOCK_HASH) return toast('Wrong email or password.', 'error');
-    $('#lockPass').value = ''; showKeys(true);
-  } catch { toast('Open the app over https to unlock.', 'error'); }
-}
+// The key fields exist only for the owner account (saved by the one-time owner setup).
+function showKeys(open) { $$('[data-key]').forEach((el) => { el.style.display = open ? '' : 'none'; }); }
+let wasAdmin = false;
+const pay = createPay({ backend, toast, esc, onAdmin: (on) => { showKeys(on); if (on !== wasAdmin) { wasAdmin = on; route(); } } });
 function initSettings() {
-  showKeys(false);
-  $('#btnUnlock').addEventListener('click', unlockKeys);
-  $('#btnLock').addEventListener('click', () => showKeys(false));
-  ['#lockEmail', '#lockPass'].forEach((q) => $(q).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); unlockKeys(); } }));
+  pay.init();
   $('#btnClearVoices')?.addEventListener('click', async () => { await cacheClear(); toast('Saved voices cleared.', 'ok', 2500); });
   $('#settingsForm').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -2341,7 +2362,7 @@ function initSettings() {
 
 /* ---------- Boot ---------- */
 async function boot() {
-  initAuthUI(); initComposer(); initEditorAndSeries(); initRef(); initBridge(); initLibrary(); initSettings();
+  initAuthUI(); initComposer(); initEditorAndSeries(); initRef(); initBridge(); initLibrary(); initSettings(); initSamples();
   updateCount();
   try {
     await Promise.race([

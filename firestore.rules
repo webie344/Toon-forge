@@ -1,0 +1,34 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(database)/documents/config/app)
+        && get(/databases/$(database)/documents/config/app).data.adminUid == request.auth.uid;
+    }
+    // owner setup: can be created once, by the account that becomes the owner
+    match /config/app {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.adminUid == request.auth.uid;
+      allow update: if isAdmin();
+      allow delete: if false;
+    }
+    // credits: only the owner adds them; a user can only spend exactly 50 of their own
+    match /wallets/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['credits'])
+        && request.resource.data.credits == resource.data.credits - 50
+        && request.resource.data.credits >= 0);
+    }
+    match /payments/{id} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+      allow read: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+      allow update: if isAdmin();
+    }
+    match /users/{uid}/projects/{id} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}
