@@ -124,7 +124,7 @@ function saveSettings(s) { try { localStorage.setItem(SETTINGS_KEY, JSON.stringi
 const CAST = CAST_LIST.map((c) => ({ id: c.id, name: c.name, role: c.role, group: c.group, voice: c.voice || 'austin', color: c.color || c.look.topC || '#5b6389', pitch: c.pitch || 1, rate: c.rate || 1 }));
 const CAST_MAP = new Map(CAST.map((c) => [c.id, c]));
 const castById = (id) => CAST_MAP.get(id);
-const MAX_PINNED = 6, MAX_CAST = 14, MAX_SCENE_CAST = 8;
+const MAX_PINNED = 6, MAX_CAST = 30, MAX_SCENE_CAST = 8;
 const DEFAULT_PREVIEW = ['tom', 'girl'];
 
 const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];

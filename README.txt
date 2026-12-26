@@ -187,3 +187,4 @@ v29 (Version 15): the camera stays back during riding, walking, jumping and figh
 
 v30 (Version 16): sports pack (footballers, basketball players, runners, racing drivers, ball actions, stadium, court, tracks, jungle, mountains, race cars), cast portraits, Voices choice.
 v31 (Version 17): cleaner text sent to the voice (no odd pauses/expressions), optional high-pitched storyteller voice.
+v32 (Version 18): up to 30 characters in one video.
