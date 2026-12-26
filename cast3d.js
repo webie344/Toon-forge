@@ -28,7 +28,7 @@ export class Cast3D {
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0bd, 1.3));
     const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(-420, 640, 900); this.scene.add(d);
     const r = new THREE.DirectionalLight(0xbfd6ff, 0.8); r.position.set(500, 200, -300); this.scene.add(r);
-    this.camera = new THREE.OrthographicCamera(0, W, 0, -H, -3000, 3000); this.camera.position.set(0, 0, 1000);
+    this.camera = new THREE.OrthographicCamera(0, W, 0, -H, -9000, 9000); this.camera.position.set(0, 0, 1000);
     this.puppets = new Map();
     try { this.world = createWorld(THREE); } catch (e) { console.warn('[toonforge] 3D world kit failed', e); this.world = null; }
     this.wm = new Map(); this.houses = new Map();
@@ -96,6 +96,23 @@ export class Cast3D {
     p = new this.kit.Puppet(look); p.root.visible = false; this.scene.add(p.root); this.puppets.set(key, p); return p;
   }
 
+  /** No two bodies may ever share space: whenever two overlap on screen, the nearer one is moved wholly in front of
+   *  the other. The camera is orthographic, so depth changes nothing about size or position, only who covers whom. */
+  separate(heads) {
+    const T = this.T, was = this.front || new Map(), now = new Map(), placed = [];
+    const list = heads.filter((h) => !h.seated).map((h, i) => ({ h, i, box: new T.Box3().setFromObject(h.p.root) }));
+    // a pair that was already overlapping keeps its order, so nobody pops from behind to in front halfway past
+    list.sort((a, b) => { const k = was.get(a.h.key + '>' + b.h.key); if (k) return 1; if (was.get(b.h.key + '>' + a.h.key)) return -1; return a.h.z - b.h.z || a.i - b.i; });
+    for (const it of list) {
+      let shift = 0; const under = [];
+      for (const o of placed) if (it.box.min.x < o.box.max.x && it.box.max.x > o.box.min.x) { under.push(o); shift = Math.max(shift, o.box.max.z + 8 - it.box.min.z); }
+      for (const o of under) now.set(it.h.key + '>' + o.h.key, true);
+      if (shift > 0) { it.h.p.root.position.z += shift; it.box.min.z += shift; it.box.max.z += shift; it.h.p.root.updateMatrixWorld(true); }
+      placed.push(it);
+    }
+    this.front = now;
+  }
+
   /** items: [{id, x, y, scale, flip, action, t, mouth, emotion, energy, gaze, aim, held, hat, facing, z}] ; cam {cx,cy,z} */
   beginFrame() { this.frame = (this.frame || 0) + 1; }
   /** pass=true: another render in the same frame (depth-of-field layers) - does not advance the frame counter */
@@ -116,8 +133,9 @@ export class Cast3D {
       const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, seat: it.seat, seatK: it.seatK, front, motion: it.motion, viseme: it.viseme, listen: it.emotion === 'listen' });
       p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
       p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
-      heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip });
+      heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip, z: p.root.position.z, seated: !!it.seat, key: it.id + (it.slot || '') });
     });
+    this.separate(heads);
     this.renderer.render(this.scene, c);
     const JN = ['hips', 'neck', 'head', 'uaL', 'uaR', 'faL', 'faR', 'hL', 'hR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR'];
     return heads.map(({ id, slot, pose, p, flip }) => {

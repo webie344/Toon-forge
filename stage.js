@@ -920,6 +920,21 @@ export class Stage {
       }
       a.z = (a.z || 0) + (zt - (a.z || 0)) * k;
     }
+    this.keepApart(here, dt);
+  }
+
+  /** people standing still never end up inside each other: they ease apart to at least shoulder width */
+  keepApart(here, dt) {
+    if (this.presenter || !this.range) return;
+    const [lo, hi] = this.range, still = here.filter((a) => !a.move && !a.ride && !a.stair).sort((a, b) => a.x - b.x || (a.id > b.id ? 1 : -1));
+    if (still.length < 2) return;
+    const gap = Math.min(105 * this.charScale, (hi - lo + 80) / (still.length - 1)), want = still.map((a) => a.x);
+    for (let pass = 0; pass < 4; pass++) for (let i = 1; i < want.length; i++) {
+      const d = want[i] - want[i - 1]; if (d >= gap || (still[i].floor || 0) !== (still[i - 1].floor || 0)) continue;
+      want[i - 1] = Math.max(lo - 40, want[i - 1] - (gap - d) / 2); want[i] = Math.min(hi + 40, want[i - 1] + gap);
+    }
+    const k = 1 - Math.exp(-dt * 6);
+    still.forEach((a, i) => { a.x += (want[i] - a.x) * k; });
   }
 
   mouthOf(a) { if (!a.speaking) return null; return a.fakeMouth ? 0.28 + 0.55 * Math.abs(Math.sin(this.time * 11 + (a.id.length || 0))) : this.level; }

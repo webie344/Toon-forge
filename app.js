@@ -616,9 +616,19 @@ const VOICE_LIST = ['autumn', 'diana', 'hannah', 'austin', 'daniel', 'troy'];
 const voiceFor = (id) => (VOICE_LIST.includes(state.voices[id]) ? state.voices[id] : castById(id)?.voice || 'austin');
 const musicGain = () => 0.08 + state.musicVol * 0.45;
 const EMO_TAG = { excited: 'excited', cheerful: 'cheerful', calm: 'warm', sad: 'sad', angry: 'angry', worried: 'nervous', surprised: 'dramatic gasp', smug: 'smug', curious: 'curious', sarcastic: 'sarcastic', deadpan: 'deadpan', whisper: 'whisper', dramatic: 'dramatic', proud: 'confident', laugh: 'giggling' };
+/** years are read the way people say them: 1518 = "fifteen eighteen", not "one thousand five hundred and eighteen" */
+const ONES = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const two = (n) => (n < 20 ? ONES[n] : TENS[n / 10 | 0] + (n % 10 ? '-' + ONES[n % 10] : ''));
+function sayYear(y) {
+  const a = y / 100 | 0, b = y % 100;
+  if (y >= 2000 && y <= 2009) return 'two thousand' + (b ? ' and ' + ONES[b] : '');
+  return two(a) + ' ' + (b === 0 ? 'hundred' : b < 10 ? 'oh ' + ONES[b] : two(b));
+}
+const sayYears = (t) => t.replace(/\b(in|since|by|year|of|from|until|till|before|after|to|back in|the summer of|January|February|March|April|May|June|July|August|September|October|November|December)(,?\s+)(1[0-9]{3}|20[0-9]{2})\b(?![,.]\d)/gi, (m, w, gap, y) => w + gap + sayYear(+y));
 /** what the voice actually reads. Subtitles keep the original; this removes the things that make voices stall or act strangely. */
 function speakable(line) {
-  return String(line)
+  return sayYears(String(line))
     .replace(/[\p{Extended_Pictographic}\uFE0F*_~"“”()\[\]]/gu, '')
     .replace(/\s*(\.{2,}|…)\s*/g, ' ').replace(/\s*(—|–|\s-\s)\s*/g, ', ')                 // "..." and dashes = long, odd pauses
     .replace(/([aeiou])\1{2,}(?=[aeiou])/gi, '$1').replace(/([a-z])\1{2,}/gi, '$1$1')      // GOOOOAL, VROOOOM
