@@ -1,3 +1,4 @@
+import { MODELS, registerModels, modelKey } from './models.js';
 /* =====================================================================
    Toonforge — idea → script → 2D cartoon (stickmen, boards, icons, your images), recorded in the browser.
 
@@ -132,6 +133,7 @@ const CAMERAS = ['wide', 'medium', 'close'];
 const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
+  eat: 'eats or drinks the held item', show: 'holds the held item up for everyone to see', give: 'hands the held item to "target"',
   dribble: 'runs with a football at the feet (add move)', shoot: 'shoots the football at goal', header: 'jumps and heads the football', keeper: 'goalkeeper dive and save', celebrate: 'goal celebration', bounce: 'dribbles a basketball (add move)', hoop: 'basketball jump shot', dunk: 'slam dunk', sprint: 'sprints at full speed (add move)',
   stance: 'fighting stance, ready', uppercut: 'rising uppercut (target close)', jumpkick: 'flying jump kick', spinkick: 'spinning kick', slash: 'sword or katana slash', stab: 'spear or sword thrust', throw: 'throws a shuriken', block: 'blocks an attack', dodge: 'leans back to dodge', backflip: 'backflip', powerup: 'shakes while gathering power', charge: 'runs in attacking', knockout: "knocked out cold (that character's last beat)", kneel: 'kneels respectfully', salute: 'salutes', guard: 'stands at attention', 
   sit: 'sits on the floor', game: 'sits playing a video game with a controller (living room!)', sleep: 'sits dozing, eyes closed', cheer: 'jumps with both arms up', scared: 'shakes in fright', fly: 'floats and flaps (dragons, fairies, reindeer)', bow: 'bows politely', think: 'hand on chin', cry: 'sobs into hands', facepalm: 'hand on face', dab: 'victory dab', sneak: 'creeps along quietly',
@@ -244,7 +246,7 @@ Return ONLY a JSON object, no markdown, in exactly this shape:
       "props": [ { "object": "an object id", "at": "position", "to": "optional position", "scale": 1 } ],
       "cards": [],
       "beats": [
-        { "character": "cast id", "action": "an action", "line": "dialogue or narration or empty", "vo": true, "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional shot: establishing|wide|full|two|medium|mcu|close|ecu|ots", "angle": "optional: eye|low|high|dutch", "cam_move": "optional: static|push_in|pull_out|pan_left|pan_right|crane_up|track|handheld|dolly_zoom|orbit", "focus": "optional: speaker|listener|both", "pause": 0, "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null }
+        { "character": "cast id", "action": "an action", "line": "dialogue or narration or empty", "vo": true, "emotion": "an emotion or empty", "move": "a move or null", "target": "cast id or empty", "camera": "optional shot: establishing|wide|full|two|medium|mcu|close|ecu|ots", "angle": "optional: eye|low|high|dutch", "cam_move": "optional: static|push_in|pull_out|pan_left|pan_right|crane_up|track|handheld|dolly_zoom|orbit", "focus": "optional: speaker|listener|both", "pause": 0, "sfx": "optional sound or empty", "card": false, "duration": 1.5, "reaction": null, "fx": null, "motion": null, "prop": "optional held item this character has from now on, or none" }
       ]
     }
   ]
@@ -297,13 +299,22 @@ RULES
 - Fights are cartoonish and non-graphic: first a beat with action "run", move "toward", target; then "punch" or "kick" with the victim reacting {"character":"id","action":"hit"}. "fall" only as a character's last beat.
 - "duration" (1-4 s) only matters for beats with no dialogue.
 - Output valid JSON only.`;
+  const builder = !opts.custom ? '' : `
+
+BUILD YOUR OWN 3D THINGS AND MOVES (use this whenever the story needs something that is not in the lists; do not settle for a wrong object):
+- Top-level "models": up to 14. {"id":"trumpet","kind":"held|prop|building","parts":[{"shape":"box|ball|cylinder|cone|ring|dome","size":[width,height,depth],"at":[x,y,z],"rot":[x,y,z],"color":"#hex"}]}
+- Units: a standing person is about 100 tall. x is right, y is up, z is toward the camera. "at" is the CENTRE of the part, "rot" is in degrees. A cylinder and cone stand upright (height on y); a ring faces the camera.
+- "held": 8-50 units, with the hand grip at [0,0,0]. Use its id in a beat's "prop".
+- "prop" and "building": the bottom is at y=0. A prop is 20-150 tall, a building 150-320 tall and at most 320 wide. Put its id in a scene's "props" as "object", for example {"object":"candy_tower","at":"far_left","scale":1}.
+- Use 8-40 parts so it is recognisable: add the details (windows, doors, roof, buttons, stripes) slightly in front (larger z) of the surface they sit on. At most 70 parts.
+- Top-level "actions": up to 12 new moves. {"id":"moonwalk","loop":true,"keys":[{"t":0,"pose":{...}},{"t":0.4,"pose":{...}}]} with 2-8 keys, using the pose fields from CHOREOGRAPHY. Then write "action":"moonwalk" on a beat. Add "move" if the character should travel.`;
   const customArt = !opts.custom ? '' : `
 
 CUSTOM ART (you may draw your own scenery; this is what makes scenes look unique and close to a reference picture):
 - scene "art": a full-frame SVG string that REPLACES the backdrop. viewBox="0 0 1280 720", draw with shapes, paths and gradients. The ground line is at about y=570 (characters stand there), so keep the sky/walls above it and the floor/road/grass below it. No <script>, no external images or fonts, no <text>, at most 40 KB.
 - scene "sprites": up to 8 extra drawn objects: {"svg":"<svg viewBox=\"0 0 200 100\" ...>...</svg>","x":0.5,"y":0.82,"w":0.2,"to":{"x":0.2,"y":0.82},"dur":4,"delay":0.3,"bob":0,"spin":0,"flip":false,"front":false}. x and y are fractions of the screen and the bottom-centre of the sprite sits there (y 0.8 is the ground), w is its width as a fraction of the screen width, "to" makes it travel (a truck driving across), "bob" wobbles it in px, "spin" rotates it in degrees per second (wheels, fans), "front" draws it in front of the characters. At most 20 KB each.
 - Use catalogue "props" for ordinary things and custom art/sprites for anything specific (a particular truck, a logo sign, a unique place). Keep the style flat and bold.`;
-  return out + customArt + refBlock(ref);
+  return out + builder + customArt + refBlock(ref);
 }
 
 function normCards(arr, imageIds) {
@@ -365,6 +376,9 @@ function applyTalk(script) {
 const TALK_NOTE = { narrator: '\nVOICES: NARRATOR ONLY. Every line is narration with "vo": true. No character shouts or dialogue. The characters act out what the narrator says.', talk: '\nVOICES: CONVERSATION. There is NO narrator: never use "vo". Every line is spoken by the on-screen "character" to another one ("target"), like a real cartoon: short back-and-forth replies, questions, comebacks, interruptions and reactions. This overrides the narrator rules below.' };
 function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
   applyTalk(raw);   // the "Voices" choice
+  const made = registerModels(raw?.models), modelId = (v) => made.ids[modelKey(v)] || '';
+  const newActions = {};
+  (Array.isArray(raw?.actions) ? raw.actions : []).slice(0, 12).forEach((d) => { const k = modelKey(d?.id || d?.name), mo = k && cleanMotion({ keys: d.keys, loop: d.loop !== false }); if (mo) newActions[k] = mo; });
   const idMap = {}, characters = [];
   (Array.isArray(raw?.characters) ? raw.characters : []).slice(0, 6).forEach((d) => {
     const e = registerCharacter(d); if (!e) return;
@@ -405,7 +419,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       if (move && ATTACKS.includes(action)) move = null;
       if (move && !ACTION_INFO[action].move) action = 'walk';
       // speaking: stand and talk, never punch/jump/fall while speaking
-      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint'].includes(action)) action = 'talk';   // narrated beats keep their action
+      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint', 'eat', 'show', 'give'].includes(action)) action = 'talk';   // narrated beats keep their action
       if (line && !move && ['idle', 'walk', 'run'].includes(action)) action = 'talk';
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
@@ -418,7 +432,9 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       const sfx = SFX_NAMES.includes(String(b?.sfx || '').toLowerCase()) ? String(b.sfx).toLowerCase() : '';
       const em = String(b?.emotion || '').toLowerCase(), emotion = EMOTIONS.includes(em) ? em : '';
       const fx = normFx(b?.fx);
-      const motion = cleanMotion(b?.motion);
+      const made_up = newActions[modelKey(b?.action)], motion = cleanMotion(b?.motion) || made_up || null;
+      const pr = String(b?.prop || '').toLowerCase(), prop = pr === 'none' || HELD3D.includes(pr) ? pr : modelId(pr);
+      if (made_up) action = move ? 'walk' : 'idle';
       let duration = clamp(Number(b?.duration) || 1.6, 0.8, fx ? 6 : 5);
       if (motion && !line) duration = clamp(Math.max(duration, motion.keys.at(-1).t + motion.keys.at(-1).hold + 0.4), 0.8, 8);
       let reaction = null;
@@ -426,7 +442,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall' || ra === 'knockout')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(b?.vo && line ? { vo: true } : {}) };
+      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(prop ? { prop } : {}), ...(made_up || b?.stunt ? { stunt: true } : {}), ...(b?.vo && line ? { vo: true } : {}) };
     });
 
     // attackers step up to their target first
@@ -469,8 +485,9 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const propPos = (v, d) => (PROP_POS.includes(String(v)) ? String(v) : d);
     const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 8).map((p) => {
       const obj = String(p?.object || p?.icon || '').toLowerCase().replace(/[\s-]+/g, '_');
-      if (OBJECT_IDS.includes(obj)) {
-        const q = { object: obj, at: propPos(p?.at, 'far_right'), scale: clamp(Number(p?.scale) || 1, 0.5, 2.2) };
+      const custom = modelId(obj);
+      if (custom || OBJECT_IDS.includes(obj)) {
+        const q = { object: custom || obj, at: propPos(p?.at, 'far_right'), scale: clamp(Number(p?.scale) || 1, 0.5, 2.2) };
         if (p?.to && PROP_POS.includes(String(p.to)) && p.to !== q.at) q.to = String(p.to);
         if (p?.park || RIDE_IDS.includes(obj) && p?.park !== false && p?.enter) q.park = true;
         if (p?.flip) q.flip = true;
@@ -503,7 +520,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     if (hat || held) outfits[id] = { hat, held };
   });
   return {
-    characters, talk: talkMode(), style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet', narrator: cid(raw?.narrator) || cast[0],
+    characters, models: made.list, talk: talkMode(), style: STYLE_NAMES.includes(raw?.style) ? raw.style : 'puppet', narrator: cid(raw?.narrator) || cast[0],
     title: String(raw?.title || 'Untitled Toon').slice(0, 80),
     logline: String(raw?.logline || idea).slice(0, 300),
     master_prompt: String(raw?.master_prompt || '').slice(0, 1600),
@@ -1064,7 +1081,7 @@ async function prepareVoices(script, onProgress, note = () => {}) {
     }
   };
   let overflow = [];
-  if (provider === 'kokoro') { if (pending.length) note('Making voices on your device…'); await doFree(pending); pending = []; }
+  if (provider === 'kokoro' || (provider === 'groq' && !hasGroqAccess())) { if (pending.length) note('Making voices on your device…'); await doFree(pending); pending = []; }
   else if (useGroq && pending.length) {
     const limit = Number(S.ttsDailyLimit) || 100, left = Math.max(0, limit - quotaUsed());
     if (pending.length > left) { note(S.ttsFallback !== false ? `Groq has about ${left} voice request${left === 1 ? '' : 's'} left today. The other ${pending.length - left} lines will use the free built-in voice.` : `Groq has about ${left} voice request${left === 1 ? '' : 's'} left today but this video needs ${pending.length}.`); }
@@ -1655,6 +1672,7 @@ async function produce({ record, override = null }) {
   let recorder = null;
   try {
     const script = override || await ensureScript();
+    registerModels(script?.models);
     if (!script) return;
     applyFormat();
     stage.endCfg = state.endCard ? { platform: FORMATS[state.format]?.platform || 'youtube', handle: state.endHandle } : null;
@@ -2130,19 +2148,49 @@ function initRef() {
 /* ---------------------------------------------------------------------
    Bridge: send the job to Claude / ChatGPT, bring the answer back
    --------------------------------------------------------------------- */
+// Ingredients mixed into every brief, so two people with the same idea do not get the same video.
+const MIX = {
+  opening: ['mid-disaster, someone already running', 'a close-up of an object that should not exist', 'a character shouting a rule at the whole town', 'the ending first, then "transition":"rewind"', 'a calm everyday moment broken in the first second'],
+  twist: ['the villain was following the rule to protect someone', 'the narrator caused the whole problem', 'the rule was a misunderstanding that began with one small object', 'the smallest side character was in charge all along', 'winning turns out to be the worst punishment', 'the planted prop solves everything, then creates a new problem'],
+  runner: ['a side character who keeps eating at the worst moment', 'someone who is always asleep until the very end', 'an object that keeps coming back', 'a person who repeats one short phrase', 'someone who copies everything the hero does'],
+  place: ['market', 'farm', 'city', 'forest', 'mountains', 'jungle', 'desert', 'snow', 'palace', 'classroom', 'kitchen', 'dancestage'],
+};
+const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
+
 function externalPrompt() {
   const idea = $('#idea').value.trim() || '(nothing typed: invent a fun, original story)';
+  const touch = ($('#brTouch')?.value || '').trim().slice(0, 200);
   const images = state.images.map((i) => ({ id: i.id, label: i.label.trim() || i.id }));
   const ref = state.ref ? { ...state.ref, mode: state.refMode } : null;
-  const sys = buildSystemPrompt(state.cast, state.genre, state.length, images, state.voiceEnergy, ref, { custom: true });
-  const craft = `YOU ARE THE SCREENWRITER AND DIRECTOR. Toonforge is only the animator: it will play exactly what you write, so the quality is up to you. Write like a top animation studio (Pixar, DC Animation, Cartoon Network):
-- Open cold on the most gripping moment (no title or introduction). A real story: a character who WANTS something, an obstacle, escalating trouble, a surprising twist, a satisfying ending or a killer punchline. No generic "friends meet and learn a lesson".
-- Specific, funny, human dialogue with subtext. Characters have different voices and attitudes. Never explain the joke. Short lines.
-- Cast with purpose: pick characters from the catalogue whose look and personality fit their role (a grumpy old man should not be a cheerful kid). Give each a clear want and a flaw.
-- Scenes that move the story and vary the place. Every beat shows something: a reaction, a prop, a mistake, a fall.
-- Characters stand still to talk. Use "move" only when someone really travels. Use pauses, listener reactions, and director fields (camera, angle, cam_move, focus, pause, look, transition) with intent.
-- Use ONLY ids from the lists below for cast, backgrounds, actions and objects; anything else is thrown away.
+  const sys = buildSystemPrompt(state.cast, state.genre, state.length, images, state.voiceEnergy, ref, { custom: true }) + (TALK_NOTE[talkMode()] || '');
+  const explain = state.genre === 'explainer' || state.genre === 'promo';
+  const recipe = explain || ref ? '' : `
+STORY RECIPE (the user gives only a small idea; you turn it into a full story like this):
+1. Turn the idea into ONE impossible but simple rule ("In this town, ..."). Say it in the first line, at most 10 words, while we SEE it happen.
+2. A narrator who is in the story tells it in the first person ("vo": true). Other characters only shout 1-6 words.
+3. Escalate three times, each attempt bigger and sillier. Then everyone gets involved and it fails.
+4. Plant one prop or detail in scene 1 that solves the ending. The last line must lead back into the first line so a replay feels natural.
+5. 28 to 40 beats. Every line is 4-14 plain spoken words. No morals.
 
+ACTING AND PROPS (this is what stops it looking stiff):
+- EVERY beat has a visible action and an "emotion". Never two "talk" or "idle" beats in a row. Use at least 12 different actions.
+- Put props in hands with the beat field "prop", then use them: "show", "eat" (also drinking), "give" (needs "target"), "throw". "prop":"none" empties the hand. At least one prop in every scene.
+- After each surprise, give the next beat to a different character reacting ("surprised", "facepalm", "laugh", "scared", "cry") with "camera":"close".
+- "walk", "run", "sneak", "dribble", "sprint" and "bounce" need "move". "fall" and "knockout" only as that character's last beat in the scene.
+- At most 5 named characters on screen in one scene; extras make the crowd.
+
+FRESHNESS (use these unless they clash with the idea):
+- Open with: ${pickOne(MIX.opening)}.
+- Twist: ${pickOne(MIX.twist)}.
+- Running joke: ${pickOne(MIX.runner)}.
+- One of the places: ${pickOne(MIX.place)}.
+${touch ? `- Personal touch from the user, make it matter in the story: ${touch}\n` : ''}`;
+  const craft = `YOU ARE THE SCREENWRITER AND DIRECTOR. Toonforge is only the animator: it plays exactly what you write, so the quality is up to you.
+- Specific, funny, human dialogue. Characters have different attitudes. Never explain the joke.
+- Cast with purpose from the catalogue, and give each person a clear want.
+- Use ids from the lists below for cast, backgrounds, actions, held items and objects. When something is missing, BUILD it with "models" or "actions" (see BUILD YOUR OWN). Any other unknown id is thrown away.
+- Put the whole script in ONE code block so the user can copy it with one tap. No text before or after it.
+${recipe}
 `;
   return `${craft}${sys}
 
@@ -2177,7 +2225,7 @@ function extractJson(text) {
   return null;
 }
 async function adoptScript(script, idea) {
-  state.script = script; state.scriptKey = scriptKeyNow(); state.projectId = null; state.seriesId = null; state.part = 1;
+  registerModels(script.models); state.script = script; state.scriptKey = scriptKeyNow(); state.projectId = null; state.seriesId = null; state.part = 1;
   renderVoices(); renderOutput(); stage?.setCast?.(castFor(script));
   try {
     state.projectId = await backend.createProject({
@@ -2237,7 +2285,26 @@ async function withFormSettings(fn) {
   state.settings = { ...prev, ...readSettingsForm() };
   try { return await fn(); } finally { state.settings = prev; }
 }
+// Owner lock for the key fields. This hides them on screen; a browser-only app cannot truly secure anything.
+const LOCK_HASH = '6b9d76b837e00b992d1a72be43ff95aae3e6e8c2ce1904d115386986738a76bd';
+function showKeys(open) {
+  $$('[data-key]').forEach((el) => { el.style.display = open ? '' : 'none'; });
+  $('#keyLockForm').style.display = open ? 'none' : ''; $('#btnLock').hidden = !open;
+  $('#keyLockMsg').textContent = open ? 'Unlocked. Remember to press Save settings.' : 'Sign in to see or change the keys.';
+}
+async function unlockKeys() {
+  try {
+    const bytes = new TextEncoder().encode(`${$('#lockEmail').value.trim().toLowerCase()}\n${$('#lockPass').value}`);
+    const hex = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map((b) => b.toString(16).padStart(2, '0')).join('');
+    if (hex !== LOCK_HASH) return toast('Wrong email or password.', 'error');
+    $('#lockPass').value = ''; showKeys(true);
+  } catch { toast('Open the app over https to unlock.', 'error'); }
+}
 function initSettings() {
+  showKeys(false);
+  $('#btnUnlock').addEventListener('click', unlockKeys);
+  $('#btnLock').addEventListener('click', () => showKeys(false));
+  ['#lockEmail', '#lockPass'].forEach((q) => $(q).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); unlockKeys(); } }));
   $('#btnClearVoices')?.addEventListener('click', async () => { await cacheClear(); toast('Saved voices cleared.', 'ok', 2500); });
   $('#settingsForm').addEventListener('submit', (e) => {
     e.preventDefault();

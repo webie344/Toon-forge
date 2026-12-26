@@ -115,6 +115,7 @@
             <li>Press <b>Copy brief</b>, open Claude, paste, and send.</li>
             <li>Copy Claude's answer and paste it in the box below, then press <b>Use this script</b>.</li>
           </ol>
+          <input id="brTouch" class="cast-search" maxlength="200" style="width:100%;box-sizing:border-box" placeholder="Optional personal touch: your town, food, a name, a catchphrase" aria-label="Personal touch">
           <div class="actions" style="flex-wrap:wrap;gap:6px;margin-bottom:8px">
             <button type="button" class="btn primary" id="brCopy">Copy brief for Claude</button>
             <a class="btn soft" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Open Claude</a>
@@ -288,7 +289,7 @@
                     <button class="btn soft" id="btnShareVideo" type="button" hidden>Share…</button>
         </div>
         <a class="btn primary wide" id="btnDownloadVideo" hidden download style="display:flex;justify-content:center;margin:10px 0"><svg width="18" height="18"><use href="#i-download"/></svg> Download video</a>
-        <p class="hint" style="text-align:center">The download button appears here after <b>Create video</b> finishes. Version 19.</p>
+        <p class="hint" style="text-align:center">The download button appears here after <b>Create video</b> finishes. Version 21.</p>
 
         <p class="voice-status" id="voiceStatus" hidden></p>
 
@@ -354,12 +355,22 @@
     </div>
 
     <form class="panel settings-form" id="settingsForm" autocomplete="off">
-      <h2>Groq (AI)</h2>
-      <label class="field"><span>Groq API key</span><input id="setGroqKey" type="password" placeholder="gsk_…" autocomplete="off"></label>
-      <label class="field"><span>Proxy URL <em class="muted">(optional)</em></span><input id="setGroqBase" type="url" placeholder="https://toonforge-proxy.your-name.workers.dev" autocomplete="off"></label>
-      <p class="hint">Leave empty to talk to Groq directly. If voices fail with a "network or CORS" message, deploy <code>worker.js</code> (steps are at the top of that file) and paste its address here. The key then stays on the server.</p>
+      <div id="keyLock" style="border:2px solid var(--accent,#7c5cff);border-radius:14px;padding:12px;margin-bottom:12px">
+        <b>&#128274; API keys (owner only)</b>
+        <p class="hint" id="keyLockMsg">Sign in to see or change the keys.</p>
+        <div id="keyLockForm">
+          <label class="field"><span>Email</span><input id="lockEmail" type="email" autocomplete="off"></label>
+          <label class="field"><span>Password</span><input id="lockPass" type="password" autocomplete="off"></label>
+          <button type="button" class="btn soft" id="btnUnlock">Unlock</button>
+        </div>
+        <button type="button" class="btn ghost" id="btnLock" hidden>Lock again</button>
+      </div>
+      <h2 data-key>Groq (AI)</h2>
+      <label data-key class="field"><span>Groq API key</span><input id="setGroqKey" type="password" placeholder="gsk_…" autocomplete="off"></label>
+      <label data-key class="field"><span>Proxy URL <em class="muted">(optional)</em></span><input id="setGroqBase" type="url" placeholder="https://toonforge-proxy.your-name.workers.dev" autocomplete="off"></label>
+      <p data-key class="hint">Leave empty to talk to Groq directly. If voices fail with a "network or CORS" message, deploy <code>worker.js</code> (steps are at the top of that file) and paste its address here. The key then stays on the server.</p>
       <div class="two">
-        <label class="field"><span>Script model</span><input id="setChatModel" type="text"></label>
+        <label data-key class="field"><span>Script model</span><input id="setChatModel" type="text"></label>
         <label class="field">
           <span>Voices</span>
           <select id="setTtsProvider">
@@ -375,22 +386,22 @@
         <div class="field"><span>Used today on this device</span><div style="padding:10px 0"><b id="ttsUsed">0</b> <button type="button" class="linkbtn" id="btnClearVoices">Clear saved voices</button></div></div>
       </div>
       <p class="hint">Every voice line is saved on this device the first time it is made, so previewing or re-recording the same video costs nothing. The free built-in voice downloads about 90 MB the first time, then works offline.</p>
-      <label class="field"><span>Groq TTS model</span><input id="setTtsModel" type="text"></label>
-      <p class="hint">Your Groq key lives in the browser, so anyone using this device can read it. Fine for building and testing. Before public launch, move the Groq calls behind a small serverless function.</p>
+      <label data-key class="field"><span>Groq TTS model</span><input id="setTtsModel" type="text"></label>
+      <p data-key class="hint">Your Groq key lives in the browser, so anyone using this device can read it. Fine for building and testing. Before public launch, move the Groq calls behind a small serverless function.</p>
 
-      <h2>ElevenLabs voices <em class="muted">(optional)</em></h2>
-      <label class="field"><span>ElevenLabs API key</span><input id="setElevenKey" type="password" placeholder="Leave empty to use the usual voices" autocomplete="off"></label>
-      <p class="hint">More expressive voices from your own ElevenLabs account. The key is saved on this device only. Each new line uses your ElevenLabs credits; check your plan allows the way you use the videos.</p>
+      <h2 data-key>ElevenLabs voices <em class="muted">(optional)</em></h2>
+      <label data-key class="field"><span>ElevenLabs API key</span><input id="setElevenKey" type="password" placeholder="Leave empty to use the usual voices" autocomplete="off"></label>
+      <p data-key class="hint">More expressive voices from your own ElevenLabs account. The key is saved on this device only. Each new line uses your ElevenLabs credits; check your plan allows the way you use the videos.</p>
 
-      <h2>Cloudinary (video storage)</h2>
-      <div class="two">
+      <h2 data-key>Cloudinary (video storage)</h2>
+      <div data-key class="two">
         <label class="field"><span>Cloud name</span><input id="setCloudName" type="text"></label>
         <label class="field"><span>Unsigned upload preset</span><input id="setUploadPreset" type="text"></label>
       </div>
 
       <div class="actions left">
         <button class="btn primary" type="submit">Save settings</button>
-        <button class="btn ghost" type="button" id="btnTestGroq">Test Groq key</button>
+        <button class="btn ghost" type="button" id="btnTestGroq" data-key>Test Groq key</button>
         <button class="btn ghost" type="button" id="btnTestVoice">Test voice</button>
       </div>
       <p class="hint" id="voiceTestResult" aria-live="polite"></p>
@@ -414,7 +425,7 @@
 <script>
 // Auto-update: when version.txt differs from this page's version, re-download every file past the cache and reload once.
 (async () => {
-  const mine = '19', files = ['./', 'index.html', 'anatomy.js', 'app.js', 'board.js', 'cards.js', 'cast.js', 'cast3d.js', 'thumbs.js', 'choreo.js', 'cinema.js', 'custom.js', 'formats.js', 'fx.js', 'house.js', 'icons.js', 'mp4fix.js', 'music.js', 'objects.js', 'places.js', 'puppet3d.js', 'ref.js', 'rig.js', 'set3d.js', 'sfxpack.js', 'stage.js', 'style.css', 'styles.js', 'vehicles.js', 'worlds.js', 'videoprompt.js', 'voices.js', 'world3d.js'];
+  const mine = '21', files = ['./', 'index.html', 'anatomy.js', 'app.js', 'board.js', 'cards.js', 'cast.js', 'cast3d.js', 'thumbs.js', 'models.js', 'choreo.js', 'cinema.js', 'custom.js', 'formats.js', 'fx.js', 'house.js', 'icons.js', 'mp4fix.js', 'music.js', 'objects.js', 'places.js', 'puppet3d.js', 'ref.js', 'rig.js', 'set3d.js', 'sfxpack.js', 'stage.js', 'style.css', 'styles.js', 'vehicles.js', 'worlds.js', 'videoprompt.js', 'voices.js', 'world3d.js'];
   try {
     const latest = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
     if (!/^\d+$/.test(latest) || latest === mine || sessionStorage.getItem('tf.updated') === latest) return;

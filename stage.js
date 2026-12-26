@@ -1,3 +1,4 @@
+import { MODELS } from './models.js';
 /* Toonforge 2D stage: plays a script on a canvas. The same canvas is displayed AND recorded. */
 import { FORMATS, drawEndCard, END_DURATION } from './formats.js';
 import { SFX_AFTER } from './music.js';
@@ -24,7 +25,7 @@ const sizeOfProp = (id) => PROP_SIZE[id] || 1;
 
 const STUNTS = new Set(['kick', 'punch', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'block', 'dodge', 'backflip', 'charge', 'knockout', 'jump', 'fall', 'run', 'fly', 'dance', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint']);
 const SPORTS = new Set(['dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint']);
-const isStunt = (b) => !!(b.move || b.enter || b.drive || b.exit || STUNTS.has(b.action));
+const isStunt = (b) => !!(b.stunt || b.move || b.enter || b.drive || b.exit || STUNTS.has(b.action));
 
 const { abs, min, max } = Math;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -95,7 +96,7 @@ export class Stage {
     this.actors.clear();
     cast.forEach((c) => {
       const ch = CHARACTERS.find((k) => k.id === c.id); if (!ch) return;
-      this.actors.set(c.id, { id: c.id, ch, present: true, x: 0, y: this.groundY, flip: false, action: 'idle', t0: 0, hat: c.hat || null, held: c.held || null, move: null, speaking: false, emotion: null });
+      this.actors.set(c.id, { id: c.id, ch, present: true, x: 0, y: this.groundY, flip: false, action: 'idle', t0: 0, hat: c.hat || null, held: c.held || null, held0: c.held || null, move: null, speaking: false, emotion: null });
     });
     this.setupScene(this.scene);
   }
@@ -126,7 +127,7 @@ export class Stage {
     const boardLeft = this.boardRect && this.boardRect.x < W / 2;
     const fr = this.presenter ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1))) : n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
     const DZ = [0, -0.2, 0.12, -0.32, 0.22, -0.1, 0.05, -0.25];
-    list.forEach((a, i) => { a.z = a.zb = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; this.setAction(a, 'idle'); });
+    list.forEach((a, i) => { a.z = a.zb = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; a.held = a.held0; this.setAction(a, 'idle'); });
     this.houseGeo = null; this._lf = null; this._focusIds = null; this._zs = new Map();
     for (const a of this.actors.values()) { a.floor = 0; a.fy = 0; a.stair = null; }
     const hz = !this.presenter && !this.board ? normHouse(sc.house) : null;
@@ -163,6 +164,7 @@ export class Stage {
     if (this.scene) this.plan = this.cine.on && !this.presenter && !this.board ? planScene(this.scene) : null;
   }
 
+  heldOf(a) { return a.held === 'none' ? null : a.held || CAST_BY_ID.get(a.id)?.held || null; }
   setAction(a, action) { a.action = action; a.t0 = this.time; a.motion = null; }
   nearestOther(a) {
     let best = null, d = Infinity;
@@ -569,7 +571,7 @@ export class Stage {
   }
 
   itemFor(a, q, i, yawO) {
-    return { id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: a.held || CAST_BY_ID.get(a.id)?.held || null, hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO ?? 0.8, z: this.zFor(a, (a.z || 0) * 25 + i * 0.1) };
+    return { id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: this.heldOf(a), hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO ?? 0.8, z: this.zFor(a, (a.z || 0) * 25 + i * 0.1) };
   }
 
   /* ================= vehicles people can get into ================= */
@@ -782,12 +784,13 @@ export class Stage {
     for (const p of this.props || []) {
       if (!p.object || p._veh || this.isSkyProp(p)) continue;
       const { q, moving, dir } = this.propState(p), lift = p.lift || 0, front = this.propFront(p);
-      out.push({ k: 'prop', id: p.object, x: q.x, y: q.y + 4, z: this.propDepth(p) * 100 - 50 + (front ? 90 : 0), scale: 1.5 * (p.scale || 1) * q.s * sizeOfProp(p.object), dir, yaw: 0.3, lift, t: this.time, moving, half: (objectInfo(p.object)?.w || 100) / 2, shadow: lift < 30 });
+      const md = MODELS.get(p.object);
+      out.push({ slot: String(out.length), front, k: 'prop', id: p.object, x: q.x, y: q.y + 4, z: this.propDepth(p) * 100 - 50 + (front ? 90 : 0), scale: 1.5 * (p.scale || 1) * q.s * sizeOfProp(p.object), dir, yaw: 0.3, lift, t: this.time, moving, half: md ? md.w : (objectInfo(p.object)?.w || 100) / 2, shadow: lift < 30 });
     }
     return out;
   }
   drawProp(p) {
-    if (p._veh) return;
+    if (p._veh || (p.object && MODELS.has(p.object))) return;
     if (this._use3 && p.object && !this.isSkyProp(p)) return;   // vehicles people can sit in are drawn by drawRides()
     const { ctx, W } = this, [lo, hi] = this.range;
     const fr = (k, d) => (typeof k === 'number' ? k : PROP_X[k] ?? d);
@@ -997,6 +1000,10 @@ export class Stage {
     if (beat.line && !beat.vo && action === 'idle') action = 'talk';
     if (beat.vo && action === 'talk') action = 'idle';
     const tg = this.actors.get(beat.target), target = tg && tg.present ? tg : this.nearestOther(a);
+    // props: a beat can put something in the actor's hand, and "give" passes it across
+    if (beat.prop) a.held = beat.prop;
+    if (action === 'give' && target) this.later(0.75, () => { const it = this.heldOf(a); if (it) { target.held = it; a.held = 'none'; this.sfx('pop'); } });
+    if (action === 'throw' && this.heldOf(a)) this.later(1.0, () => { a.held = 'none'; });
     const bi = +String(key).split(':')[1]; const bp = this.plan && this.plan[bi];
     this.directShot(beat, a, Number.isFinite(bi) ? bi : -1);
     // ---- vehicles: get in, ride, get out

@@ -1,3 +1,4 @@
+import { buildModel } from './models.js';
 /* Toonforge 3D puppets (same idea as the Dead Metro avatars): every character is a handful of merged,
    vertex-coloured meshes on a joint hierarchy, built from a "look" object. No model files.
    Animation reuses the 2D pose solver (rig.getPose) and maps it onto the 3D joints.
@@ -497,11 +498,19 @@ function buildHeld(THREE, name) {
     case 'longbow': pb.T('#8a5a33', -0.18, 0.12, 0, 0.45, 0.45, 0.45, 0.045, PI * 0.72, [0, 0, -PI * 0.36]); pb.B('#eeeeee', 0.0, 0.12, 0, 0.006, 0.8, 0.006); pb.C('#c9a24a', 0.02, 0.12, -0.12, 0.009, 0.5, 1, 1, [PI / 2, 0, 0]); break;
     case 'shuriken': for (let k = 0; k < 4; k++) pb.K('#cfd5de', Math.sin(k * PI / 2) * 0.07, 0.06 + Math.cos(k * PI / 2) * 0.07, 0, 0.032, 0.12, 0.008, [0, 0, -k * PI / 2]); pb.E('#2b2f3a', 0, 0.06, 0, 0.028, 0.028, 0.014); break;
     case 'microscope': pb.B('#2b2f3a', 0, 0.1, 0, 0.1, 0.2, 0.06); break;
-    default: return null;
+    case 'cookie': pb.E('#d99a4e', 0, 0.1, 0, 0.13, 0.13, 0.04); for (const [x, y] of [[-0.05, 0.13], [0.05, 0.11], [0, 0.04], [0.02, 0.17], [-0.06, 0.07]]) pb.E('#4a2a12', x, y, -0.036, 0.022, 0.022, 0.015); break;
+    case 'cake': pb.Y('#f7b7c9', 0, 0.08, 0, 0.16, 0.12, 0.16); pb.Y('#fff4e8', 0, 0.16, 0, 0.165, 0.035, 0.165); pb.E('#e63946', 0, 0.21, 0, 0.04, 0.04, 0.04); break;
+    case 'gift': pb.B('#e63946', 0, 0.1, 0, 0.24, 0.2, 0.2); pb.B('#ffd23f', 0, 0.1, 0, 0.05, 0.215, 0.215); pb.B('#ffd23f', 0, 0.1, 0, 0.255, 0.05, 0.215); pb.E('#ffd23f', -0.05, 0.23, 0, 0.05, 0.035, 0.03); pb.E('#ffd23f', 0.05, 0.23, 0, 0.05, 0.035, 0.03); break;
+    case 'cup': pb.C('#4aa3ff', 0, 0.08, 0, 0.07, 0.17); pb.C('#ffffff', 0.02, 0.22, 0, 0.009, 0.16); break;
+    case 'balloon': pb.C('#dddddd', 0, 0.3, 0, 0.004, 0.62); pb.E('#ff4d6d', 0, 0.82, 0, 0.19, 0.23, 0.19); break;
+    case 'money': pb.B('#3fae5a', 0, 0.1, 0, 0.26, 0.14, 0.04); pb.B('#d9f5df', 0, 0.1, -0.024, 0.09, 0.09, 0.006); break;
+    case 'key': pb.T('#ffc933', 0, 0.22, 0, 0.07, 0.07, 0.07, 0.3); pb.B('#ffc933', 0, 0.07, 0, 0.028, 0.2, 0.02); pb.B('#ffc933', 0.04, 0.0, 0, 0.07, 0.03, 0.02); break;
+    case 'lantern': pb.B('#2b2f3a', 0, 0.2, 0, 0.14, 0.03, 0.14); pb.K('#ffd866', 0, 0.1, 0, 0.075, 0.11, 0.075); pb.B('#2b2f3a', 0, 0.0, 0, 0.14, 0.03, 0.14); break;
+    default: if (!buildModel(pb, name, 0.019, 'held')) return null;
   }
   return pb.geometry();
 }
-export const HELD3D = ['cane', 'cutlass', 'hoe', 'pointer', 'book', 'phone', 'mic', 'flag', 'ball', 'baton', 'briefcase', 'wrench', 'staff', 'torch', 'clipboard', 'ladle', 'umbrella', 'sword', 'katana', 'spear', 'axe', 'longbow', 'shuriken'];
+export const HELD3D = ['cookie', 'cake', 'gift', 'cup', 'balloon', 'money', 'key', 'lantern', 'cane', 'cutlass', 'hoe', 'pointer', 'book', 'phone', 'mic', 'flag', 'ball', 'baton', 'briefcase', 'wrench', 'staff', 'torch', 'clipboard', 'ladle', 'umbrella', 'sword', 'katana', 'spear', 'axe', 'longbow', 'shuriken'];
 export const HAT3D = Object.keys(HATS);
 
 /* ---------- the puppet ---------- */
@@ -743,6 +752,7 @@ export function createKit(THREE) {
     }
     setHeld(name) {
       if (name === this.heldName) return; this.heldName = name;
+      if (this.flying) { this.yaw.remove(this.flying); this.flying = null; }
       if (this.held) { this.held.parent && this.held.parent.remove(this.held); this.held = null; }
       const g = name && buildHeld(THREE, name); if (!g) return;
       const me = new THREE.Mesh(g, puppetMat()); me.frustumCulled = false; this.held = new THREE.Group(); this.held.add(me); inked(g, 0.008, this.held); this.held.userData.mesh = me;
@@ -750,6 +760,9 @@ export function createKit(THREE) {
     /* maps the 2D pose solver output onto 3D joints. near = which side is the camera-side arm/leg. */
     pose(action, t, fx, opt = {}) {
       const { flip = false, mouth = null, yaw = 0.5, headYaw = 0, gaze = null, held = null } = opt;
+      const emo = opt.emotion || '';
+      if (emo !== this._emo) { this._emo = emo; if (['surprised', 'angry', 'excited', 'worried', 'laugh', 'dramatic'].includes(emo)) this._pop = 1; }
+      this._pop = Math.max(0, (this._pop || 0) - 0.09);
       const p = getPose(action, t, fx), j = this.j, L = this.look, nearR = !flip;
       if (opt.motion) applyMotion(p, opt.motion, opt.motion.t);
       if (opt.seat) {   // sitting / crouched riding: legs bent, body leaned, hands on the handlebars; blended in and out by seatK
@@ -766,6 +779,7 @@ export function createKit(THREE) {
       j.hips.position.y = down + p.lift * 0.01 + (L.float ? 0.16 + sin(this.t + t * 2) * 0.04 : 0);
       this.roll.rotation.z = -p.rot; this.yaw.rotation.y = PI + (flip ? -yaw : yaw);
       this.pivot.scale.set(p.sx, p.sy, p.sx);
+      j.head.scale.setScalar(1 + 0.17 * sin(PI * this._pop));
       j.spine.rotation.x = -p.lean; j.head.rotation.x = -p.tilt * 1.1; j.head.rotation.y = headYaw; j.neck.rotation.x = 0;
       const far = { ua: nearR ? 'L' : 'R', th: nearR ? 'L' : 'R' }, near = { ua: nearR ? 'R' : 'L' };
       const front = opt.front, arm = (side, a) => { const sg = side === 'R' ? 1 : -1, up = Math.max(0, a[0]); j['ua' + side].rotation.x = a[0] * (front ? 0.68 : 1); j['fa' + side].rotation.x = a[1] * (front ? 0.8 : 1); j['ua' + side].rotation.z = sg * (0.07 + up * (front ? 0.5 : 0.1)); };
@@ -777,7 +791,12 @@ export function createKit(THREE) {
       if (this.cape) this.cape.rotation.x = 0.15 + max(0, p.speed) * 0.5 + sin(this.t * 3 + t * 5) * 0.05;
       // held item in the near hand
       this.setHeld(this.beast ? null : held);
-      if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(action === 'slash' ? -2.2 + Math.min(1, t / 0.45) * 1.5 : action === 'stab' ? -1.6 : ['longbow', 'spear', 'shuriken'].includes(held) ? -0.15 : -1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); }
+      if (this.held) { const hb = j[(this.rig ? 'hold' : 'h') + (nearR ? 'R' : 'L')]; if (this.held.parent !== hb) hb.add(this.held); this.held.rotation.set(action === 'slash' ? -2.2 + Math.min(1, t / 0.45) * 1.5 : action === 'stab' ? -1.6 : ['longbow', 'spear', 'shuriken'].includes(held) ? -0.15 : -1.15, 0, 0); this.held.position.set(0, -0.06, -0.03); this.held.scale.setScalar(['cookie', 'cake', 'gift', 'cup', 'money', 'key', 'lantern', 'book', 'phone', 'ball'].includes(held) ? 1.55 : 1); this.held.visible = true; }
+      if (this.flying) this.flying.visible = false;
+      if (this.held && action === 'throw' && t > 0.36) {
+        if (!this.flying) { this.flying = new THREE.Mesh(this.held.userData.mesh.geometry, puppetMat()); this.flying.frustumCulled = false; this.yaw.add(this.flying); }
+        const u = t - 0.36; this.held.visible = false; this.flying.visible = u < 1.1; this.flying.scale.setScalar(1.6); this.flying.position.set(0.25, 1.35 + u * 1.6 - u * u * 2.2, -0.45 - u * 3.4); this.flying.rotation.set(u * 9, 0, u * 5);
+      }
       this.life(p, t, action, opt);
       this.sportBall(action, t, flip);
       if (this.beast) {          // four-legged and winged bodies read best side-on, with the face turned back to the camera
@@ -845,9 +864,12 @@ export function createKit(THREE) {
       }
     }
     applyFace(p, t, gaze, vis) {
-      const F = this.F, mode = p.eyes, alien = this.look.animal === 'alien' ? 1.5 : 1;
+      const emo = this._emo, F = this.F;
+      let mode = p.eyes;
+      if (mode === 'open' || mode == null) mode = emo === 'surprised' || emo === 'worried' ? 'wide' : emo === 'angry' ? 'angry' : emo === 'sad' ? 'sad' : mode;
+      const alien = this.look.animal === 'alien' ? 1.5 : 1;
       const blink = (Math.floor(t * 0.7 + this.t) % 5 === 0 && (t * 0.7 + this.t) % 1 < 0.1) ? 0.1 : 1;
-      const es = mode === 'wide' ? 1.45 : mode === 'angry' ? 0.7 : mode === 'sad' ? 0.9 : mode === 'ouch' ? 1.1 : 1;
+      const es = mode === 'wide' ? 1.75 : mode === 'angry' ? 0.62 : mode === 'sad' ? 0.9 : mode === 'ouch' ? 1.1 : 1;
       const lid = mode === 'closed' || mode === 'happy' || mode === 'x' || mode === 'ouch';
       const gx = gaze == null ? 0 : (typeof gaze === 'number' ? gaze : gaze.x || 0), gy = gaze && gaze.y ? gaze.y : 0;
       for (let i = 0; i < 2; i++) {
@@ -858,16 +880,27 @@ export function createKit(THREE) {
         u.lid.position.y = mode === 'happy' ? 0.008 : 0; u.lid.scale.y = mode === 'happy' ? 0.016 : 0.009;
         u.lid.rotation.z = mode === 'happy' ? (u.s * 0.0) : 0;
       }
-      const tilt = (mode === 'angry' ? 1.25 : mode === 'sad' ? -1.15 : p.bt || 0), raise = p.brow || 0;
+      const tilt = (mode === 'angry' ? 1.5 : mode === 'sad' || emo === 'worried' ? -1.35 : p.bt || 0), raise = (p.brow || 0) + (emo === 'surprised' || emo === 'excited' ? 0.45 : emo === 'curious' || emo === 'smug' ? 0.2 : 0);
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1, b = F.brows[i];
         b.position.y = 0.02 + 0.066 + raise * 0.04 + (mode === 'angry' ? -0.016 : 0) + (mode === 'sad' ? 0.004 : 0) + (mode === 'wide' ? 0.022 : 0);
-        b.rotation.z = -s * tilt * 0.5;
+        b.rotation.z = -s * tilt * 0.5; if ((emo === 'curious' || emo === 'sarcastic' || emo === 'smug') && i === 1) b.position.y += 0.022;
       }
       // mouth: visemes (A E O U M F) while speaking, emotion shapes otherwise
       const m = p.mouth, md = p.mood;
       F.line.visible = F.smile.visible = F.frown.visible = F.open.visible = F.tongue.visible = F.teeth.visible = false; F.line.rotation.z = 0; F.line.scale.set(0.05, 0.008, 0.01);
-      const open = (w, h, y = 0, tongue = true, teeth = false) => { F.open.visible = true; F.open.position.y = y; F.open.scale.set(w, h, 0.012); if (tongue) { F.tongue.visible = true; F.tongue.position.y = y - h * 0.55; F.tongue.scale.set(w * 0.62, Math.max(0.004, h * 0.34), 0.006); } if (teeth) { F.teeth.visible = true; F.teeth.position.y = y + h * 0.78; F.teeth.scale.set(w * 0.8, 0.007, 0.004); } };
+      if (!F.fx && this.look.animal !== 'robot') {
+        const head = F.mouth.parent, z = F.mouth.position.z - 0.02, mk = (geo, col, sx, sy, sz) => { const o = new THREE.Mesh(geo, basic(col)); o.scale.set(sx, sy, sz); o.visible = false; head.add(o); return o; };
+        F.fx = { tears: [-1, 1].map((s) => mk(SPH, '#59c8ff', 0.014, 0.024, 0.008)), sweat: mk(SPH, '#8fdcff', 0.022, 0.033, 0.012), vein: [mk(boxGeo, '#ff2b3d', 0.05, 0.012, 0.008), mk(boxGeo, '#ff2b3d', 0.012, 0.05, 0.008)], z };
+      }
+      if (F.fx) {
+        const T = this.t + t, z = F.fx.z, cry = emo === 'sad' || p.extra === 'tear';
+        F.fx.tears.forEach((o, i) => { o.visible = cry; const u = (T * 1.3 + i * 0.5) % 1; o.position.set((i ? 1 : -1) * 0.062, 0.0 - u * 0.11, z); });
+        F.fx.sweat.visible = emo === 'worried'; F.fx.sweat.position.set(0.125, 0.085 - ((T * 0.8) % 1) * 0.05, z + 0.02);
+        F.fx.vein.forEach((o) => { o.visible = emo === 'angry'; o.position.set(0.092, 0.118, z); const k = 1 + 0.25 * sin(T * 9); o.scale.x = (o === F.fx.vein[0] ? 0.05 : 0.012) * k; o.scale.y = (o === F.fx.vein[0] ? 0.012 : 0.05) * k; });
+      }
+      if (md === 'smile' && (emo === 'excited' || emo === 'cheerful')) p.mouth = Math.max(p.mouth || 0, 0.02);
+      const open = (w, h, y = 0, tongue = true, teeth = false) => { w *= 1.3; h *= 1.35; F.open.visible = true; F.open.position.y = y; F.open.scale.set(w, h, 0.012); if (tongue) { F.tongue.visible = true; F.tongue.position.y = y - h * 0.55; F.tongue.scale.set(w * 0.62, Math.max(0.004, h * 0.34), 0.006); } if (teeth) { F.teeth.visible = true; F.teeth.position.y = y + h * 0.78; F.teeth.scale.set(w * 0.8, 0.007, 0.004); } };
       if (md === 'laugh') open(0.05, 0.026 + m * 0.034, -0.01, true, true);
       else if (m > 0.08 && vis) {
         const a = 0.3 + m * 0.7;

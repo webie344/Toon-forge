@@ -19,6 +19,7 @@ export const ACTION_INFO = {
   stance: { loop: 1 }, uppercut: { dur: 0.8 }, jumpkick: { dur: 1.0 }, spinkick: { dur: 0.95 }, slash: { dur: 0.8 }, stab: { dur: 0.7 }, throw: { dur: 0.8 }, block: { loop: 1 }, dodge: { dur: 0.8 }, backflip: { dur: 1.0 }, powerup: { loop: 1 }, charge: { loop: 1, move: 1, speed: 380 }, knockout: { dur: 1.0, hold: 1 }, kneel: { loop: 1 }, salute: { loop: 1 }, guard: { loop: 1 },
   sit: { loop: 1 }, game: { loop: 1 }, sleep: { loop: 1 }, cheer: { loop: 1 }, scared: { loop: 1 }, fly: { loop: 1 }, bow: { loop: 1 }, think: { loop: 1 }, cry: { loop: 1 }, facepalm: { loop: 1 }, dab: { loop: 1 }, sneak: { loop: 1, move: 1, speed: 70 },
   dribble: { loop: 1, move: 1, speed: 220 }, sprint: { loop: 1, move: 1, speed: 520 }, bounce: { loop: 1, move: 1, speed: 200 }, shoot: { dur: 1.2, hold: 1 }, header: { dur: 1.2, hold: 1 }, keeper: { dur: 1.2, hold: 1 }, hoop: { dur: 1.3, hold: 1 }, dunk: { dur: 1.2, hold: 1 }, celebrate: { loop: 1 },
+  eat: { loop: 1 }, show: { loop: 1 }, give: { dur: 1.3, hold: 1 },
   jump: { dur: 1.0 }, punch: { dur: 0.8 }, kick: { dur: 0.95 }, hit: { dur: 0.55 }, fall: { dur: 1.0, hold: 1 },
 };
 export const ACTION_NAMES = Object.keys(ACTION_INFO);
@@ -57,6 +58,9 @@ export function getPose(action, t, fx = {}) {
     case 'scared': { const j = sin(t * 34); p.aL = [1.25, 2.0]; p.aR = [1.25, 2.0]; p.lean = -0.2; p.dx = j * 2.4; p.lL = [0.25, 0.5]; p.lR = [-0.1, 0.45]; p.mood = 'o'; p.mouth = 0.35; p.eyes = 'wide'; break; }
     case 'fly': { const f = sin(t * 4); p.lift = 42 + f * 9; p.lean = 0.24; p.aL = [1.7 + f * 0.35, 0.15]; p.aR = [1.7 + f * 0.35, 0.15]; p.lL = [-0.35, 0.5]; p.lR = [-0.15, 0.75]; p.mood = 'smile'; p.eyes = 'happy'; break; }
     case 'bow': { const k = smooth(min(1, t / 0.5)); p.lean = 0.95 * k; p.tilt = 0.25 * k; p.aL = [0.5 * k, 0.3]; p.aR = [0.9 * k, 1.5 * k]; p.mood = 'smile'; p.eyes = 'closed'; break; }
+    case 'eat': { const u = (t * 1.4) % 1, up = u < 0.55 ? smooth(min(1, u / 0.3)) : 1 - smooth((u - 0.55) / 0.45), munch = abs(sin(t * 13)); p.aR = [0.5 + 0.75 * up, 1.0 + 1.35 * up]; p.aL = [0.45, 1.2]; p.tilt = 0.06 * up + 0.04 * sin(t * 6); p.lift = munch * 2; p.mood = 'smile'; p.mouth = up > 0.85 ? 0.75 : munch * 0.3; p.eyes = up > 0.85 ? 'closed' : 'happy'; break; }
+    case 'show': { const k = smooth(min(1, t / 0.25)); p.aR = [1.25 * k, 0.35]; p.aL = [0.6 * k, 1.3 * k]; p.lean = 0.12 * k; p.tilt = -0.05; p.lift = max(0, sin(t * 6)) * 5; p.mood = 'smile'; p.eyes = 'wide'; break; }
+    case 'give': { const k = smooth(min(1, t / 0.45)); p.aR = [1.45 * k, 0.1]; p.aL = [1.25 * k, 0.35]; p.lean = 0.28 * k; p.tilt = 0.08; p.mood = 'smile'; break; }
     case 'think': { p.aR = [0.75, 2.15]; p.aL = [0.45, 1.4]; p.tilt = -0.14 + sin(t * 1.3) * 0.06; p.lean = 0.02; p.eyes = blink ? 'closed' : 'open'; break; }
     case 'cry': { const s = sin(t * 15); p.aL = [1.15, 2.2]; p.aR = [1.15, 2.2]; p.lean = 0.24 + s * 0.03; p.tilt = 0.35; p.lift = -2 + s; p.mood = 'sad'; p.eyes = 'closed'; p.extra = 'tear'; p.mouth = 0.35 + s * 0.15; break; }
     case 'facepalm': { p.aR = [1.35, 2.25]; p.aL = [0.1, 0.2]; p.tilt = 0.3 + sin(t * 2) * 0.03; p.lean = 0.1; p.eyes = 'closed'; p.mood = 'sad'; break; }

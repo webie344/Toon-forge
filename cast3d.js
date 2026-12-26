@@ -1,3 +1,5 @@
+import { MODELS, buildModel } from './models.js';
+import { PB } from './puppet3d.js';
 /* Toonforge 3D cast renderer: draws every on-stage character with three.js into a transparent canvas
    that the 2D stage then composites. If three.js cannot load, the stage keeps using the flat 2D rig. */
 import { createKit } from './puppet3d.js';
@@ -48,11 +50,25 @@ export class Cast3D {
       if (!m) { for (const [kk, o] of [...this.houses]) if ((typeof kk === 'string') === (e.k === 'set')) { this.scene.remove(o.root); this.houses.delete(kk); } try { m = e.k === 'set' ? this.world.setPiece(e.name, e.W) : this.world.house(e.geo, ROOM_TYPES, FURN); if (!m) m = { root: new this.T.Group(), doorPivots: [] }; } catch (er) { console.warn('[toonforge] 3D house failed', er); m = { root: new this.T.Group(), doorPivots: [] }; } this.scene.add(m.root); this.houses.set(key, m); }
       m.root.visible = true; this.world.placeHouse(m, e); return;
     }
+    if (e.k === 'prop' && MODELS.has(e.id)) { this.placeModel(e); return; }
     const m = this.model(e.k, e.id); if (!m) return;
     const r = m.root, th = e.yaw ?? 0.4; r.visible = true; r.scale.setScalar(e.scale);
     r.rotation.y = e.dir < 0 ? PI + th : -th;
     r.position.set(e.x, -e.y + ((e.lift || 0) - (m.liftBase || 0)) * e.scale, e.z);
     this.world.pose(m, e);
+  }
+
+  /** an AI-built thing standing on the ground (2 pixels per unit at scale 1); it is kept behind the actors */
+  placeModel(e) {
+    const key = 'm:' + e.id + (e.slot || ''); let m = this.wm.get(key);
+    if (!m) {
+      const pb = new PB(this.T); if (!buildModel(pb, e.id, 2, 'ground')) return;
+      const mesh = new this.T.Mesh(pb.geometry(), new this.T.MeshPhongMaterial({ vertexColors: true, shininess: 30, side: this.T.DoubleSide })); mesh.frustumCulled = false;
+      m = { root: new this.T.Group() }; m.root.add(mesh); this.scene.add(m.root); this.wm.set(key, m);
+    }
+    const def = MODELS.get(e.id), r = m.root; r.visible = true; r.scale.setScalar(e.scale); r.rotation.y = e.dir < 0 ? -0.22 : 0.22;
+    const half = (def.box.hi[2] - def.box.lo[2] + def.w * 0.22) * e.scale;
+    r.position.set(e.x, -e.y + (e.lift || 0) * e.scale, e.front ? 150 + half : -90 - half);
   }
 
   /** draws a real 3D background into this.canvas; false = no set for this name. view = the stage camera {cx, cy, z} */
