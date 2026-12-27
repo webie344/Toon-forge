@@ -463,9 +463,6 @@ input[type=range] { padding: 0; accent-color: var(--accent); background: transpa
 .chat-bottom { position: sticky; bottom: 0; background: var(--bg); padding: 8px 0 12px; }
 #chatForm { display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; }
 #chatText { flex: 1; min-width: 0; resize: none; }
-body.simple #nav [data-nav="studio"] { display: none; }
-body.simple [data-act="open"] { display: none; }
-body.simple #settingsForm { display: none; }
 
 /* cast strip on the chat screen */
 .chat-top { margin-bottom: 10px; min-width: 0; }
@@ -477,3 +474,19 @@ body.simple #settingsForm { display: none; }
 .face small { font-size: 11px; max-width: 62px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chat-bottom .chips { flex-wrap: nowrap; overflow-x: auto; margin-top: 6px; }
 .chat-bottom .chip { flex: none; text-decoration: none; }
+
+/* studio tools inside the chat */
+#nav [data-nav="studio"] { display: none; }
+#sheet { position: fixed; inset: 0; z-index: 40; background: var(--bg); overflow-y: auto; }
+.sheet-head { position: sticky; top: 0; z-index: 2; display: flex; gap: 6px; align-items: center; overflow-x: auto; padding: 10px; background: var(--bg); border-bottom: 1px solid var(--line); }
+.sheet-head .chip { flex: none; }
+.sheet-head .chip.on { border-color: var(--accent); color: var(--accent); }
+.sheet-head .btn { margin-left: auto; flex: none; }
+.sheet-body { max-width: 640px; margin: 0 auto; padding: 14px 12px 60px; display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+#paneJson[contenteditable] { border: 1px solid var(--line); border-radius: 10px; outline: none; white-space: pre-wrap; max-height: 60vh; overflow: auto; }
+#jsonApply { display: none; }
+#paneJson.active + #jsonApply { display: flex; justify-content: center; margin-top: 8px; }
+.sheet-body input[type="checkbox"] { width: auto; flex: none; }
+.sheet-body label.check, .sheet-body label.hint { display: flex; align-items: center; gap: 8px; justify-content: flex-start; }
+body.simple #voiceStatus { display: none !important; }
+#toasts { z-index: 100; }

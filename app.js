@@ -85,7 +85,11 @@ const isPlaceholder = (v) => !v || /^YOUR_/i.test(v);
 function toast(msg, kind = 'info', ms = 4500) {
   // users never see technical messages; the chat tells them what they need in plain words
   if (/voices failed/i.test(msg)) state.voiceless = true;
-  if (isSimple() && (kind !== 'ok' || state.busy)) { console.log('[toonforge]', msg); return; }
+  if (isSimple() && (kind !== 'ok' || state.busy)) {
+    console.log('[toonforge]', msg);
+    if (kind === 'error' && !state.busy) say('That did not work. Please check it and try again.', 'error');
+    return;
+  }
   say(msg, kind, ms);
 }
 function say(msg, kind = 'info', ms = 4500) {
@@ -1284,12 +1288,14 @@ function route() {
   let r = currentRoute();
   if (!state.user && r !== 'auth') { location.hash = '#/auth'; return; }
   if (state.user && r === 'auth') { location.hash = '#/chat'; return; }
-  if ((r === 'admin' && !pay.isAdmin()) || (r === 'studio' && isSimple())) { location.hash = '#/chat'; return; }
+  if (r === 'studio') { location.hash = '#/chat'; openSheet('script'); return; }   // the studio now lives inside the chat
+  if (r === 'admin' && !pay.isAdmin()) { location.hash = '#/chat'; return; }
   document.body.classList.toggle('simple', isSimple());
+  if (r !== 'chat' && $('#sheet')) $('#sheet').hidden = true;
   $$('.view').forEach((v) => { v.hidden = v.dataset.view !== r; });
   $$('[data-nav]').forEach((a) => a.classList.toggle('active', a.dataset.nav === r));
   $('#topbar').hidden = r === 'auth';
-  stage?.setActive(r === 'studio' || state.busy);
+  stage?.setActive((r === 'chat' && previewOpen()) || state.busy);
   if (r === 'settings') fillSettings();
   window.scrollTo(0, 0);
 }
@@ -1629,7 +1635,7 @@ function setBusy(on, { canStop = false } = {}) {
   ['#btnPrompt', '#btnCreate', '#btnPlay'].forEach((s) => { $(s).disabled = on; });
   $('#btnStop').disabled = !(on && canStop);
   $$('.cast-card, .segmented button, .chip').forEach((b) => { b.style.pointerEvents = on ? 'none' : ''; });
-  stage?.setActive(on || currentRoute() === 'studio');
+  stage?.setActive(on || (currentRoute() === 'chat' && previewOpen()));
 }
 function setStatus(text, { rec = false } = {}) {
   chatStatus(text);
@@ -1751,7 +1757,7 @@ function renderChatCast() {
   box.querySelectorAll('.face').forEach((b) => b.setAttribute('aria-pressed', String(state.cast.includes(b.dataset.id))));
   $('#chatCastHint').textContent = state.cast.length ? `${state.cast.length} picked for your story` : 'Tap characters to put them in your story (optional)';
 }
-async function chatMake(label, prepare) {
+async function chatMake(label, prepare, { keep = false } = {}) {
   if (state.busy) return;
   chatBubble('me', esc(label));
   $$('#chatLog video').forEach((v) => { v.parentElement.innerHTML = 'An earlier video. Make it again to watch it.'; });
@@ -1768,12 +1774,62 @@ async function chatMake(label, prepare) {
   if (!state.videoBlob) { bubble.innerHTML = 'I couldn’t make that one. Please try again, or tap a starter story.'; return; }
   bubble.innerHTML = `<div>🎉 Your video is ready!</div><div class="hint">${esc(voices)}</div>${state.voiceless ? '<div class="hint">Some voices did not work. You can make it again before downloading.</div>' : ''}
     <video controls playsinline controlslist="nodownload noremoteplayback" disablepictureinpicture></video>
-    <button type="button" class="btn primary wide chat-dl">Download video</button>`;
+    <button type="button" class="btn primary wide chat-dl">Download video</button>
+    <div class="chips"><button type="button" class="chip" data-go="edit">✏️ Edit script</button><button type="button" class="chip" data-go="json">{ } Edit JSON</button></div>`;
+  bubble.querySelectorAll('[data-go]').forEach((b) => b.addEventListener('click', () => openSheet('script', b.dataset.go)));
   const v = bubble.querySelector('video'); v.src = state.videoUrl; v.addEventListener('contextmenu', (e) => e.preventDefault());
   bubble.querySelector('.chat-dl').addEventListener('click', () => $('#btnDownloadVideo').click());
   bubble.scrollIntoView({ behavior: 'smooth', block: 'end' });
 }
+/* ---------- the studio tools, inside the chat ---------- */
+const previewOpen = () => !$('#sheet')?.hidden && !$('#sheet-preview').hidden;
+function openSheet(name, tab) {
+  $('#sheet').hidden = false;
+  for (const n of ['options', 'script', 'preview']) { $(`#sheet-${n}`).hidden = n !== name; $(`[data-tabsheet="${n}"]`).classList.toggle('on', n === name); }
+  $('#sheet').scrollTop = 0;
+  if (tab) { $(`#output .tab[data-tab="${tab}"]`)?.click(); $('#output').scrollIntoView({ block: 'start' }); }
+  $('#sheetMake').hidden = !state.script;
+  stage?.setActive(name === 'preview' || state.busy);
+}
+function closeSheet() {
+  if (!state.busy) { stage?.stop?.(); stage?.setActive(false); }
+  $('#sheet').hidden = true;
+}
+// The panels are moved (not copied), so every button and field keeps working exactly as before.
+function buildSheet() {
+  const move = (to, els) => els.filter(Boolean).forEach((el) => $(to).appendChild(el));
+  const composer = $('.view.studio .composer'), col = $('.view.studio .stagecol');
+  move('#sheet-options', [$('#exampleChips'), ...[...composer.children].filter((el) => el.matches('.field-group:not(#aiBridge):not(#samples), .field, details.limits, label.hint, #modeHint'))]);
+  move('#sheet-script', [$('#btnPrompt'), $('#aiBridge'), $('#output'), $('#seriesPanel')]);
+  move('#sheet-preview', [col.querySelector('.stage-wrap'), col.querySelector('.stage-controls'), $('#btnDownloadVideo'), $('#voiceStatus')]);
+  $('#btnPrompt').classList.add('wide');
+  $('#btnPrompt').innerHTML = '📝 Write the script from my idea';
+
+  // the JSON tab can be edited
+  const json = $('#paneJson'); json.contentEditable = 'plaintext-only'; json.spellcheck = false;
+  const apply = document.createElement('button');
+  apply.type = 'button'; apply.className = 'btn primary wide'; apply.id = 'jsonApply'; apply.textContent = 'Save my JSON changes';
+  json.after(apply);
+  apply.addEventListener('click', async () => {
+    if (state.busy) return;
+    try { JSON.parse(json.textContent); } catch (e) { return say(`The JSON has a mistake: ${e.message}`, 'error', 8000); }
+    await useExternalAnswer(json.textContent);
+    $('#sheetMake').hidden = !state.script;
+  });
+
+  $$('.chip.tool').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.sheet)));
+  $$('[data-tabsheet]').forEach((b) => b.addEventListener('click', () => openSheet(b.dataset.tabsheet)));
+  $('#sheetClose').addEventListener('click', closeSheet);
+  $('#sheetMake').addEventListener('click', () => { closeSheet(); chatMake('Make my script', async () => { state.scriptKey = scriptKeyNow(); }, { keep: true }); });
+  // the chat box and the studio's idea box are the same thing
+  $('#chatText').addEventListener('input', () => { $('#idea').value = $('#chatText').value; $('#idea').dispatchEvent(new Event('input')); });
+  $('#exampleChips').addEventListener('click', () => setTimeout(() => { $('#chatText').value = $('#idea').value; closeSheet(); }, 0));
+  // these start work, so show the preview or the script that they produce
+  $('#btnPrompt').addEventListener('click', () => { $('#idea').value ||= $('#chatText').value; });
+  for (const id of ['#btnNextVideo']) $(id)?.addEventListener('click', () => openSheet('preview'));
+}
 function initChat() {
+  buildSheet();
   renderChatCast();
   $('#chatCast').addEventListener('click', (e) => {
     const b = e.target.closest('.face'); if (!b || state.busy) return;
@@ -2510,7 +2566,7 @@ async function boot() {
     setStageLoading(`<b>Could not start the stage.</b><br>${esc(e.message)}<br>Serve this folder over http (not file://) so the JS modules can load.`, true);
   }
   await backend.init(onAuthChange);
-  if (!location.hash) location.hash = '#/studio';
+  if (!location.hash) location.hash = '#/chat';
   route();
 }
 boot();
