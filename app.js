@@ -940,6 +940,7 @@ async function groqTTS(text, member, tries = 4, gap = { s: 0 }) {
       method: 'POST',
       headers: groqHeaders(),
       body: JSON.stringify({ model: cfg().ttsModel, input: text, voice: member.voice, response_format: 'wav' }),
+      signal: AbortSignal.timeout(45000),
     });
   } catch {
     throw new Error(networkMessage());
@@ -998,7 +999,7 @@ const ELEVEN_GENDER = { autumn: 'female', diana: 'female', hannah: 'female', aus
 async function elevenVoiceFor(voice) {
   const key = cfg().elevenKey;
   if (!elevenVoices || elevenVoices.key !== key) {
-    const res = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': key } });
+    const res = await fetch('https://api.elevenlabs.io/v1/voices', { headers: { 'xi-api-key': key }, signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error(`ElevenLabs rejected the key (${res.status}).`);
     const list = (await res.json()).voices || [];
     elevenVoices = { key, list: [...list.filter((v) => v.category === 'premade'), ...list.filter((v) => v.category !== 'premade')] };
@@ -1009,12 +1010,17 @@ async function elevenVoiceFor(voice) {
   return pool[Math.max(0, mates.indexOf(voice)) % pool.length].voice_id;
 }
 async function elevenTTS(text, voice) {
+  try {
   const id = await elevenVoiceFor(voice);
-  const ask = (model, t) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': cfg().elevenKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, model_id: model }) });
+  const ask = (model, t) => fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_128`, { method: 'POST', headers: { 'xi-api-key': cfg().elevenKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, model_id: model }), signal: AbortSignal.timeout(45000) });
   let res = await ask('eleven_v3', text);   // v3 acts out tags such as [excited]
   if (!res.ok && res.status !== 401 && res.status !== 429) res = await ask('eleven_multilingual_v2', text.replace(/^\[[^\]]*\]\s*/, ''));
   if (!res.ok) { let m = ''; try { const j = await res.json(); m = j.detail?.message || j.detail?.status || ''; } catch { /* */ } throw new Error(`ElevenLabs: ${m || res.status}`); }
-  return audio.decode(await res.arrayBuffer());
+  return await audio.decode(await res.arrayBuffer());
+  } catch (e) {
+    if (e.name === 'TimeoutError' || e.name === 'AbortError') throw new Error('ElevenLabs took too long to answer.');
+    throw e;
+  }
 }
 
 /* ---- Audio graph (what we hear AND what gets recorded) ---- */
@@ -1069,7 +1075,7 @@ const estimateSpeech = (text) => Math.max(1.3, text.trim().split(/\s+/).length *
 // Pre-generates every line so playback never stalls waiting on the network.
 // Order of attack: 1) lines already made before (free, instant)  2) Groq voices until its daily limit  3) the free built-in voice.
 const toBuffer = (sr, data) => { const b = audio.ctx.createBuffer(1, data.length, sr); b.copyToChannel(data, 0); return b; };
-async function prepareVoices(script, onProgress, note = () => {}) {
+async function prepareVoices(script, onProgress, note = () => {}, status = () => {}) {
   const jobs = [];
   script.scenes.forEach((sc, si) => sc.beats.forEach((b, bi) => { if (b.line) jobs.push({ key: `${si}:${bi}`, text: ttsText(b), voice: voiceFor(b.vo ? script.narrator || b.character : b.character) }); }));
   const buffers = new Map(), S = cfg(), provider = S.ttsProvider;
@@ -1084,6 +1090,7 @@ async function prepareVoices(script, onProgress, note = () => {}) {
       const ck = cacheKey('eleven', j.voice, j.text), hit = await cacheGet(ck);
       if (hit) { buffers.set(j.key, toBuffer(hit.sr, hit.data)); cached++; tick(); continue; }
       if (elevenError) { rest.push(j); continue; }
+      status(`ElevenLabs, line ${done + 1} of ${jobs.length}…`);
       try { const buf = await elevenTTS(j.text, j.voice); buffers.set(j.key, buf); tick(); cachePut(ck, buf.sampleRate, buf.getChannelData(0)); }
       catch (e) { elevenError = e.message || String(e); rest.push(j); }
     }
@@ -1101,9 +1108,10 @@ async function prepareVoices(script, onProgress, note = () => {}) {
   }
   const doFree = async (list) => {
     for (const j of list) {
+      status(`free built-in voice, line ${done + 1} of ${jobs.length}…`);
       try {
         let lastPct = -1;
-        const r = await kokoroSpeak(j.text, j.voice, (p) => { if (p !== lastPct && p % 10 === 0) { lastPct = p; note(`Downloading the free built-in voice (first time only): ${p}%`); } });
+        const r = await kokoroSpeak(j.text, j.voice, (p) => { if (p !== lastPct && p % 10 === 0) { lastPct = p; note(`Downloading the free built-in voice (first time only): ${p}%`); status(`downloading the free voice (first time only) ${p}%`); } });
         const buf = r.wav ? await audio.decode(r.wav instanceof Blob ? await r.wav.arrayBuffer() : r.wav) : toBuffer(r.sr, r.data);
         buffers.set(j.key, buf); free++;
         cachePut(cacheKey('kokoro', KOKORO_MAP[j.voice] || j.voice, j.text), buf.sampleRate, buf.getChannelData(0));
@@ -1120,6 +1128,7 @@ async function prepareVoices(script, onProgress, note = () => {}) {
     for (let i = 0; i < pending.length; i++) {
       const j = pending[i];
       if (stop || (S.ttsFallback !== false && i >= left)) { overflow.push(j); continue; }
+      status(`standard voices, line ${done + 1} of ${jobs.length}…`);
       try {
         const buf = await groqTTS(j.text, { voice: j.voice }, 4, gap);
         buffers.set(j.key, buf); tick();
@@ -1739,6 +1748,9 @@ function chatBubble(who, html) {
   const d = document.createElement('div'); d.className = `msg ${who}`; d.innerHTML = html;
   $('#chatLog').appendChild(d); d.scrollIntoView({ behavior: 'smooth', block: 'end' }); return d;
 }
+function chatVoiceStatus(text) {
+  const el = chatJob?.querySelector('.voice-line'); if (el) el.textContent = `🎙️ Voices: ${text}`;
+}
 function chatVoices(prep) {
   const el = chatJob?.querySelector('.voice-line'); if (!el) return;
   if (!prep) { el.textContent = cfg().elevenKey && cfg().ttsProvider !== 'browser' ? '🎙️ Voices: asking ElevenLabs…' : '🎙️ Making the voices…'; return; }
@@ -1887,7 +1899,7 @@ async function produce({ record, override = null }) {
     // voices
     setStatus('Recording voices…');
     chatVoices(null);
-    const prep = await prepareVoices(script, (f) => setProgress(f * 0.25), (m) => toast(m, 'ok', 6000));
+    const prep = await prepareVoices(script, (f) => setProgress(f * 0.25), (m) => toast(m, 'ok', 6000), chatVoiceStatus);
     const voice = makeVoice(prep);
     reportVoices(prep);
     chatVoices(prep);
