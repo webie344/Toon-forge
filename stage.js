@@ -40,7 +40,7 @@ const PROP_X = { off_left: -0.35, far_left: 0.07, left: 0.2, center: 0.5, right:
 export class Stage {
   /** @param {HTMLCanvasElement} canvas  @param {{getLevel?:()=>number}} hooks */
   constructor(canvas, hooks = {}) {
-    this.canvas = canvas; this.ctx = canvas.getContext('2d');
+    this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.light = /Android|iPhone|iPad/i.test(navigator.userAgent);
     this.W = canvas.width; this.H = canvas.height;
     this.getLevel = hooks.getLevel || (() => 0);
     this.c3 = hooks.cast3d || null; this.style = 'puppet'; this.scriptStyle = 'puppet'; this.orbit = 0; this._dt = 0.016; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
@@ -81,7 +81,7 @@ export class Stage {
 
   /** lighter drawing while recording, so a phone does not drop frames into the video */
   setLight(on) {
-    this.light = !!on;
+    this.light = !!on || /Android|iPhone|iPad/i.test(navigator.userAgent);
     const r = this.c3?.renderer;
     if (r?.setPixelRatio) { r.setPixelRatio(on ? 0.75 : 1); this.c3.resize(this.W, this.H); }
   }
@@ -297,7 +297,7 @@ export class Stage {
   }
   frame(dt) {
     try { this.update(dt); } catch (e) { this.frameError(e); }
-    try { this.draw(); } catch (e) { this.frameError(e); this.canvas?.getContext('2d').reset?.(); }
+    try { this.draw(); } catch (e) { this.frameError(e); this.ctx = this.canvas.getContext('2d'); this.ctx.reset?.(); }   // draw() may have left ctx on an off-screen canvas
   }
   frameError(e) { if (this.lastFrameError !== e.message) { this.lastFrameError = e.message; console.error('Toonforge frame error:', e); } }
 
