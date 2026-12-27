@@ -527,11 +527,7 @@ export class Stage {
         heads.forEach((h) => { const a = this.actors.get(h.id); if (a && !h.slot && !a.ride && h.y != null && v.z) { const q = P(a); const hc = (q.y - h.y) / 0.88; if (hc > 20 && hc < 900) a.hc = hc / (q.s || 1); } });
         this._fgOut = () => out(fgItems, Math.max(dofPx * 1.3, fgItems.length ? 5 * fmtK : 0));
         heads.forEach((h) => !h.slot && drawExtra(ctx, h.pose, { x: h.x, y: h.y }, this.time, h.r));
-      } catch (e) { console.warn('[toonforge] 3D render failed, switching to 2D characters', e); this.c3 = null; this._fgOut = null; }
-    }
-    if (!this.c3) {
-      this.extras.forEach((e) => { const q = P(e); this.softShadow(q.x, q.y, 40 * q.s, 0.16); this.draw2D({ ...e, held: null, hat: null, speaking: false, emotion: null, gaze: null, aim: 0 }, this.charScale * 0.74 * q.s, q.x, q.y, e.action, this.time - e.t0); });
-      here.filter((a) => !(a.ride && a.ride.state === 'in')).sort((a, b) => (a.z || 0) - (b.z || 0)).forEach((a) => { const q = P(a); this.softShadow(q.x, q.y, 58 * this.charScale * q.s, 0.22); this.draw2D(a, this.charScale * q.s, q.x, q.y); });
+      } catch (e) { console.error('[toonforge] 3D render failed', e); this.failed3D = e.message || '3D drawing failed'; this._fgOut = null; }
     }
     props.forEach((p) => { if (this.propFront(p)) this.drawProp(p); });
     sprites.forEach((p) => { if (p.front) this.drawSprite(p); });

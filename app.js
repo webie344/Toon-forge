@@ -1881,7 +1881,8 @@ function initChat() {
 }
 
 async function produce({ record, override = null }) {
-  if (!stageReady) return toast('The stage is still loading. One moment.', 'error');
+  if (!stageReady) return toast('The 3D characters are not loaded. Check your internet and reload the app.', 'error', 8000);
+  stage.failed3D = null;
   audio.ensure();
   setBusy(true);
   setProgress(0);
@@ -1933,6 +1934,7 @@ async function produce({ record, override = null }) {
     setStatus('Finishing video…');
     let blob = await recorder.stop();
     recorder = null;
+    if (stage.failed3D) toast('3D drawing failed during this video, so characters may be missing. Close other apps, reload and make it again.', 'error', 12000);
     showDownload(blob, script, true);                                     // raw recording is downloadable straight away, even if the MP4 step is slow or fails
     {
       let note = '';
@@ -2563,9 +2565,10 @@ async function boot() {
   try {
     let cast3d = null;
     try {
-      const THREE = await Promise.race([loadThree(), new Promise((r) => setTimeout(() => r(null), 7000))]);
+      const THREE = await Promise.race([loadThree(), new Promise((r) => setTimeout(() => r(null), 30000))]);
       if (THREE) cast3d = new Cast3D(THREE, 1280, 720);
-    } catch (e) { console.warn('[toonforge] 3D unavailable, using 2D characters', e); cast3d = null; }
+    } catch (e) { console.error('[toonforge] 3D unavailable', e); cast3d = null; }
+    if (!cast3d) throw new Error('The 3D characters could not load. Check your internet, then reload.');
     stage = new Stage($('#stage'), { getLevel: () => audio.level(), sfx: (k) => audio.sfx?.play(k), cast3d });
     stage.setCast(castFor(null));
     stage.setActive(true);
@@ -2575,7 +2578,7 @@ async function boot() {
     renderOutput();
   } catch (e) {
     console.error(e);
-    setStageLoading(`<b>Could not start the stage.</b><br>${esc(e.message)}<br>Serve this folder over http (not file://) so the JS modules can load.`, true);
+    setStageLoading(`<b>Could not start the stage.</b><br>${esc(e.message)}`, true);
   }
   await backend.init(onAuthChange);
   if (!location.hash) location.hash = '#/chat';

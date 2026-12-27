@@ -1,7 +1,7 @@
 import { MODELS, buildModel } from './models.js';
 import { PB } from './puppet3d.js';
 /* Toonforge 3D cast renderer: draws every on-stage character with three.js into a transparent canvas
-   that the 2D stage then composites. If three.js cannot load, the stage keeps using the flat 2D rig. */
+   that the 2D stage then composites. If three.js cannot load, the app says so and makes no video. */
 import { createKit } from './puppet3d.js';
 import { CAST_BY_ID } from './cast.js';
 import { createWorld } from './world3d.js';
@@ -17,7 +17,7 @@ const { PI } = Math;
 const PX = 112;              // pixels per metre at stage scale 1 (stage passes its own scale on top)
 
 export async function loadThree() {
-  try { return await import('three'); } catch (e) { console.warn('[toonforge] three.js unavailable, using 2D characters', e); return null; }
+  try { return await import('three'); } catch (e) { console.warn('[toonforge] three.js unavailable, ', e); return null; }
 }
 
 export class Cast3D {
