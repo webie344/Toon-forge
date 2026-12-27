@@ -2509,7 +2509,7 @@ async function withFormSettings(fn) {
 // The key fields exist only for the owner account (saved by the one-time owner setup).
 function showKeys(open) { $$('[data-key]').forEach((el) => { el.style.display = open ? '' : 'none'; }); }
 let wasAdmin = false;
-const pay = createPay({ backend, toast: say, esc, ownerSettings: () => state.settings, onAdmin: (on) => { showKeys(on); document.body.classList.toggle('simple', isSimple()); if (on !== wasAdmin) { wasAdmin = on; route(); } } });
+const pay = createPay({ backend, toast: say, esc, ownerSettings: () => state.settings, adoptSettings: (s) => { state.settings = { ...state.settings, ...s }; saveSettings(state.settings); fillSettings(); }, onAdmin: (on) => { showKeys(on); document.body.classList.toggle('simple', isSimple()); if (on !== wasAdmin) { wasAdmin = on; route(); } } });
 // "simple" = a signed-in user who is not the owner
 const isSimple = () => backend.mode === 'firebase' && !!state.user && !pay.isAdmin();
 const cfg = () => (pay.isAdmin() ? state.settings : { ...state.settings, ...pay.shared() });

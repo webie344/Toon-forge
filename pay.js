@@ -25,9 +25,9 @@ const millis = (t) => (t?.toMillis ? t.toMillis() : 0);
 const SHARED = ['groqKey', 'groqBase', 'chatModel', 'ttsProvider', 'ttsModel', 'ttsDailyLimit', 'elevenKey', 'cloudName', 'uploadPreset'];
 const filled = (o) => Object.fromEntries(SHARED.filter((k) => o && o[k] !== undefined && o[k] !== '').map((k) => [k, o[k]]));
 
-export function createPay({ backend, toast, esc, onAdmin, ownerSettings }) {
+export function createPay({ backend, toast, esc, onAdmin, ownerSettings, adoptSettings }) {
   const $ = (s) => document.querySelector(s);
-  let shared = {}, seq = 0, user = null, config = null, configKnown = false, wallet = null, mine = [], all = [], unsubs = [];
+  let shared = {}, loaded = false, seq = 0, user = null, config = null, configKnown = false, wallet = null, mine = [], all = [], unsubs = [];
   const online = () => backend.mode === 'firebase' && !!backend.fb;
   const fs = () => backend.fb.fs, db = () => backend.fb.db;
   const isAdmin = () => !!(user && config && config.adminUid === user.uid);
@@ -40,7 +40,7 @@ export function createPay({ backend, toast, esc, onAdmin, ownerSettings }) {
   async function shareKeys(settings, merge) {
     const data = filled(settings);
     if (!online() || !isAdmin() || (merge && !Object.keys(data).length)) return;
-    try { await fs().setDoc(fs().doc(db(), 'config', 'shared'), data, { merge }); }
+    try { await fs().setDoc(fs().doc(db(), 'config', 'shared'), data, { merge: merge || !loaded }); }   // never replace keys this device has not loaded yet
     catch (e) { oops('Could not share your keys with users')(e); }
   }
   async function readConfig() {
@@ -52,13 +52,18 @@ export function createPay({ backend, toast, esc, onAdmin, ownerSettings }) {
 
   async function onUser(u) {
     const n = ++seq;
-    user = u; stop(); wallet = null; mine = []; all = []; config = null; configKnown = false; shared = {};
+    user = u; stop(); wallet = null; mine = []; all = []; config = null; configKnown = false; shared = {}; loaded = false;
     await readConfig();
     if (n !== seq) return;                       // the account changed while we were reading
     if (user && online() && config) {
       // the owner's keys: every signed-in user's app uses them, they are never put in a field on screen
-      unsubs.push(fs().onSnapshot(fs().doc(db(), 'config', 'shared'), (s) => { shared = s.exists() ? filled(s.data()) : {}; }, (e) => console.warn('shared keys', e)));
-      if (isAdmin()) shareKeys(ownerSettings(), true);
+      unsubs.push(fs().onSnapshot(fs().doc(db(), 'config', 'shared'), (s) => {
+        shared = s.exists() ? filled(s.data()) : {};
+        if (!isAdmin() || (s.metadata.fromCache && !s.exists())) return;
+        const first = !loaded; loaded = true;
+        adoptSettings(shared);                       // a new browser gets the owner's saved keys back
+        if (first) shareKeys(ownerSettings(), true); // and anything only this device had is uploaded
+      }, (e) => console.warn('shared keys', e)));
       unsubs.push(fs().onSnapshot(fs().doc(db(), 'wallets', user.uid), (s) => {
         const before = wallet; wallet = s.exists() ? s.data() : { credits: 0 };
         if (before && ((wallet.credits || 0) > (before.credits || 0) || millis(wallet.unlimitedUntil) > millis(before.unlimitedUntil))) toast('Payment accepted. Your credits are ready!', 'ok', 8000);
