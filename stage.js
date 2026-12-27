@@ -295,7 +295,11 @@ export class Stage {
     const dt = Math.min((now - this.last) / 1000, 0.1); this.last = now;
     this.frame(dt);
   }
-  frame(dt) { this.update(dt); this.draw(); }
+  frame(dt) {
+    try { this.update(dt); } catch (e) { this.frameError(e); }
+    try { this.draw(); } catch (e) { this.frameError(e); this.canvas?.getContext('2d').reset?.(); }
+  }
+  frameError(e) { if (this.lastFrameError !== e.message) { this.lastFrameError = e.message; console.error('Toonforge frame error:', e); } }
 
   update(dt) {
     this.time += dt; this._dt = dt; setClock(this.time * 1000);

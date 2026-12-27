@@ -154,15 +154,22 @@ export function createPay({ backend, toast, esc, onAdmin, ownerSettings, adoptSe
     $('#payClose').addEventListener('click', () => $('#payDialog').close());
     $('#payForm').addEventListener('submit', async (e) => {
       e.preventDefault();
+      let msg = $('#payMsg');
+      if (!msg) { msg = document.createElement('p'); msg.id = 'payMsg'; msg.setAttribute('role', 'alert'); $('#paySubmit').before(msg); }
+      const tell = (t) => { msg.textContent = t; toast(t, 'info'); };
+      msg.textContent = '';
+      if (!user || !online()) return tell('Please sign in again, then resend.');
       const sender = $('#paySender').value.trim(), reference = $('#payRef').value.trim();
-      if (!sender || reference.length < 6) return toast('Enter the name you paid from and the transaction ID.', 'error');
-      if (mine.some((p) => p.reference === reference)) return toast('You already sent that transaction ID.', 'info');
-      const btn = $('#paySubmit'); btn.disabled = true;
+      if (!sender || reference.length < 6) return tell('Enter the name you paid from and the transaction ID (at least 6 characters).');
+      if (mine.some((p) => p.reference === reference)) return tell('You already sent that transaction ID.');
+      const btn = $('#paySubmit'); btn.disabled = true; msg.textContent = 'Sending…';
+      const slow = setTimeout(() => { msg.textContent = 'Still sending. Your internet is slow. Keep this page open and do not pay again.'; }, 12000);
       try {
         await fs().addDoc(fs().collection(db(), 'payments'), { uid: user.uid, email: user.email || '', plan: document.querySelector('input[name=plan]:checked').value, currency: $('#payCurrency').value, method: $('#payMethod').value, sender, reference, status: 'pending', createdAt: fs().serverTimestamp() });
-        $('#payForm').reset(); $('#payDialog').close();
+        $('#payForm').reset(); msg.textContent = ''; $('#payDialog').close();
         toast('Sent! Your credits appear as soon as the owner confirms your payment.', 'ok', 9000);
-      } catch (err) { oops('Could not send your payment details')(err); }
+      } catch (err) { msg.textContent = 'Could not send. Check your internet and try again.'; oops('Could not send your payment details')(err); }
+      clearTimeout(slow);
       btn.disabled = false;
     });
     $('#view-admin').addEventListener('click', async (e) => {

@@ -1230,7 +1230,7 @@ function startRecording(canvas) {
   if (!window.MediaRecorder) throw new Error('This browser cannot record video. Try Chrome, Edge or Firefox.');
   const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...audio.dest.stream.getAudioTracks()]);
   const mime = pickMime();
-  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: 5_000_000 });
+  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: (navigator.deviceMemory || 8) <= 4 ? 2_500_000 : 5_000_000 });
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   rec.start(250);
