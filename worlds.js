@@ -1,7 +1,9 @@
 /* Toonforge 3D worlds: living room, North Pole, dragon cave and more. Drawn with the same blocks as set3d.js. */
-export const WORLD_NAMES = ['dancestage', 'stadium', 'court', 'racetrack', 'runtrack', 'jungle', 'mountains', 'livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity', 'palace', 'palacehall', 'stateoffice', 'dojo', 'bamboo', 'battlefield'];
-export const INDOOR_WORLDS = ['livingroom', 'bedroom', 'toyshop', 'dragoncave', 'space', 'underwater', 'throneroom', 'palacehall', 'stateoffice', 'dojo'];
+import { buildLive, LIVE_WORLDS } from './scenery.js';
+export const WORLD_NAMES = ['dancestage', 'stadium', 'court', 'racetrack', 'runtrack', 'jungle', 'mountains', 'livingroom', 'bedroom', 'northpole', 'toyshop', 'dragoncave', 'enchanted', 'candyland', 'space', 'underwater', 'volcano', 'skyisland', 'throneroom', 'gameworld', 'nightcity', 'palace', 'palacehall', 'stateoffice', 'dojo', 'bamboo', 'battlefield', 'nightclub', 'town', 'sea', 'beach', 'runway', 'planecabin'];
+export const INDOOR_WORLDS = ['livingroom', 'bedroom', 'toyshop', 'dragoncave', 'space', 'underwater', 'throneroom', 'palacehall', 'stateoffice', 'dojo', 'nightclub', 'planecabin'];
 export const WORLD_SKIES = {
+  nightclub: ['#140a2e', '#2a1650'], town: ['#2f86e0', '#d6efff'], sea: ['#2a86e0', '#d9f2ff'], beach: ['#1f8fe8', '#ffe8c4'], runway: ['#2f86e0', '#dff1ff'], planecabin: ['#2a78d8', '#cfeaff'],
   dancestage: ['#2f7fe0', '#ffe6c2'],
   stadium: ['#1668d6', '#c4e8ff'], court: ['#241a4a', '#6a4a9a'], racetrack: ['#2f86e0', '#d6efff'], runtrack: ['#2f7fe0', '#e0f2ff'], jungle: ['#2f8f9a', '#d6f5dc'], mountains: ['#2a6fd0', '#d8ecff'],
   palace: ['#2f86e0', '#d6efff'], bamboo: ['#7fc8b0', '#e8f8e0'], battlefield: ['#4a1f3a', '#ff9a4a'],
@@ -10,6 +12,7 @@ export const WORLD_SKIES = {
 };
 
 export function buildWorld(name, k) {
+  if (LIVE_WORLDS.includes(name)) return buildLive(name, k);
   const { box, ball, dome, cyl, cone, ground, flecks, cloud, pine, house, hills, R, pick, X, half, D, flat } = k;
   const bright = ['#e5484d', '#ffd23f', '#35b36b', '#3b82f6', '#b07cff', '#ff7ac8'];
   const gift = (x, y, z, s) => { const c = pick(bright), r = pick(['#ffffff', '#ffd23f']); box(c, x, y + s / 2, z, s, s, s); box(r, x, y + s / 2, z, s * 0.18, s * 1.04, s * 1.04); box(r, x, y + s / 2, z, s * 1.04, s * 1.04, s * 0.18); ball(r, x, y + s + 6, z, s * 0.14); };
@@ -188,12 +191,6 @@ export function buildWorld(name, k) {
     for (let i = 0; i < 46; i++) { const z = R(-1100, -350), x = X(R(-1.35, 1.35), z), c = pick(['#2f9a5a', '#57c27a', '#ff6f91', '#ffa64d', '#b07cff']), n = 4 + Math.floor(R(0, 6)); for (let j = 0; j < n; j++) ball(c, x + Math.sin(j * 0.9) * 22, 26 + j * 42, z, 26 - j, 30); }
     for (let i = 0; i < 16; i++) { const x = X(R(-1.2, 1.2), -650), y = R(220, 800), c = pick(bright), d = pick([-1, 1]); ball(c, x, y, -650, 44, 26); cone(c, x - d * 58, y, -650, 24, 40); ball('#ffffff', x + d * 26, y + 8, -620, 8); }
     for (let i = 0; i < 40; i++) ball('#cdf3ff', X(R(-1.2, 1.2), -500), R(60, 1000), R(-800, -200), R(5, 16));
-  } else if (name === 'volcano') {
-    ground('#3b2b2b'); dome('#4a2f2a', 0, -2400, 1150, 1000, flat); ball('#ff7a2f', 0, 1000, -2400, 270, 90, flat); for (let i = 0; i < 9; i++) ball(pick(['#6b5a5a', '#857272']), R(-220, 220), 1150 + i * 90, -2450, 140 + i * 12, 100, flat);
-    for (let i = 0; i < 14; i++) box('#ff8a1f', R(-90, 90) + Math.sin(i) * 50, 940 - i * 68, -1300 - i * 3, 70, 90, 20, null, flat);
-    for (const f of [-0.85, 0.85]) box('#ff7a2f', X(f, -450), 2, -450, 240, 5, 800, null, flat);
-    for (let i = 0; i < 34; i++) { const z = R(-1100, -250); ball(pick(['#2b1f22', '#4a3538']), X(pick([-1, 1]) * R(0.55, 1.3), z), 20, z, R(35, 100), R(30, 90)); }
-    for (let i = 0; i < 50; i++) ball(pick(['#ffd23f', '#ff7a2f']), X(R(-1.2, 1.2), -600), R(30, 800), R(-900, -200), R(4, 9), undefined, flat);
   } else if (name === 'skyisland') {
     ground('#62b847', -900);
     for (let i = 0; i < 16; i++) cloud(X(R(-1.4, 1.4), -1800), R(-60, 380), -1800 - R(0, 900), R(110, 190));

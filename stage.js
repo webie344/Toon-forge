@@ -11,6 +11,7 @@ import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
+import { drawBreath, drawSpeed, drawSmash, drawAura } from './powers.js';
 import { RIDES, clipPoints, drawDoor } from './vehicles.js';
 import { SKIES } from './set3d.js';
 import { SEAT_Z, HALF_LEN, HALF_W } from './world3d.js';
@@ -25,6 +26,8 @@ const sizeOfProp = (id) => PROP_SIZE[id] || 1;
 
 const STUNTS = new Set(['kick', 'punch', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'block', 'dodge', 'backflip', 'charge', 'knockout', 'jump', 'fall', 'run', 'fly', 'dance', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint']);
 const SPORTS = new Set(['dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint']);
+for (const a of ['firebreath', 'hover', 'skyfly', 'land', 'superspeed', 'smash', 'lift']) STUNTS.add(a);
+const POWER_COLOR = ['#ffd23f', '#35e0ff', '#ff7ac8', '#7cff6b'];
 const isStunt = (b) => !!(b.stunt || b.move || b.enter || b.drive || b.exit || STUNTS.has(b.action));
 
 const { abs, min, max } = Math;
@@ -41,6 +44,9 @@ export class Stage {
   /** @param {HTMLCanvasElement} canvas  @param {{getLevel?:()=>number}} hooks */
   constructor(canvas, hooks = {}) {
     this.canvas = canvas; this.ctx = canvas.getContext('2d'); this.light = /Android|iPhone|iPad/i.test(navigator.userAgent);
+    // an older phone: few processor cores or little memory
+    this.weak = this.light && ((navigator.deviceMemory || 8) <= 4 || (navigator.hardwareConcurrency || 8) <= 4);
+    globalThis.__TF_LOW = this.weak;
     this.W = canvas.width; this.H = canvas.height;
     this.getLevel = hooks.getLevel || (() => 0);
     this.c3 = hooks.cast3d || null; this.style = 'puppet'; this.scriptStyle = 'puppet'; this.orbit = 0; this._dt = 0.016; this.extras = []; this._shk = [0, 0]; this._cam = { cx: this.W / 2, cy: this.H / 2, z: 1 };
@@ -83,7 +89,8 @@ export class Stage {
   setLight(on) {
     this.light = !!on || /Android|iPhone|iPad/i.test(navigator.userAgent);
     const r = this.c3?.renderer;
-    if (r?.setPixelRatio) { r.setPixelRatio(on ? 0.75 : 1); this.c3.resize(this.W, this.H); }
+    this.ratio = this.weak ? 0.6 : on ? 0.75 : 1; this.slow = 0; this.avg = 33;
+    if (r?.setPixelRatio) { r.setPixelRatio(this.ratio); this.c3.resize(this.W, this.H); }
   }
 
   /* ----- setup ----- */
@@ -104,7 +111,7 @@ export class Stage {
   setupScene(sc) {
     this._beatNo = 0; this._closeRun = 0;
     const W = this.W;
-    this.scene = sc; this.board = sc.board || null;
+    this.scene = sc; this.board = sc.board || null; this.sceneT0 = this.time || 0;
     this.presenter = sc.layout === 'presenter';
     this.cards = (sc.cards || []).map((c) => ({ ...c, shownAt: null, clearAt: null, focus: 0 })); this.cardsShown = 0;
     if (this.presenter) prepareCards(this.ctx, this.cards, W, this.H);
@@ -127,9 +134,9 @@ export class Stage {
     const boardLeft = this.boardRect && this.boardRect.x < W / 2;
     const fr = this.presenter ? (n === 1 ? [0.5] : Array.from({ length: n }, (_, i) => i / (n - 1))) : n === 1 ? [this.board ? (boardLeft ? 0.22 : 0.78) : 0.5] : n === 2 ? (this.board ? [0.04, 0.96] : [0.25, 0.75]) : Array.from({ length: n }, (_, i) => 0.1 + (0.8 * i) / (n - 1));
     const DZ = [0, -0.2, 0.12, -0.32, 0.22, -0.1, 0.05, -0.25];
-    list.forEach((a, i) => { a.z = a.zb = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; a.held = a.held0; this.setAction(a, 'idle'); });
+    list.forEach((a, i) => { a.z = a.zb = this.presenter || n < 3 ? 0 : DZ[i % DZ.length]; a.x = lo + (hi - lo) * (fr[i] ?? 0.5); a.y = this.groundY; a.move = null; a.speaking = false; a.held = a.held0; this.setAction(a, sc.background === 'nightclub' ? 'dance' : 'idle'); });
     this.houseGeo = null; this._lf = null; this._focusIds = null; this._zs = new Map();
-    for (const a of this.actors.values()) { a.floor = 0; a.fy = 0; a.stair = null; }
+    for (const a of this.actors.values()) { a.floor = 0; a.fy = 0; a.stair = null; a.air = false; a.smashed = null; }
     const hz = !this.presenter && !this.board ? normHouse(sc.house) : null;
     if (hz) {
       const geo = this.houseGeo = layoutHouse(hz, W, this.H, this.groundY);
@@ -145,7 +152,7 @@ export class Stage {
       const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 14);
       ex.forEach((e, i) => {
         const side = i % 2 ? 1 : -1, row = Math.floor(i / 6), fx2 = clamp(0.5 + side * (0.14 + (Math.floor(i / 2) % 3) * 0.13 + row * 0.055 + 0.04 * ((i * 7) % 3)), 0.04, 0.96);
-        this.extras.push({ id: e.id, ch: CHARACTERS.find((k) => k.id === e.id), x: W * fx2, y: this.groundY - 18 - row * 8, z: -0.55 - 0.12 * (i % 3) - row * 0.4, flip: fx2 > 0.5 ? true : false, action: e.action === 'cheer' ? 'cheer' : 'idle', t0: -i * 0.37, slot: 'x' + i });
+        this.extras.push({ id: e.id, ch: CHARACTERS.find((k) => k.id === e.id), x: W * fx2, y: this.groundY - 18 - row * 8, z: -0.55 - 0.12 * (i % 3) - row * 0.4, flip: fx2 > 0.5 ? true : false, action: sc.background === 'nightclub' ? 'dance' : e.action === 'cheer' ? 'cheer' : 'idle', t0: -i * 0.37, slot: 'x' + i });
       });
     }
     this.overlay.line = null; this.fx.clear();
@@ -197,6 +204,7 @@ export class Stage {
     const { W, H } = this, here = this.here(), spk = this.actors.get(p.speaker) || a, lis = p.listener ? this.actors.get(p.listener) : null; this._focusIds = [spk?.id, lis?.id];
     const pos = (x) => { const q = this.proj(x.x, x.z || 0); return { x: q.x, y: q.y - (x.fy || 0), hc: this.hcOf(x, q) * (CAST_BY_ID.get(x.id)?.look?.beast ? 0.78 : 1) }; };   // animals carry their heads lower
     let size = p.size, subj = [pos(spk)], look = spk.flip ? -1 : 1, fr;
+    if ((CAST_BY_ID.get(spk.id)?.look.size || 1) > 1.6 && ['close', 'ecu', 'mcu', 'medium', 'ots'].includes(size)) size = 'full';
     if (size === 'ots' && lis && lis !== spk) {
       fr = framing('mcu', subj, W, H, this.groundY, 0); fr.z *= 0.88;
       const side = lis.x < spk.x ? -1 : 1; fr.cx = subj[0].x + side * 0.2 * (W / fr.z); this.otsSide = side; this.fgId = lis.id;
@@ -288,12 +296,26 @@ export class Stage {
     if (on && !this.active) { this.active = true; this.last = performance.now(); requestAnimationFrame(this.loop); }
     else if (!on) this.active = false;
   }
+  /** if frames keep arriving late, draw the 3D a little softer until the phone keeps up */
+  govern(gap) {
+    if (!this.light || gap > 1000) return;
+    this.avg = (this.avg ?? 33) * 0.9 + gap * 0.1; this.slow = this.avg > 52 ? (this.slow || 0) + 1 : 0;
+    const r = this.c3?.renderer;
+    if (this.slow > 12 && r?.setPixelRatio && (this.ratio || 1) > 0.45) { this.ratio = Math.max(0.45, (this.ratio || 0.75) - 0.12); r.setPixelRatio(this.ratio); this.c3.resize(this.W, this.H); this.slow = 0; }
+  }
+  /** change scene while the recorder waits, so building the new picture is not seen as a freeze */
+  swap(sc) {
+    if (!this.hold) return this.setupScene(sc);
+    this.hold(true);
+    try { this.setupScene(sc); this.frame(0.016); } finally { this.hold(false); }
+  }
   loop(now) {
     if (!this.active) return;
     requestAnimationFrame(this.loop);
     if (this.light && now - this.last < 30) return;          // recording on a phone: a steady 30 frames a second
-    const dt = Math.min((now - this.last) / 1000, 0.1); this.last = now;
+    const gap = now - this.last, dt = Math.min(gap / 1000, 0.25); this.last = now;   // a slow phone skips ahead, so the picture stays with the voice
     this.frame(dt);
+    this.govern(gap);
   }
   frame(dt) {
     try { this.update(dt); } catch (e) { this.frameError(e); }
@@ -315,6 +337,7 @@ export class Stage {
       if (info.dur && !info.hold && this.time - a.t0 > info.dur + 0.05) this.setAction(a, 'idle');
     }
     this.avoidOverlap(dt);
+    this.updatePowers(dt);
     if (this.speaker && !this.presenter) for (const o of this.actors.values()) if (o.present && o !== this.speaker && !o.move && (o.action === 'idle' || o.emotion === 'listen')) { const dxs = this.speaker.x - o.x; if (Math.abs(dxs) > 28) o.flip = dxs < 0; }
     this.level += (this.getLevel() - this.level) * 0.55;
     this.shake = max(0, this.shake - dt * 2.6);
@@ -334,6 +357,39 @@ export class Stage {
     const o = this.overlay;
     o.titleT = max(0, o.titleT - dt); o.captionT = max(0, o.captionT - dt);
     o.fade += clamp(o.fadeTarget - o.fade, -dt * 3.5, dt * 3.5);
+  }
+
+  /** flying heroes rise and settle, smashes hit the ground, and big places rumble */
+  updatePowers(dt) {
+    for (const a of this.actors.values()) {
+      if (!a.ride && !a.stair && !this.houseGeo) {
+        const want = a.air ? (this.H > this.W ? 0.2 : 0.3) * this.H * (a.action === 'skyfly' ? 1.1 : 1) : 0;
+        a.fy = (a.fy || 0) + (want - (a.fy || 0)) * Math.min(1, dt * 3.4); if (a.fy < 1) a.fy = 0;
+      }
+      if (a.action === 'smash' && a.smashed !== a.t0 && this.time - a.t0 >= 0.45) { a.smashed = a.t0; a.smashAt = this.time; this.shake = 1.6; this.sfx('boom'); }
+    }
+    const bg = this.scene?.background, t = this.time - (this.sceneT0 || 0);
+    if ((bg === 'planecabin' || bg === 'runway') && this.active && t > 0.15 && this.jetFor !== this.scene) { this.jetFor = this.scene; this.sfx('jet'); }
+    if (bg === 'volcano') { const u = (t + 1.2) % 7; if (u < dt * 1.5) this.sfx('boom'); if (u < 3) this.shake = Math.max(this.shake, 0.32 * (1 - u / 3)); }
+    else if (bg === 'planecabin' || bg === 'runway') { const f = this.scene.flight; if (f === 'takeoff' && t < 3.2) this.shake = Math.max(this.shake, 0.16); if (f === 'land' && t > 4 && t < 4.4 && bg === 'planecabin') this.shake = Math.max(this.shake, 0.7); }
+  }
+
+  /** flames, speed streaks, shockwaves and flying glow, drawn where the 3D heads ended up */
+  drawPowers(ctx, heads, P) {
+    for (const a of this.actors.values()) {
+      if (!a.present || a.ride) continue;
+      const q = P(a), h = this.hcOf(a, q), dir = a.flip ? -1 : 1, col = POWER_COLOR[a.id.length % 4], t = this.time - a.t0;
+      if (a.air && (a.fy || 0) > 20) drawAura(ctx, q.x, q.y - h * 0.1, h, this.time, col);
+      if (a.move && (a.action === 'superspeed' || a.action === 'skyfly')) drawSpeed(ctx, q.x, q.y, h, a.move.to > a.move.from ? 1 : -1, this.time, col);
+      if (a.smashAt != null) drawSmash(ctx, q.x + dir * h * 0.25, q.y + 4, h, this.time - a.smashAt);
+      if (a.action === 'firebreath' && t > 0.45) {
+        const hd = heads.find((k) => k.id === a.id && !k.slot); if (!hd) continue;
+        const tg = a.aimAt && this.actors.get(a.aimAt), r = hd.r || h * 0.13, mx = hd.x + dir * r * 1.05, my = hd.y + r * 0.35;
+        let tx = mx + dir * Math.max(h * 1.5, this.W * 0.36), ty = my + r * 0.6;
+        if (tg && tg.present && (tg.x - a.x) * dir > 0) { const tq = P(tg); tx = tq.x - dir * r; ty = tq.y - this.hcOf(tg, tq) * 0.55; }
+        drawBreath(ctx, mx, my, tx, ty, t - 0.45, r, /ice|frost/.test(a.id));
+      }
+    }
   }
 
   /* ----- drawing ----- */
@@ -383,7 +439,7 @@ export class Stage {
   }
   /** bright flecks drifting through the air */
   drawMotes() {
-    if (this.presenter) return; const { ctx, W, H } = this, t = this.time;
+    if (this.presenter || this.weak) return; const { ctx, W, H } = this, t = this.time;
     ctx.save(); ctx.fillStyle = '#fff3b0';
     for (let i = 0; i < 46; i++) {
       const x = (((i * 0.618 + Math.sin(t * 0.3 + i) * 0.02 + t * 0.012) % 1) * W), y = (((i * 0.377 + t * (0.025 + (i % 5) * 0.008)) % 1) * H), r = 1.5 + (i % 4);
@@ -434,7 +490,7 @@ export class Stage {
       const z = v.z, sk = this._shk || [0, 0];
       const cx = clamp(v.cx, W / (2 * z), W - W / (2 * z)) - sk[0], cy = clamp(v.cy, H / (2 * z), H - H / (2 * z)) - sk[1];
       ctx.save(); this.sky(bg);
-      const ok = this.c3.renderSet(bg, { cx, cy, z }, this.groundY, this.orbit * 40);
+      const ok = this.c3.renderSet(bg, { cx, cy, z }, this.groundY, this.orbit * 40, { t: this.time - (this.sceneT0 || 0), flight: sc?.flight || 'fly' });
       if (ok) ctx.drawImage(this.c3.canvas, 0, 0, W, H);
       ctx.restore(); if (ok) return;
     }
@@ -489,7 +545,7 @@ export class Stage {
     g?.beginFrame?.();
     const w3 = use3;
     let ents3 = [], riders3 = [];
-    if (w3) { try { const r3 = this.rides3D(); ents3 = r3.ents; riders3 = r3.riders; ents3.push(...this.props3()); { const bg = this.scene?.background; if (['dock', 'airport', 'garage', 'station', 'highway'].includes(bg)) ents3.push({ k: 'set', name: bg, W: this.W, gy: this.groundY, doors: [] }); } if (this.houseGeo) ents3.push({ k: 'house', geo: this.houseGeo, gy: this.houseGeo.gy, doors: this.houseGeo.doors.map((d) => d.k), half: 0, occ: this.openRooms().map((a) => ({ x: a.x, floors: a.stair ? [0, 1] : [a.floor || 0] })) }); } catch (e) { console.warn('[toonforge] 3D vehicles failed, using drawings', e); this.noW3 = true; } }
+    if (w3) { try { const r3 = this.rides3D(); ents3 = r3.ents; riders3 = r3.riders; ents3.push(...this.props3()); ents3.push(...this.liftProps()); { const bg = this.scene?.background; if (['dock', 'airport', 'garage', 'station', 'highway'].includes(bg)) ents3.push({ k: 'set', name: bg, W: this.W, gy: this.groundY, doors: [] }); } if (this.houseGeo) ents3.push({ k: 'house', geo: this.houseGeo, gy: this.houseGeo.gy, doors: this.houseGeo.doors.map((d) => d.k), half: 0, occ: this.openRooms().map((a) => ({ x: a.x, floors: a.stair ? [0, 1] : [a.floor || 0] })) }); } catch (e) { console.warn('[toonforge] 3D vehicles failed, using drawings', e); this.noW3 = true; } }
     else { try { this.drawRides(v, g); } catch (e) { console.warn('[toonforge] vehicle draw failed', e); } }
     if (g) {
       try {
@@ -497,7 +553,7 @@ export class Stage {
         exP.forEach(({ q }) => this.softShadow(q.x, q.y, 42 * q.s, 0.16));
         ents3.forEach((e) => { if (e.k === 'veh' || (e.k === 'prop' && e.shadow)) this.softShadow(e.x, e.y, e.half * e.scale * 0.95, 0.2); });
         const hP = here.filter((a) => !(a.ride && a.ride.state === 'in')).map((a) => ({ a, q: P(a) }));
-        hP.forEach(({ a, q }) => { if (a.id !== this.fgId && !a.ride) this.softShadow(q.x, q.y, 58 * this.charScale * q.s, CAST_BY_ID.get(a.id)?.look.float ? 0.1 : 0.22); });
+        hP.forEach(({ a, q }) => { if (a.id !== this.fgId && !a.ride) this.softShadow(q.x, q.y + (a.air || a.fy < 40 ? a.fy || 0 : 0), 58 * this.charScale * q.s * (a.air ? 0.75 : 1), CAST_BY_ID.get(a.id)?.look.float || a.air ? 0.1 : 0.22); });
         const mk = (a, q, i) => this.itemFor(a, q, i, yawO);
         const ex = this.extras.map((e, i) => { const q = P(e); return { id: e.id, slot: e.slot, x: q.x, y: q.y, scale: this.charScale * 0.78 * q.s, flip: e.flip, action: e.action, t: this.time - e.t0, yaw: yawO, z: (e.z || 0) * 25 }; });
         const soft = [], sharp = [], fgItems = [];
@@ -527,6 +583,7 @@ export class Stage {
         heads.forEach((h) => { const a = this.actors.get(h.id); if (a && !h.slot && !a.ride && h.y != null && v.z) { const q = P(a); const hc = (q.y - h.y) / 0.88; if (hc > 20 && hc < 900) a.hc = hc / (q.s || 1); } });
         this._fgOut = () => out(fgItems, Math.max(dofPx * 1.3, fgItems.length ? 5 * fmtK : 0));
         heads.forEach((h) => !h.slot && drawExtra(ctx, h.pose, { x: h.x, y: h.y }, this.time, h.r));
+        this.drawPowers(ctx, heads, P);
       } catch (e) { console.error('[toonforge] 3D render failed', e); this.failed3D = e.message || '3D drawing failed'; this._fgOut = null; }
     }
     props.forEach((p) => { if (this.propFront(p)) this.drawProp(p); });
@@ -792,6 +849,16 @@ export class Stage {
     }
     return out;
   }
+  /** whatever a super-strong character is holding over their head */
+  liftProps() {
+    const out = [];
+    for (const a of this.actors.values()) {
+      if (!a.present || a.ride || a.action !== 'lift') continue;
+      const q = this.proj(a.x, a.z || 0), h = this.hcOf(a, q), id = a.liftObj || 'rock', sc2 = 1.5 * q.s * sizeOfProp(id) * 1.2, k = Math.min(1, (this.time - a.t0) / 0.45);
+      out.push({ slot: 'lift' + a.id, k: 'prop', id, x: q.x, y: q.y - (a.fy || 0) - h * (0.45 + 0.67 * k), z: 0, scale: sc2, dir: a.flip ? -1 : 1, yaw: 0.3, lift: 0, t: this.time, moving: false, half: 60, shadow: false });
+    }
+    return out;
+  }
   drawProp(p) {
     if (p._veh || (p.object && MODELS.has(p.object))) return;
     if (this._use3 && p.object && !this.isSkyProp(p)) return;   // vehicles people can sit in are drawn by drawRides()
@@ -1015,6 +1082,12 @@ export class Stage {
     if (a.ride) { beat = { ...beat, move: null }; if (ACTION_INFO[action]?.move) action = beat.line ? 'talk' : 'idle'; if (['punch', 'kick', 'hit', 'fall', 'jump', 'dance'].includes(action) && !beat.exit) action = beat.line ? 'talk' : 'idle'; }
     if (beat.drive && veh) driveTime = this.driveVeh(veh, beat.drive);
     if (beat.exit && a.ride) { await this.alight(a); veh = null; if (!beat.line && !beat.move && ACTION_INFO[action]?.move) action = 'idle'; }
+    // super powers
+    if (action === 'hover' || action === 'skyfly') a.air = true;
+    else if (['land', 'walk', 'run', 'superspeed', 'smash', 'lift', 'fall', 'knockout', 'sit', 'sleep', 'game'].includes(action)) a.air = false;
+    if (action === 'lift') a.liftObj = beat.object || 'rock';
+    if (action === 'firebreath') { a.aimAt = target ? target.id : null; this.later(0.45, () => this.sfx('fire')); }
+    if ((action === 'skyfly' || action === 'superspeed') && !beat.move) beat = { ...beat, move: a.x < this.W / 2 ? 'far_right' : 'far_left' };
     // stand still to talk/explain: a walk/run with nowhere to go becomes talk/idle
     if (ACTION_INFO[action]?.move && !beat.move && !['dribble', 'bounce', 'sprint'].includes(action)) action = beat.line ? 'talk' : 'idle';
 
@@ -1115,7 +1188,7 @@ export class Stage {
       }
     }
     this.overlay.line = null; a.speaking = false; a.line = null; if (this.speaker === a) this.speaker = null; a.emotion = null; if (this.presenter && a.seq === seq) { a.gaze = 0; a.aim = 0; } listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
-    if (!this.aborted && info.move) this.setAction(a, 'idle');
+    if (!this.aborted && info.move) this.setAction(a, a.air ? 'hover' : 'idle');
   }
 
   async run(script, voice, onProgress) {
@@ -1138,16 +1211,16 @@ export class Stage {
         const kind = sc.transition === 'rewind' && this.history.length > 3 ? 'rewind' : this.cine.on && !this.presenter ? (normTransition(sc.transition) === 'smash' ? 'smash' : 'cut') : 'wipe';   // hard cuts: no black gaps or ghost stripes
         if (kind === 'rewind') {
           this.sfx('scratch'); this.overlay.line = null;
-          this.overlay.rewind = { t0: this.time, dur: 1.5, frames: this.history }; this.keepHistory = false; await this.sleep(1.5); this.overlay.rewind = null; this.history = []; this.setupScene(sc);
-        } else if (kind === 'wipe') { this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] }; await this.sleep(0.45); this.setupScene(sc); await this.sleep(0.45); }
-        else if (kind === 'cut') { this.sfx('whoosh'); this.setupScene(sc); }
+          this.overlay.rewind = { t0: this.time, dur: 1.5, frames: this.history }; this.keepHistory = false; await this.sleep(1.5); this.overlay.rewind = null; this.history = []; this.swap(sc);
+        } else if (kind === 'wipe') { this.sfx('whoosh'); this.overlay.wipe = { t: 0, dur: 0.9, color: cols[si % cols.length] }; await this.sleep(0.45); this.swap(sc); await this.sleep(0.45); }
+        else if (kind === 'cut') { this.sfx('whoosh'); this.swap(sc); }
         else {
           let snap = null;
           if (kind === 'dissolve') { try { snap = document.createElement('canvas'); snap.width = this.W; snap.height = this.H; snap.getContext('2d').drawImage(this.ctx.canvas, 0, 0); } catch { snap = null; } }
           const dur = kind === 'smash' ? 0.24 : kind === 'dissolve' ? 0.9 : 1.0;
           if (kind === 'whip' || kind === 'smash') this.sfx('whoosh'); else if (kind === 'dissolve') this.sfx('whoosh');
           this.overlay.trans = { kind: snap || kind !== 'dissolve' ? kind : 'fade', t: 0, dur, snap };
-          await this.sleep(kind === 'dissolve' ? 0.02 : dur / 2); this.setupScene(sc); await this.sleep(kind === 'dissolve' ? dur : dur / 2);
+          await this.sleep(kind === 'dissolve' ? 0.02 : dur / 2); this.swap(sc); await this.sleep(kind === 'dissolve' ? dur : dur / 2);
         }
       }
       if (si) this.sfx('pop');

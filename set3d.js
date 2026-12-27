@@ -1,6 +1,7 @@
 /* Toonforge 3D backgrounds: real geometry seen through a perspective camera (depth, shadows, haze).
    One world unit = one screen pixel at the depth where the actors stand (z = 0, ground at y = 0). */
 import { PB, prim } from './puppet3d.js';
+import { robloxHouse } from './scenery.js';
 import { WORLD_NAMES, WORLD_SKIES, INDOOR_WORLDS, buildWorld } from './worlds.js';
 
 export const SET_NAMES = ['farm', 'city', 'market', 'forest', 'desert', 'snow', 'pitch', 'arena', 'classroom', 'office', 'kitchen', 'studio', ...WORLD_NAMES];
@@ -31,6 +32,8 @@ const DOME = (() => {
 })();
 
 export function buildSet(name, W, D) {
+  const anims = [];
+  const anim = (update, o = {}) => { const g = new PB(null); anims.push({ pb: g, update, casts: !!o.casts, glow: !!o.glow, opacity: o.opacity }); return g; };
   const pb = new PB(null), flat = new PB(null);           // pb casts shadows, flat (ground, clouds) does not
   let seed = [...name].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 233280;
   const R = (a = 0, b = 1) => { seed = (seed * 9301 + 49297) % 233280; return a + (seed / 233280) * (b - a); };
@@ -39,28 +42,21 @@ export function buildSet(name, W, D) {
   const box = (col, x, y, z, sx, sy, sz, rot, t = pb) => t.add(CUBE, col, x, y, z, sx, sy, sz, rot);
   const ball = (col, x, y, z, r, ry = r, t = pb) => t.add(prim('s'), col, x, y, z, r, ry, r);
   const dome = (col, x, z, r, h, t = pb) => t.add(DOME, col, x, 0, z, r, h, r);
-  const cyl = (col, x, y, z, r, h) => pb.add(prim('y'), col, x, y, z, r, h, r);
-  const cone = (col, x, y, z, r, h) => pb.add(prim('k'), col, x, y, z, r, h, r);
+  const cyl = (col, x, y, z, r, h, t = pb) => t.add(prim('y'), col, x, y, z, r, h, r);
+  const cone = (col, x, y, z, r, h, t = pb) => t.add(prim('k'), col, x, y, z, r, h, r);
   const ground = (col, z0 = -5200, z1 = D * 0.8) => box(col, 0, -30, (z0 + z1) / 2, 14000, 60, z1 - z0, null, flat);
   const flecks = (cols, count, w, t, h, z0 = -900, z1 = D * 0.45) => { for (let k = 0; k < count * 0.55; k++) { const z = R(z0, z1); box(pick(cols), X(R(-1.3, 1.3), z), h / 2 + 0.5, z, R(w * 0.5, w * 1.5), h, t, [0, R(0, 3.14), 0], flat); } };
   const cloud = (x, y, z, s) => { for (let k = 0; k < 6; k++) ball('#ffffff', x + (k - 2.5) * s * 0.7, y + R(-0.2, 0.5) * s, z + R(-1, 1) * s * 0.3, s * R(0.6, 1.1), s * R(0.45, 0.75), flat); };
   const tree = (x, z, s) => { cyl('#7a4a26', x, 55 * s, z, 22 * s, 110 * s); for (const [dx, dy, r] of [[0, 170, 85], [-55, 130, 62], [55, 135, 60], [0, 230, 55]]) ball(pick(['#3fae3f', '#57c246', '#2f9a3c']), x + dx * s, dy * s, z + R(-20, 20), r * s); };
   const pine = (x, z, s, snow) => { cyl('#6b4022', x, 35 * s, z, 16 * s, 70 * s); for (let k = 0; k < 3; k++) { cone(snow && k === 2 ? '#ffffff' : ['#1f6b3a', '#27804a', '#2f9457'][k], x, (110 + k * 75) * s, z, (100 - k * 22) * s, 130 * s); } };
   const bush = (x, z, s) => { for (const dx of [-30, 0, 30]) ball(pick(['#47b23f', '#36993a']), x + dx * s, 20 * s, z, 34 * s, 30 * s); };
-  const house = (x, z, w, h, wall, roof, turn = 0) => {
-    const d = w * 0.7, c = Math.cos(turn), sn = Math.sin(turn), at = (col, dx, y, dz, sx, sy, sz, rz = 0) => box(col, x + dx * c + dz * sn, y, z - dx * sn + dz * c, sx, sy, sz, [0, turn, rz]);
-    at(wall, 0, h / 2, 0, w, h, d); at('#e9e4da', 0, 8, 0, w + 12, 16, d + 12);
-    for (const s of [-1, 1]) at(roof, s * w * 0.27, h + w * 0.17, 0, w * 0.66, 22, d + 40, -s * 0.56);
-    for (let k = 0; k < 4; k++) at(wall, 0, h + k * w * 0.07 + w * 0.035, 0, w * (0.82 - k * 0.22), w * 0.07, d);
-    at('#6b4128', 0, h * 0.24, d / 2 + 4, w * 0.18, h * 0.48, 8);
-    for (const s of [-1, 1]) { at('#ffffff', s * w * 0.29, h * 0.58, d / 2 + 4, w * 0.2, h * 0.27, 8); at('#8fd0ff', s * w * 0.29, h * 0.58, d / 2 + 7, w * 0.16, h * 0.21, 8); at('#ffffff', s * w * 0.29, h * 0.58, d / 2 + 10, 5, h * 0.21, 6); }
-  };
+  const house = (x, z, w, h, wall, roof, turn = 0) => robloxHouse(box, { x, z, w, h, wall, roof, turn: turn || (x < 0 ? 0.32 : -0.32), porch: w >= 300 });
   const fence = (z, col = '#f4efe2') => { for (let x = -half(z) * 1.3; x < half(z) * 1.3; x += 70) box(col, x, 45, z, 16, 90, 14); for (const y of [30, 66]) box(col, 0, y, z, half(z) * 2.6, 14, 8); };
   const hills = (cols, z, h) => { for (let k = -2; k <= 2; k++) dome(cols[(k + 2) % cols.length], X(k * 0.75 + R(-0.2, 0.2), z), z + R(-200, 200), R(800, 1200), R(h * 0.6, h), flat); };
   const outdoors = !['classroom', 'office', 'kitchen', 'studio', ...INDOOR_WORLDS].includes(name);
   if (outdoors && name !== 'arena') for (let k = 0; k < 6; k++) cloud(X(R(-1.2, 1.2), -2600), R(750, 1700), -2600 - R(0, 600), R(70, 130));
 
-  if (WORLD_NAMES.includes(name)) buildWorld(name, { box, ball, dome, cyl, cone, ground, flecks, cloud, tree, pine, house, hills, fence, R, pick, X, half, D, W, pb, flat });
+  if (WORLD_NAMES.includes(name)) buildWorld(name, { box, ball, dome, cyl, cone, ground, flecks, cloud, tree, pine, house, hills, fence, R, pick, X, half, D, W, pb, flat, anim });
   else if (name === 'farm') {
     ground('#6cbc3c'); box('#e3bd62', 0, -28, 0, 1500, 60, 1500, null, flat);
     hills(['#57a83a', '#74bd45'], -3800, 520);
@@ -135,5 +131,5 @@ export function buildSet(name, W, D) {
     else if (name === 'kitchen') { for (let x = -half(-660) * 1.2; x < half(-660) * 1.2; x += 180) { box('#4a9ab0', x, 80, -680, 170, 160, 110); box('#e9e4da', x, 168, -680, 182, 18, 122); ball('#ffd23f', x, 110, -620, 9); box('#4a9ab0', x, 480, -720, 170, 150, 60); ball('#ffd23f', x + 50, 440, -686, 9); } win(0, 310); table(X(0.8, -360), -360, 220, '#c98f4f'); }
     else { for (let k = -4; k <= 4; k++) box(k & 1 ? '#5a4d92' : '#6a5ba6', k * 150, 450, -730, 90, 900, 20); for (const f of [-0.85, 0.85]) { cyl('#22262f', X(f, -500), 220, -500, 9, 440); ball('#fff6c4', X(f, -500), 450, -500, 42); } }
   }
-  return { cast: pb, flat };
+  return { cast: pb, flat, anims };
 }

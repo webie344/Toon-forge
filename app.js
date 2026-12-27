@@ -149,6 +149,7 @@ const CAMERAS = ['wide', 'medium', 'close'];
 const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
+  firebreath: 'breathes a huge jet of real fire (dragons; ice_dragon breathes frost). "target" gets the blast', hover: 'takes off and stays floating in the air', skyfly: 'flies across the sky like a superhero (add move); stays airborne until "land"', land: 'flies down and lands', superspeed: 'super-speed dash with streaks (add move)', smash: 'super-strength ground punch with a shockwave', lift: 'holds something huge over the head; add "object":"car" (or bus, rock, house...)',
   eat: 'eats or drinks the held item', show: 'holds the held item up for everyone to see', give: 'hands the held item to "target"',
   dribble: 'runs with a football at the feet (add move)', shoot: 'shoots the football at goal', header: 'jumps and heads the football', keeper: 'goalkeeper dive and save', celebrate: 'goal celebration', bounce: 'dribbles a basketball (add move)', hoop: 'basketball jump shot', dunk: 'slam dunk', sprint: 'sprints at full speed (add move)',
   stance: 'fighting stance, ready', uppercut: 'rising uppercut (target close)', jumpkick: 'flying jump kick', spinkick: 'spinning kick', slash: 'sword or katana slash', stab: 'spear or sword thrust', throw: 'throws a shuriken', block: 'blocks an attack', dodge: 'leans back to dodge', backflip: 'backflip', powerup: 'shakes while gathering power', charge: 'runs in attacking', knockout: "knocked out cold (that character's last beat)", kneel: 'kneels respectfully', salute: 'salutes', guard: 'stands at attention', 
@@ -162,6 +163,7 @@ const ACTION_ALIASES = {
   walking: 'walk', running: 'run', sprint: 'run', dash: 'run', jog: 'run', fight: 'punch', punching: 'punch', kicking: 'kick',
   die: 'fall', death: 'fall', dead: 'fall', collapse: 'fall', roll: 'jump', aim: 'point', pointing: 'point', present: 'point', presenting: 'point',
   explain: 'talk', speak: 'talk', talking: 'talk', gesture: 'talk', stand: 'idle', greet: 'wave', hurt: 'hit', react: 'hit', 
+  fire: 'firebreath', breathefire: 'firebreath', breathesfire: 'firebreath', flame: 'firebreath', frostbreath: 'firebreath', takeoff: 'hover', float: 'hover', levitate: 'hover', soar: 'skyfly', flyacross: 'skyfly', superfly: 'skyfly', landing: 'land', speed: 'superspeed', superrun: 'superspeed', zoom: 'superspeed', groundpound: 'smash', superpunch: 'smash', superstrength: 'smash', liftheavy: 'lift', carry: 'lift',
   laughing: 'laugh', shocked: 'surprised', mad: 'angry', dancing: 'dance', celebrate: 'dance', shoot: 'point',
 };
 const actionKey = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -200,17 +202,18 @@ function refBlock(ref) {
 // writer gets a short brief. (The long one is still what "Copy brief for Claude" gives.)
 function compactPrompt(pinned, length, images, energy, ref) {
   const scenes = ref?.scenes?.length || (length === 'long' ? 7 : 6);
-  const ids = 'tom bean boy girl dad mom granny grandpa student_boy student_girl teacher_man teacher_woman scientist farmer village_chief market_woman policeman thief doctor nurse firefighter chef builder pilot astronaut reporter footballer musician king queen princess knight wizard witch pirate ninja cowboy clown bolt alien zombie ghost kit dog bear panda lion monkey cow goat elephant dragon santa elf_girl fairy snowman gingerbread genie ogre president'.split(' ');
+  const ids = 'tom bean boy girl dad mom granny grandpa student_boy student_girl sky_zuri volt_kid titan_tobi nova_girl giant_bako giant_mimi giant_stone teacher_man teacher_woman scientist farmer village_chief market_woman policeman thief doctor nurse firefighter chef builder pilot astronaut reporter footballer musician king queen princess knight wizard witch pirate ninja cowboy clown bolt alien zombie ghost kit dog bear panda lion monkey cow goat elephant dragon santa elf_girl fairy snowman gingerbread genie ogre president ice_dragon baby_dragon'.split(' ');
   return `You write short, funny cartoon stories that are acted out by 3D puppets. Return ONLY JSON.
 STORY: one impossible but simple rule, said in the first line while we see it happen. A narrator in the story tells it ("vo":true). Try three times, each bigger and sillier, then a twist planted in scene 1. The last line leads back to the first. Short spoken lines (4-14 words). No morals. Voice: ${energy === 'calm' ? 'calm' : 'excited'}. If the idea is a fact or lesson, teach it through the story.
 EXACTLY ${scenes} scenes, 3 beats each. Every beat has an action and an emotion. At most 4 characters per scene.
 characters: ${[...new Set([...pinned, ...ids])].join(' ')}
 backgrounds: ${BACKGROUND_NAMES.join(' ')}${images.length ? ' ' + images.map((i) => i.id).join(' ') : ''}
 actions: ${ACTION_NAMES.join(' ')}
+special: sky_zuri/nova_girl fly (hover, skyfly+move, land); volt_kid superspeed+move; titan_tobi smash, lift (add "object":"car"); dragons firebreath+target; giants are huge. Places: nightclub (dance), town, sea, beach, volcano (erupts), runway and planecabin (scene "flight":"takeoff|fly|land").
 emotions: excited cheerful calm sad angry worried surprised smug curious sarcastic deadpan whisper dramatic proud laugh
 props: house village_hut school shop castle tree palm_tree bush rock haystack car bus truck motorbike table chair bed sofa tv fridge gift_box cake balloon fireworks trophy_podium market_stall fountain crown potion
 held items: ${HELD3D.join(' ')}
-sfx (only some beats): boing bonk vineboom scratch wahwah drumroll tada gasp slide kaching
+sfx (only some beats): fire boom boing bonk vineboom scratch wahwah drumroll tada gasp slide kaching
 ${pinned.length ? `Include these characters: ${pinned.join(', ')}.\n` : ''}JSON shape (leave out fields you do not need):
 {"title":"","narrator":"id","music":"upbeat|playful|calm|dramatic","cast":["id"],"scenes":[{"background":"","cast":["id"],"props":[{"object":"","at":"far_left|left|center|right|far_right"}],"beats":[{"character":"id","action":"","line":"","vo":true,"emotion":"","camera":"wide|medium|close","target":"id","move":"left|center|right|toward|away","prop":"held item","sfx":""}]}]}`;
 }
@@ -251,6 +254,8 @@ ACTIONS:
 ${actions}
 
 BACKGROUNDS: ${BACKGROUND_NAMES.join(', ')}
+LIVING PLACES (they move by themselves): nightclub (dance floor, DJ, dancers), town (deep Roblox houses, neighbours outside and in the windows), sea (pier, waves, whale, boat), beach, volcano (really erupts), runway (a big plane behind the actors), planecabin (inside a flying plane). For runway and planecabin set scene "flight":"takeoff", "fly" or "land"; tell a trip in that order.
+SUPER POWERS: heroes sky_zuri and nova_girl use "hover", "skyfly" (add move) and "land"; volt_kid uses "superspeed" (add move); titan_tobi uses "smash" and "lift" (add "object":"car"). Dragons (dragon, baby_dragon, ice_dragon) use "firebreath" with "target". Giants (giant_bako, giant_mimi, giant_stone) are twice as tall: put at most one or two in a scene.
 CAMERAS: ${CAMERAS.join(', ')}
 VEHICLES (people can really get in): give the scene a prop {"object":"<vehicle>","at":"left|center|right","park":true,"scale":1.3}. Beat "enter":"<vehicle>" (character walks to it, door opens, sits inside), "drive":"off_right" (the vehicle drives/flies/sails away with passengers), "exit":true (gets out). Rideable: ${RIDE_IDS.join(', ')}. Good places: dock, airport, garage, station, highway.
 HOUSES: scene "house":{"rooms":["hall","living","kitchen"],"upstairs":["bedroom","bathroom"]} is a real 3D house: solid from outside, and a room only opens up while someone is inside it (add "view":"cutaway" to see every room at once like a dollhouse) (max 4 rooms downstairs; room types: ${ROOM_WORDS.join(', ')}). Beat "move":"kitchen" walks through the open doors to that room; "upstairs"/"downstairs" use the stairs; "outside" leaves via the front door.
@@ -455,7 +460,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       if (move && ATTACKS.includes(action)) move = null;
       if (move && !ACTION_INFO[action].move) action = 'walk';
       // speaking: stand and talk, never punch/jump/fall while speaking
-      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint', 'eat', 'show', 'give'].includes(action)) action = 'talk';   // narrated beats keep their action
+      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint', 'eat', 'show', 'give', 'firebreath', 'smash', 'land'].includes(action)) action = 'talk';   // narrated beats keep their action
       if (line && !move && ['idle', 'walk', 'run'].includes(action)) action = 'talk';
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
@@ -478,7 +483,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall' || ra === 'knockout')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(prop ? { prop } : {}), ...(made_up || b?.stunt ? { stunt: true } : {}), ...(b?.vo && line ? { vo: true } : {}) };
+      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(prop ? { prop } : {}), ...(action === 'lift' ? { object: OBJECT_IDS.includes(String(b?.object || b?.prop || '').toLowerCase()) ? String(b.object || b.prop).toLowerCase() : 'rock' } : {}), ...(made_up || b?.stunt ? { stunt: true } : {}), ...(b?.vo && line ? { vo: true } : {}) };
     });
 
     // attackers step up to their target first
@@ -516,7 +521,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     } else beats.forEach((b) => { b.card = false; });
 
     const bg = String(sc?.background || '').toLowerCase().trim();
-    const bgOk = bg === 'village' ? 'farm' : BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
+    const bgOk = bg === 'village' ? 'farm' : bg === 'ocean' && !cards.length && sc?.layout !== 'presenter' ? 'sea' : BACKGROUND_NAMES.includes(bg) ? bg : imageIds.includes(String(sc?.background || '').trim()) ? String(sc.background).trim() : 'studio';
     const cam = String(sc?.camera || '').toLowerCase();
     const propPos = (v, d) => (PROP_POS.includes(String(v)) ? String(v) : d);
     const props = (Array.isArray(sc?.props) ? sc.props : []).slice(0, 8).map((p) => {
@@ -540,7 +545,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
     const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 14);
     return {
-      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', house: normHouse(sc?.house) || undefined, look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48),
+      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', house: normHouse(sc?.house) || undefined, look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48), flight: ['takeoff', 'fly', 'land'].includes(sc?.flight) ? sc.flight : undefined,
       style: STYLE_NAMES.includes(sc?.style) ? sc.style : '', targetDur: clamp(Number(sc?.targetDur) || 0, 0, 40), art: sanitizeSvg(sc?.art, 90000), sprites: cleanSprites(sc?.sprites), props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
       layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };
@@ -1228,14 +1233,24 @@ function pickMime() {
 }
 function startRecording(canvas) {
   if (!window.MediaRecorder) throw new Error('This browser cannot record video. Try Chrome, Edge or Firefox.');
-  const stream = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...audio.dest.stream.getAudioTracks()]);
+  // older phones: encode a 3/4 size copy at 24 frames a second, which is about half the work
+  let source = canvas, copy = 0;
+  if (stage?.weak) {
+    source = document.createElement('canvas'); source.width = Math.round(canvas.width * 0.375) * 2; source.height = Math.round(canvas.height * 0.375) * 2;
+    const x = source.getContext('2d', { alpha: false });
+    const paint = () => { x.drawImage(canvas, 0, 0, source.width, source.height); };
+    paint(); copy = setInterval(paint, 41);
+  }
+  const stream = new MediaStream([...source.captureStream(stage?.weak ? 24 : 30).getVideoTracks(), ...audio.dest.stream.getAudioTracks()]);
   const mime = pickMime();
-  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: (navigator.deviceMemory || 8) <= 4 ? 2_500_000 : 5_000_000 });
+  const rec = new MediaRecorder(stream, { ...(mime ? { mimeType: mime } : {}), videoBitsPerSecond: stage?.weak || (navigator.deviceMemory || 8) <= 4 ? 2_500_000 : 5_000_000 });
   const chunks = [];
   rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
   rec.start(250);
+  if (stage) stage.hold = (on) => { try { if (on && rec.state === 'recording') rec.pause(); else if (!on && rec.state === 'paused') rec.resume(); } catch { /* */ } };
   return {
     stop: () => new Promise((resolve) => {
+      clearInterval(copy); if (stage) stage.hold = null;
       rec.onstop = () => resolve(new Blob(chunks, { type: (mime || 'video/webm').split(';')[0] }));
       if (rec.state !== 'inactive') rec.stop(); else resolve(new Blob(chunks));
     }),

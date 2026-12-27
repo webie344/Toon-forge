@@ -183,6 +183,9 @@ export class Sfx {
       return;
     }
     if (kind === 'whoosh') this.nz(t, 0.4, 350, 2800, 0.5);
+    else if (kind === 'fire') { this.nz(t, 1.5, 300, 900, 0.75, 'lowpass'); this.nz(t, 1.2, 1400, 700, 0.3); this.tone(90, 55, t, 1.0, 0.25, 'sawtooth'); }
+    else if (kind === 'boom') { this.tone(80, 28, t, 1.3, 1.0); this.nz(t, 1.4, 700, 80, 0.85, 'lowpass'); }
+    else if (kind === 'jet') { this.nz(t, 2.6, 200, 1600, 0.3); this.tone(70, 150, t, 2.4, 0.16, 'sawtooth'); }
     else if (kind === 'oof') { this.vox(260, 120, t, 0.16, 0.9, 520, 900); this.tone(180, 90, t, 0.12, 0.35, 'triangle'); }        // original toy grunt
     else if (kind === 'click') { this.tone(1300, 700, t, 0.035, 0.35, 'triangle'); this.nz(t, 0.02, 3500, 3500, 0.15, 'highpass'); }
     else if (kind === 'coin') { this.tone(988, 988, t, 0.08, 0.28, 'square'); this.tone(1319, 1319, t + 0.08, 0.3, 0.28, 'square'); }
@@ -219,6 +222,6 @@ export class Sfx {
   }
 }
 
-export const SFX_NAMES = ['boing','bonk','vineboom','scratch','wahwah','buzzer','crickets','drumroll','kaching','levelup','heartbeat','censor','bruh','sting','tada','slide','slideup','gasp','punch','splat','clock','laugh','cheer','whoosh','pop','ding','thud','sparkle','oof','click','coin','step'];
+export const SFX_NAMES = ['boing','bonk','vineboom','scratch','wahwah','buzzer','crickets','drumroll','kaching','levelup','heartbeat','censor','bruh','sting','tada','slide','slideup','gasp','punch','splat','clock','laugh','cheer','whoosh','pop','ding','thud','fire','boom','jet','sparkle','oof','click','coin','step'];
 /** which sounds belong AFTER the line (punchline stingers) rather than at its start */
 export const SFX_AFTER = new Set(['vineboom','scratch','wahwah','buzzer','crickets','bruh','sting','tada','kaching','levelup','ding','laugh','cheer','censor','heartbeat','drumroll','slide','bonk']);

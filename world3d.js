@@ -3,6 +3,7 @@
    so a rider really sits inside the bike and a door really swings open.
    Units are stage pixels at scale 1.  x = forward, y = up, z = toward the camera. */
 import { PB, shade } from './puppet3d.js';
+import { robloxHouse } from './scenery.js';
 import { drawObject, objectInfo } from './objects.js';
 
 const { PI, sin, cos, min, max, abs } = Math;
@@ -617,7 +618,11 @@ export function createWorld(THREE) {
     v.wheels2(70, 20, 20, 18, 40); v.wheels2(-68, 25, 25, 22, 40);
     return v;
   }
+  // houses are real boxes with sides, a roof and windows, not an inflated drawing
+  const rhouse = (o) => () => { const v = new VB({ hw: 100 }); robloxHouse((c, x, y, z, w, h, d, rot) => v.rb(c, x, y, z - (o.d || o.w * 0.82) / 2, w, h, d, 3, rot || undefined), o); return v; };
   const BUILD = {
+    house: rhouse({ w: 230, h: 170, d: 180, people: [null, { shirt: '#3b82f6', skin: '#c98f66', hair: '#2a1a10' }] }),
+    bungalow: rhouse({ w: 320, h: 140, d: 190, wall: '#a9cbe8', roof: '#3f5f9a' }),
     race_car: () => raceCar('#e5233d', '#ffffff'), race_car_blue: () => raceCar('#1f6fe0', '#ffd23f'), race_car_yellow: () => raceCar('#ffc81f', '#1b1b1f'),
     car: () => car({ col: '#e5484d' }),
     taxi: () => car({ col: '#ffc933', sp: (v, d) => { v.rb('#fff', d.cx, d.top + d.cabH + 12, 0, 44, 16, 24, 4); for (let i = -2; i <= 2; i++) v.rb('#2b2f3a', -56 + i * 28, 38, 41.4, 14, 6, 1, 1); } }),

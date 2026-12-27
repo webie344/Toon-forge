@@ -72,7 +72,7 @@ export class Cast3D {
   }
 
   /** draws a real 3D background into this.canvas; false = no set for this name. view = the stage camera {cx, cy, z} */
-  renderSet(name, view, groundY, drift = 0) {
+  renderSet(name, view, groundY, drift = 0, info = {}) {
     if (!SET_NAMES.includes(name)) return false;
     const T = this.T, { W, H } = this, D = Math.round(H * 1.55), h = Math.round(H * 0.27);
     try {
@@ -91,10 +91,16 @@ export class Cast3D {
           const c = sun.shadow.camera; c.left = -1900; c.right = 1900; c.top = 1900; c.bottom = -1900; c.near = 100; c.far = 6000; c.updateProjectionMatrix();
         }
         const cam = new T.PerspectiveCamera((2 * Math.atan(H / 2 / D) * 180) / Math.PI, W / H, 20, 14000);
-        s = { scene, cam }; this.sets.set(key, s);
+        const anims = (built.anims || []).filter((a) => a.pb.v).map((a) => {
+          a.pb.three = T;
+          const am = a.glow ? new T.MeshBasicMaterial({ vertexColors: true, side: T.DoubleSide, fog: false, ...(a.opacity != null ? { transparent: true, opacity: a.opacity, depthWrite: false, blending: T.AdditiveBlending } : {}) }) : mat;
+          const m = new T.Mesh(a.pb.geometry(), am); m.frustumCulled = false; m.castShadow = a.casts; scene.add(m); return { m, update: a.update };
+        });
+        s = { scene, cam, anims }; this.sets.set(key, s);
       }
       const z = Math.max(1, view.z || 1), yH = groundY - h, x = Math.min(W - W / z, Math.max(0, view.cx - W / (2 * z))), y = view.cy - H / (2 * z) + (H / 2 - yH);
       s.cam.position.set(drift, h, D); s.cam.setViewOffset(W, H, x, y, W / z, H / z); s.cam.updateProjectionMatrix();
+      for (const a of s.anims) a.update(a.m, info.t || 0, info);
       this.renderer.render(s.scene, s.cam); return true;
     } catch (e) { console.warn('[toonforge] 3D background failed, using the painting', e); return false; }
   }

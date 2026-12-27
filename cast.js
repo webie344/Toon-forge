@@ -213,6 +213,17 @@ C('racer_skid', "Skid Santos", 'Racing drivers', "Race car driver, car number 63
 C('racer_gears', "Gears Gozie", 'Racing drivers', "Race car driver, car number 81", 'austin', { skin: SK.brown, hair: 'none', top: 'jersey', topC: '#38bdf8', top2: '#ffffff', num: 81, botC: '#38bdf8', shoeC: '#1b1b1f', hat: 'helmet', hatC: '#38bdf8', hat2: '#ffffff' });
 C('racer_flag', "Finn Finish", 'Racing drivers', "Race car driver, car number 90", 'daniel', { skin: SK.deep, hair: 'none', top: 'jersey', topC: '#2f6fd1', top2: '#ffd23f', num: 90, botC: '#2f6fd1', shoeC: '#1b1b1f', hat: 'helmet', hatC: '#2f6fd1', hat2: '#ffd23f' });
 
+/* ---------- superheroes (all original) ---------- */
+C('sky_zuri', 'Captain Skyra', 'Superheroes', 'Flying superhero who loves a dramatic landing', 'diana', { skin: SK.dark, hair: 'pony', hairC: '#15110e', top: 'jersey', topC: '#2f6fd1', top2: '#ffd23f', botC: '#1d2f6b', shoeC: '#ffd23f', cape: '#ffd23f', face: ['mask'], extra: ['belt'], glove: '#ffd23f', boots: true }, { pitch: 1.1 });
+C('volt_kid', 'Zip Volt', 'Superheroes', 'Super-fast teenage hero who never stops moving', 'austin', { skin: SK.tan, hair: 'spiky', hairC: '#ffd23f', top: 'jersey', topC: '#ffd23f', top2: '#1b1b22', botC: '#1b1b22', shoeC: '#35e0ff', face: ['mask'], extra: ['belt'], glove: '#35e0ff', build: 'teen' }, { pitch: 1.25, rate: 1.15 });
+C('titan_tobi', 'Titan Tobi', 'Superheroes', 'Super-strong gentle hero who lifts cars', 'troy', { skin: SK.brown, hair: 'short', hairC: '#15110e', beard: 'stubble', top: 'jersey', topC: '#1f9d55', top2: '#f4f4f4', botC: '#12452b', shoeC: '#1b1b22', extra: ['belt', 'medal'], glove: '#1b1b22', build: 'big', size: 1.22, boots: true }, { pitch: 0.7 });
+C('nova_girl', 'Nova Spark', 'Superheroes', 'Little hero girl who can fly and is very bossy', 'hannah', { skin: SK.light, hair: 'bun', hairC: '#c9502a', top: 'jersey', topC: '#b07cff', top2: '#ffffff', botC: '#4b2a80', shoeC: '#ff7ac8', cape: '#ff7ac8', face: ['mask', 'blush'], glove: '#ff7ac8', build: 'kid' }, { pitch: 1.4 });
+
+/* ---------- giants ---------- */
+C('giant_bako', 'Bako the Giant', 'Giants', 'Enormous giant with a tiny voice problem', 'troy', { skin: SK.mid, hair: 'short', hairC: '#6b4022', beard: 'full', top: 'rags', topC: '#8a6a3f', botC: '#4a3a2a', shoeC: '#5b3a22', extra: ['belt'], build: 'big', size: 2.1, boots: true }, { pitch: 0.5, rate: 0.9 });
+C('giant_mimi', 'Big Mimi', 'Giants', 'Friendly giant girl taller than a house', 'hannah', { skin: SK.brown, hair: 'braids', hairC: '#15110e', top: 'dress', topC: '#ff8a3d', bottom: 'skirt', botC: '#ffb02e', face: ['blush'], size: 2.0 }, { pitch: 0.95 });
+C('giant_stone', 'Old Rumble', 'Giants', 'Grumpy stone giant who sleeps like a mountain', 'daniel', { body: 'rock', skin: '#8d8a84', top: 'rags', topC: '#77746e', botC: '#66635e', shoeC: '#55524e', build: 'big', size: 2.2 }, { pitch: 0.45, rate: 0.85 });
+
 /* ---------- exports ---------- */
 const DEFAULT_LOOK = { skin: '#c98f66', hair: 'short', hairC: '#15110e', top: 'tee', topC: '#3f6fb5', botC: '#2b3038' };
 export const CAST_LIST = LIST.map((c) => ({ ...c, look: { ...DEFAULT_LOOK, ...c.look } }));
