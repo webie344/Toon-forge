@@ -126,8 +126,27 @@ export class Cast3D {
 
   /** No two bodies may ever share space: whenever two overlap on screen, the nearer one is moved wholly in front of
    *  the other. The camera is orthographic, so depth changes nothing about size or position, only who covers whom. */
-  separate(heads) {
-    const T = this.T, was = this.front || new Map(), now = new Map(), placed = [];
+  separate(heads, world) {
+    const T = this.T;
+    // props and vehicles are solid: a body cutting into one is brought wholly in front of it
+    const solids = [];
+    for (const e of world || []) {
+      let m = null;
+      if (e.k === 'veh') m = this.wm.get('veh:' + e.id);
+      else if (e.k === 'prop' && !e.front && !(e.lift >= 30) && !String(e.slot || '').startsWith('lift')) m = this.wm.get(MODELS.has(e.id) ? 'm:' + e.id + (e.slot || '') : 'prop:' + e.id);
+      if (m && m.root.visible) solids.push(new T.Box3().setFromObject(m.root));
+    }
+    for (const h of heads) {
+      if (h.seated) continue;
+      const box = new T.Box3().setFromObject(h.p.root), z0 = h.p.root.position.z;
+      for (const s of [...solids].sort((a, b) => a.min.z - b.min.z)) {
+        const hit = box.min.x < s.max.x && box.max.x > s.min.x && box.min.y < s.max.y && box.max.y > s.min.y && box.min.z < s.max.z + 8;
+        if (!hit) continue;
+        const d = s.max.z + 8 - box.min.z; h.p.root.position.z += d; box.min.z += d; box.max.z += d;
+      }
+      if (h.p.root.position.z !== z0) { h.z = h.p.root.position.z; h.p.root.updateMatrixWorld(true); }
+    }
+    const was = this.front || new Map(), now = new Map(), placed = [];
     const list = heads.filter((h) => !h.seated).map((h, i) => ({ h, i, box: new T.Box3().setFromObject(h.p.root) }));
     // a pair that was already overlapping keeps its order, so nobody pops from behind to in front halfway past
     list.sort((a, b) => { const k = was.get(a.h.key + '>' + b.h.key); if (k) return 1; if (was.get(b.h.key + '>' + a.h.key)) return -1; return a.h.z - b.h.z || a.i - b.i; });
@@ -163,7 +182,7 @@ export class Cast3D {
       p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
       heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip, z: p.root.position.z, seated: !!it.seat, key: it.id + (it.slot || '') });
     });
-    this.separate(heads);
+    this.separate(heads, world);
     this.renderer.render(this.scene, c);
     const JN = ['hips', 'neck', 'head', 'uaL', 'uaR', 'faL', 'faR', 'hL', 'hR', 'thL', 'thR', 'shL', 'shR', 'ftL', 'ftR'];
     return heads.map(({ id, slot, pose, p, flip }) => {

@@ -204,10 +204,14 @@ export function sculptKit(PB, shade) {
   /** nose, ears and lids, added on top of the skull */
   function features(pb, L, skin) {
     const sk = skin, d = shade(sk, 0.9), r = shade(sk, 0.94);
-    const big = L.extra.includes('beads') ? 1.18 : 1;
+    const big = L.extra.includes('beads') ? 0.9 : 0.72;
     add(pb, sk, strand([[0, 0.03, surfZ(0, 0.03) + 0.006], [0, 0.0, surfZ(0, 0) - 0.004], [0, -0.032, -0.112]], 0.006, 0.011 * big));
     pb.E(sk, 0, -0.038, -0.108, 0.015 * big, 0.012 * big, 0.013 * big);
     for (const s of [-1, 1]) { pb.E(d, s * 0.014 * big, -0.042, -0.101, 0.01 * big, 0.009, 0.009); pb.E(r, s * 0.103, -0.004, 0.006, 0.017, 0.034, 0.024); pb.T(shade(sk, 0.78), s * 0.114, -0.002, 0.004, 0.012, 0.021, 0.012, 0.24, PI * 1.5, [0, PI / 2, 0]); }
+    for (const s of [-1, 1]) {
+      pb.E(shade(sk, 0.5), s * 0.008 * big, -0.047, -0.11, 0.0045, 0.003, 0.004);          // nostrils
+      pb.E(shade(sk, 0.72), s * 0.11, -0.006, -0.001, 0.006, 0.014, 0.01);                 // inner ear
+    }
   }
   /** colour and shape of the skull: brow ridge, warmer cheeks and nose, deeper eye sockets */
   function faceTone(g, warm) {
@@ -215,7 +219,7 @@ export function sculptKit(PB, shade) {
       const x = g.p[k], y = g.p[k + 1], z = g.p[k + 2]; if (z > -0.02) continue;
       const at = (px, py, r) => Math.exp(-(((abs(x) - px) ** 2 + (y - py) ** 2) / (r * r)));
       g.p[k + 2] -= 0.007 * at(0.045, 0.07, 0.032) + 0.004 * at(0.066, -0.026, 0.026) - 0.004 * at(0.05, 0.022, 0.022);
-      const cheek = at(0.068, -0.032, 0.028), socket = at(0.05, 0.028, 0.026);
+      const cheek = at(0.068, -0.032, 0.028), socket = at(0.05, 0.028, 0.026) + 0.45 * at(0.052, 0.002, 0.014);
       for (let j = 0; j < 3; j++) g.c[k + j] *= (1 + 0.035 * noise(x, y, z)) * (1 - 0.14 * socket) * (1 + cheek * [0.2, -0.1, -0.06][j] * warm);
     }
     return g;

@@ -22,6 +22,8 @@ export const ACTION_INFO = {
   eat: { loop: 1 }, show: { loop: 1 }, give: { dur: 1.3, hold: 1 },
   firebreath: { dur: 2.4 }, hover: { loop: 1 }, skyfly: { loop: 1, move: 1, speed: 330 }, land: { dur: 1.0 }, superspeed: { loop: 1, move: 1, speed: 1100 }, smash: { dur: 1.5 }, lift: { loop: 1 },
   stand: { loop: 1 }, knock: { dur: 1.3 }, pickup: { dur: 1.0, hold: 1 }, carry: { loop: 1, move: 1, speed: 110 }, putdown: { dur: 0.9 }, push: { loop: 1, move: 1, speed: 90 }, touch: { dur: 1.1 },
+  nod: { loop: 1 }, shakehead: { loop: 1 }, shrug: { loop: 1 }, phone: { loop: 1 }, drink: { loop: 1 }, leanin: { loop: 1 }, slam: { dur: 1.1 }, stretch: { loop: 1 },
+  yawn: { loop: 1 }, shiver: { loop: 1 }, search: { loop: 1 }, peek: { loop: 1 }, fistpump: { loop: 1 }, beg: { loop: 1 }, tantrum: { loop: 1 }, victory: { loop: 1 }, faint: { dur: 1.3, hold: 1 }, doubletake: { dur: 1.2, hold: 1 }, limp: { loop: 1, move: 1, speed: 65 }, march: { loop: 1, move: 1, speed: 100 }, moonwalk: { loop: 1, move: 1, speed: 80 },
   jump: { dur: 1.0 }, punch: { dur: 0.8 }, kick: { dur: 0.95 }, hit: { dur: 0.55 }, fall: { dur: 1.0, hold: 1 },
 };
 export const ACTION_NAMES = Object.keys(ACTION_INFO);
@@ -110,6 +112,27 @@ export function getPose(action, t, fx = {}) {
       p.aR = [1.5 + sin(t * 3) * 0.05, 0.95 + sin(t * 9) * 0.42]; p.aL = [0.08, 0.2];
       p.mood = 'smile'; p.eyes = blink ? 'closed' : 'happy'; p.tilt = sin(t * 3) * 0.05; p.lift = abs(sin(t * 4.5)) * 1.5; break;
     }
+    case 'nod': { p.tilt = 0.06 + max(0, sin(t * 6)) * 0.22; p.mood = 'smile'; break; }
+    case 'shakehead': { p.hy = sin(t * 7) * 0.5; p.mood = 'neutral'; break; }
+    case 'shrug': { const k = smooth(min(1, t / 0.3)); p.aL = [0.55 * k, 1.5 * k]; p.aR = [0.55 * k, 1.5 * k]; p.tilt = -0.08 * k; p.hy = sin(t * 3) * 0.12; break; }
+    case 'phone': { p.aR = [0.7, 2.45]; p.aL = [0.1, 0.25]; p.tilt = 0.08; p.hy = sin(t * 0.8) * 0.18; p.mouth = max(0, sin(t * 9)) * 0.35; p.mood = 'smile'; break; }
+    case 'drink': { const k = smooth(max(0, min(1, sin(t * 1.8) * 1.6))); p.aR = [0.35 + 0.65 * k, 1.1 + 1.2 * k]; p.tilt = -0.2 * k; p.mood = 'smile'; break; }
+    case 'leanin': { const k = smooth(min(1, t / 0.4)); p.lean = 0.35 * k; p.tilt = -0.2 * k; p.aL = [0.8 * k, 0.9 * k]; p.aR = [0.8 * k, 0.9 * k]; break; }
+    case 'slam': { const up = t < 0.45, k = up ? smooth(t / 0.45) : 1 - smooth(min(1, (t - 0.45) / 0.12)); p.aR = [0.7 + 1.9 * k, 0.5 + 0.6 * k]; p.lean = up ? -0.1 * k : 0.3 * (1 - k); p.mood = 'angry'; p.mouth = up ? 0.2 : 0.5; break; }
+    case 'stretch': { const k = smooth(min(1, t / 0.8)), w = sin(t * 1.6); p.aL = [3.1 * k, 0.15]; p.aR = [3.1 * k, 0.15]; p.lean = -0.18 * k + w * 0.03; p.tilt = -0.2 * k; p.eyes = 'closed'; break; }
+    case 'yawn': { const k = max(0, sin(t * 1.4)); p.aR = [0.9 * k, 2.2 * k]; p.aL = [2.8 * k, 0.4]; p.tilt = -0.3 * k; p.lean = -0.1 * k; p.mouth = 0.9 * k; p.eyes = k > 0.5 ? 'closed' : 'open'; break; }
+    case 'shiver': { p.aL = [0.9, 2.2]; p.aR = [0.9, 2.2]; p.dx = sin(t * 38) * 1.6; p.lean = 0.14; p.lL = [0.12, 0.25]; p.lR = [-0.08, 0.2]; p.mood = 'o'; break; }
+    case 'search': { p.aR = [1.5, 1.9]; p.hy = sin(t * 2) * 0.8; p.lean = 0.16 + sin(t * 4) * 0.04; p.mood = 'neutral'; break; }
+    case 'peek': { const w = max(0, sin(t * 1.8)); p.lean = 0.45 * w; p.hy = 0.4 * w; p.lL = [0.35, 0.6]; p.lR = [-0.1, 0.35]; p.aL = [0.6, 1.2]; p.aR = [0.6, 1.2]; break; }
+    case 'fistpump': { const w = abs(sin(t * 5)); p.aR = [1.0 + w * 0.5, 2.3 - w * 0.9]; p.aL = [0.3, 1.0]; p.lift = w * 5; p.mood = 'smile'; p.mouth = 0.5 * w; break; }
+    case 'beg': { const k = smooth(min(1, t / 0.3)); const w = sin(t * 8) * 0.12; p.aL = [1.2 * k + w, 1.2]; p.aR = [1.2 * k - w, 1.2]; p.lean = 0.25 * k; p.lL = [0.4 * k, 0.8 * k]; p.lR = [0.3 * k, 0.7 * k]; p.mood = 'sad'; break; }
+    case 'tantrum': { const w = sin(t * 11); p.lL = [max(0, w) * 0.8, max(0, w) * 1.3]; p.lR = [max(0, -w) * 0.8, max(0, -w) * 1.3]; p.aL = [1.4 + w * 1.1, 0.8]; p.aR = [1.4 - w * 1.1, 0.8]; p.hy = sin(t * 7) * 0.3; p.mood = 'angry'; p.mouth = 0.6; break; }
+    case 'victory': { const w = abs(sin(t * 4)); p.spin = (t % 2.4) < 0.7 ? smooth((t % 2.4) / 0.7) * PI * 2 : 0; p.aL = [3.0, 0.3 + w * 0.4]; p.aR = [3.0, 0.3 + w * 0.4]; p.lift = w * 10; p.mood = 'smile'; p.mouth = 0.4; break; }
+    case 'faint': { const k = smooth(max(0, min(1, (t - 0.35) / 0.7))); p.flipA = 1.45 * k; p.aR = [2.6 * min(1, t / 0.35) * (1 - k * 0.7), 1.2 * (1 - k)]; p.aL = [0.4 * k, 0.2]; p.tilt = -0.3; p.eyes = 'closed'; break; }
+    case 'doubletake': { const snap = t > 0.55; p.hy = snap ? 0 : 0.7 * smooth(min(1, t / 0.2)); p.lean = snap ? -0.22 : 0; p.aL = snap ? [1.1, 1.4] : [0.1, 0.2]; p.aR = snap ? [1.1, 1.4] : [0.1, 0.2]; p.mood = snap ? 'o' : 'neutral'; p.mouth = snap ? 0.5 : 0; p.lift = snap ? 14 * max(0, sin((t - 0.55) * 9)) * max(0, 1 - (t - 0.55) * 2) : 0; break; }
+    case 'limp': { const s = sin(t * 4.5); p.lR = [s * 0.45, max(0, cos(t * 4.5)) * 0.8]; p.lL = [-s * 0.2, 0.1]; p.lean = 0.2 + max(0, -s) * 0.15; p.aL = [0.6, 1.2]; p.aR = [-s * 0.3, 0.3]; p.mood = 'sad'; break; }
+    case 'march': { const s = sin(t * 6); p.lR = [max(0, s) * 1.2, max(0, s) * 1.4]; p.lL = [max(0, -s) * 1.2, max(0, -s) * 1.4]; p.aR = [-s * 1.1, 0.15]; p.aL = [s * 1.1, 0.15]; p.tilt = -0.1; break; }
+    case 'moonwalk': { const s = sin(t * 5); p.lR = [s * 0.45, max(0, -s) * 0.7]; p.lL = [-s * 0.45, max(0, s) * 0.7]; p.lean = 0.14; p.aL = [0.3 + s * 0.2, 0.9]; p.aR = [0.3 - s * 0.2, 0.9]; p.mood = 'smile'; break; }
     case 'talk': {
       // a different gesture every ~1.1 s, blended, so talking never looks looped
       const G = [[[0.55, 0.9], [0.2, 0.7]], [[1.7, 0.5], [0.15, 0.35]], [[1.25, 0.55], [1.25, 0.55]], [[0.95, 1.35], [0.4, 0.95]], [[2.1, 0.35], [0.2, 0.4]], [[0.3, 0.4], [1.6, 0.6]]];

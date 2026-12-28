@@ -301,7 +301,7 @@ export function buildRigged(env) {
   for (const f of L.face || []) if (B.head.FACEWEAR[f]) B.head.FACEWEAR[f](gr);
   if (B.head.paint) B.head.paint(gr, 0.1);
   if (gr.p.length) addHead({ p: gr.p, n: gr.n, c: gr.c, i: gr.i }, true);
-  const headSkin = new SkinMesh(THREE, hacc, Uint16Array.from(HI), Float32Array.from(HW), toonMat, inkMat, 0.0085);
+  const headSkin = new SkinMesh(THREE, hacc, Uint16Array.from(HI), Float32Array.from(HW), toonMat, inkMat, 0.0115);
   pivot.add(headSkin.mesh); pivot.add(headSkin.ink);
 
   /* 5. eyes, lids, brows, mouth parts (children of headS, head-local units) */
@@ -310,13 +310,18 @@ export function buildRigged(env) {
   const E = { L: {}, R: {} };
   for (const [s, sg] of [['L', -1], ['R', 1]]) {
     const eb = j['eye' + s], e = E[s];
+    eb.scale.set(1.16, 1.28, 1);
     e.w = new THREE.Mesh(SPH, basic('#fbfaf7')); e.w.scale.set(0.025, 0.022, 0.012); eb.add(e.w);
+    const lash = new THREE.Mesh(SPH, basic('#160c0a')); lash.scale.set(1.18, 0.17, 0.7); lash.position.set(sg * 0.1, 0.9, -0.55); e.w.add(lash);
     e.pu = new THREE.Mesh(SPH, basic(eyeC)); e.pu.scale.set(0.0145, 0.016, 0.008); e.pu.position.set(0, 0, -0.012); eb.add(e.pu);
+    // iris and pupil inside the dark outer ring
+    const iris = new THREE.Mesh(SPH, basic(L.eyeC || '#6b3f22')); iris.scale.setScalar(0.8); iris.position.z = -0.3; e.pu.add(iris);
+    const pupil = new THREE.Mesh(SPH, basic('#0d0705')); pupil.scale.setScalar(0.45); pupil.position.z = -0.7; e.pu.add(pupil);
     e.h1 = new THREE.Mesh(SPH, basic('#ffffff')); e.h1.scale.set(0.0045, 0.005, 0.003); eb.add(e.h1);
     e.h2 = new THREE.Mesh(SPH, basic('#ffffff')); e.h2.scale.setScalar(0.002); eb.add(e.h2);
     e.seam = new THREE.Mesh(boxGeo, basic('#2a1a10')); e.seam.scale.set(0.034, 0.005, 0.008); e.seam.position.z = -0.022; e.seam.visible = false; eb.add(e.seam);
-    e.up = new THREE.Mesh(lidGeo, toonMat); e.up.scale.set(0.029, 0.017, 0.016); e.up.frustumCulled = false; j['lidU' + s].add(e.up);
-    e.lo = new THREE.Mesh(lidGeo, toonMat); e.lo.scale.set(0.029, 0.015, 0.016); e.lo.frustumCulled = false; j['lidL' + s].add(e.lo);
+    e.up = new THREE.Mesh(lidGeo, toonMat); e.up.scale.set(0.034, 0.022, 0.016); e.up.frustumCulled = false; j['lidU' + s].add(e.up);
+    e.lo = new THREE.Mesh(lidGeo, toonMat); e.lo.scale.set(0.034, 0.019, 0.016); e.lo.frustumCulled = false; j['lidL' + s].add(e.lo);
   }
   const browC = shade(L.hairC && L.hair !== 'none' ? L.hairC : '#3a2a20', 1);
   const brows = { L: dynTube(THREE, 9, 5, basic(browC)), R: dynTube(THREE, 9, 5, basic(browC)) }; headS.add(brows.L); headS.add(brows.R);

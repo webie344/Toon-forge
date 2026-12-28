@@ -73,7 +73,9 @@ export function createWorld(THREE) {
   let toon, ink, glassM;
   const mats = () => {
     if (toon) return;
-    toon = new THREE.MeshPhongMaterial({ vertexColors: true, shininess: 48, specular: 0x2a2a2a, side: THREE.DoubleSide });
+    const ramp = new THREE.DataTexture(new Uint8Array([140, 140, 140, 140, 165, 255, 255, 255]), 8, 1, THREE.RedFormat);
+    ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+    toon = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp, side: THREE.DoubleSide });   // anime cel shading
     ink = new THREE.MeshBasicMaterial({ color: '#1d1626', side: THREE.BackSide });
     glassM = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
   };
@@ -85,7 +87,7 @@ export function createWorld(THREE) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(out, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setIndex(geo.index); return g;
   };
   /** one inked, cel-shaded mesh from a PB builder */
-  const solid = (pb, w = 1.3) => {
+  const solid = (pb, w = 1.7) => {
     mats(); const g = new THREE.Group(), geo = pb.geometry(), m = new THREE.Mesh(geo, toon); g.add(m);
         return g;
   };

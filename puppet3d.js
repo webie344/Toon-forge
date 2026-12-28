@@ -529,7 +529,12 @@ export function createKit(THREE) {
   const boxGeo = new PB(THREE).B('#ffffff', 0, 0, 0, 1, 1, 1).geometry();
   const arcGeo = new PB(THREE).T('#ffffff', 0, 0, 0, 1, 1, 1, 0.16, PI).geometry();
 
-  const softMat = () => mat('soft', () => (THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0, side: THREE.DoubleSide }) : puppetMat()));
+  const celMat = () => {
+    const ramp = new THREE.DataTexture(new Uint8Array([120, 120, 120, 120, 135, 255, 255, 255]), 8, 1, THREE.RedFormat);
+    ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
+    return new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: ramp, side: THREE.DoubleSide });
+  };
+  const softMat = () => mat('soft', () => (THREE.MeshToonMaterial && THREE.DataTexture ? celMat() : THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0, side: THREE.DoubleSide }) : puppetMat()));
   const sculpt = sculptKit(PB, shade); sculpt.setSurf(surfZ);
   const FW = { ...FACEWEAR, santabeard: (pb) => { sculpt.beardLocks(pb, '#f6f4ee', 0.17); sculpt.moustache(pb, '#f6f4ee', true); } };
 
@@ -854,6 +859,11 @@ export function createKit(THREE) {
       j.head.rotation.z = sn(T * 0.9 + 0.3) * 0.045 * calm + e * sn(T * 3.7 + 1) * 0.08 + (p.mood === 'sad' ? 0.08 : 0);
       j.head.rotation.x += e * (sn(T * 5.3) * 0.05 + 0.03) + sn(T * 1.3) * 0.015 * calm;
       j.neck.rotation.x += sn(T * 1.7 + 0.4) * 0.025 * calm; j.neck.rotation.y = sn(T * 0.6 + 1) * 0.04 * calm;
+      j.head.rotation.y += p.hy || 0;
+      if (listening && !big) {   // listeners nod now and then and shift their attention
+        const beat = (T * 0.45) % 1; if (beat < 0.22) j.head.rotation.x += sn(beat / 0.22 * PI * 2) ** 2 * 0.11;
+        j.head.rotation.z += sn(T * 0.37 + 2) * 0.05; j.spine.rotation.x += max(0, sn(T * 0.31)) * 0.04;
+      }
       // shoulders shrug / breathe
       const sh = 0.335 + br * 0.006 * calm + e * Math.max(0, sn(T * 2.6)) * 0.02 + (p.mood === 'sad' ? -0.015 : 0);
       if (this.rig) { const kk = (sh - 0.335) * 5; j.clL.rotation.z = -kk; j.clR.rotation.z = kk + sn(T * 0.9 + 1) * 0.02 * calm; }

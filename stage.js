@@ -495,7 +495,13 @@ export class Stage {
       const cx = clamp(v.cx, W / (2 * z), W - W / (2 * z)) - sk[0], cy = clamp(v.cy, H / (2 * z), H - H / (2 * z)) - sk[1];
       ctx.save(); this.sky(bg);
       const ok = this.c3.renderSet(bg, { cx, cy, z }, this.groundY, this.orbit * 40, { t: this.time - (this.sceneT0 || 0), flight: sc?.flight || 'fly', scroll: this.scroll || 0 });
-      if (ok) ctx.drawImage(this.c3.canvas, 0, 0, W, H);
+      if (ok) {
+        ctx.drawImage(this.c3.canvas, 0, 0, W, H);
+        const wash = ctx.createLinearGradient(0, 0, 0, H);
+        wash.addColorStop(0, '#3d5a9e'); wash.addColorStop(0.62, '#ffb27a'); wash.addColorStop(1, '#4a3a66');
+        ctx.globalCompositeOperation = 'soft-light'; ctx.globalAlpha = 0.55; ctx.fillStyle = wash; ctx.fillRect(0, 0, W, H);
+        ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+      }
       ctx.restore(); if (ok) return;
     }
     ctx.save();
