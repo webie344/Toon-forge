@@ -5,7 +5,8 @@ import { buildModel } from './models.js';
    All geometry is generated here in plain JS, so only a few THREE classes are needed. */
 import { getPose } from './rig.js';
 import { applyMotion } from './choreo.js';
-import { buildRigged } from './anatomy.js';
+import { buildRigged, surfZ } from './anatomy.js';
+import { sculptKit } from './sculpt.js';
 
 const { sin, cos, PI, max, min, abs } = Math;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -99,7 +100,10 @@ class PB {
       this.p.push(m00 * vx + m01 * vy + m02 * vz + x, m10 * vx + m11 * vy + m12 * vz + y, m20 * vx + m21 * vy + m22 * vz + z);
       const nx = g.n[k] / (sx || 1), ny = g.n[k + 1] / (sy || 1), nz = g.n[k + 2] / (sz || 1);
       let ox = m00 * nx + m01 * ny + m02 * nz, oy = m10 * nx + m11 * ny + m12 * nz, oz = m20 * nx + m21 * ny + m22 * nz; const l = Math.hypot(ox, oy, oz) || 1;
-      this.n.push(ox / l, oy / l, oz / l); this.c.push(cr, cg, cb);
+      this.n.push(ox / l, oy / l, oz / l);
+      let k2 = 1;
+      if (this.soft) { const i = this.p.length - 3, px = this.p[i], py = this.p[i + 1], pz = this.p[i + 2]; k2 = (0.74 + 0.26 * Math.min(1, Math.max(0, g.p[k + 1] + 0.7))) * (1 + 0.09 * sin(px * 0.091 + py * 0.047) * sin(py * 0.083 - pz * 0.071)); }
+      this.c.push(cr * k2, cg * k2, cb * k2);
     }
     for (const t of g.i) this.i.push(t + this.v);
     this.v += g.p.length / 3; return this;
@@ -525,6 +529,10 @@ export function createKit(THREE) {
   const boxGeo = new PB(THREE).B('#ffffff', 0, 0, 0, 1, 1, 1).geometry();
   const arcGeo = new PB(THREE).T('#ffffff', 0, 0, 0, 1, 1, 1, 0.16, PI).geometry();
 
+  const softMat = () => mat('soft', () => (THREE.MeshStandardMaterial ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.66, metalness: 0, side: THREE.DoubleSide }) : puppetMat()));
+  const sculpt = sculptKit(PB, shade); sculpt.setSurf(surfZ);
+  const FW = { ...FACEWEAR, santabeard: (pb) => { sculpt.beardLocks(pb, '#f6f4ee', 0.17); sculpt.moustache(pb, '#f6f4ee', true); } };
+
   class Puppet {
     constructor(look, opt = {}) {
       const L = this.look = { ...DEF, ...look }; L.extra = L.extra || []; L.face = L.face || [];
@@ -535,12 +543,14 @@ export function createKit(THREE) {
       this.root.add(this.roll); this.roll.add(this.yaw); this.yaw.add(this.pivot);
       const j = this.j = {}, mk = (n, parent, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); j[n] = g; return g; };
       const bk = O.bulk;
-      const m = puppetMat(); let head = null, rigged = false;
-      if (opt.rig === true && !L.animal && !L.beast && !L.body) {
+      const soft = opt.rig === true && !L.animal && !L.beast && !L.body;
+      const m = soft ? softMat() : puppetMat(); let head = null, rigged = false;
+      if (soft) {
+        O.hk *= 0.86;                                                   // storybook proportions: less bobble-head than the toy blocks
         try {
-          const armL = buildArm(L, O, 'l'), armR = buildArm(L, O, 'r'), legL = buildLeg(L, O, 'l'), legR = buildLeg(L, O, 'r');
+          const armL = sculpt.arm(L, O, 'l'), armR = sculpt.arm(L, O, 'r'), legL = sculpt.leg(L, O, 'l'), legR = sculpt.leg(L, O, 'r');
           this.rig = buildRigged({ THREE, L, O, pivot: this.pivot, j, toonMat: m, basic, PB, prim, shade, hex2lin, SPH, boxGeo, H0, LEGK, HK,
-            B: { hips: buildHips(L, O), chest: buildChest(L, O), armL, armR, legL, legR, head: { hairBack, hairFront, beardOf, HATS, FACEWEAR } } });
+            B: { hips: sculpt.hips(L, O), chest: sculpt.chest(L, O), armL, armR, legL, legR, head: { hairBack: sculpt.hairBack, hairFront: sculpt.hairFront, beardOf: sculpt.beardOf, features: sculpt.features, faceTone: sculpt.faceTone, paint: sculpt.paint, HATS, FACEWEAR: FW } } });
           rigged = true; head = j.headS;
         } catch (err) { console.warn('[toonforge] skeleton build failed, using the simple puppet', err); this.rig = null; for (const k of Object.keys(j)) delete j[k]; while (this.pivot.children.length) this.pivot.remove(this.pivot.children[0]); }
       }
@@ -773,6 +783,8 @@ export function createKit(THREE) {
         else { p.aL = mix2(p.aL, [0.35, 0.5]); p.aR = mix2(p.aR, [0.35, 0.5]); }
         p.lift = mix(p.lift, 0);
       }
+      if (opt.carry && !['carry', 'lift', 'pickup', 'putdown', 'walk'].includes(action)) { p.aL = [1.25, 0.35]; p.aR = [1.25, 0.35]; }
+      if (opt.carry && action === 'walk') { p.aL = [1.25, 0.35]; p.aR = [1.25, 0.35]; }
       if (mouth !== null && mouth !== undefined) { p.mouth = clamp01(mouth); if (p.mood === 'neutral') p.mood = 'smile'; p.lift += mouth * 2.4; p.tilt += sin(t * 9) * mouth * 0.03; }
       const leg = (l) => LEGK * (0.46 * cos(l[0]) + 0.44 * cos(l[0] - l[1]));
       const down = max(leg(p.lL), leg(p.lR)) + 0.085;

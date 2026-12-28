@@ -58,6 +58,9 @@ export function robloxHouse(box, o) {
   for (const s of [-1, 1]) for (const dz of [-d * 0.22, d * 0.22]) { at(trim, s * (w / 2 + 2), wy, dz, 6, wh + 14, d * 0.24 + 14); at('#8fd0ff', s * (w / 2 + 5), wy, dz, 4, wh, d * 0.24); at(trim, s * (w / 2 + 8), wy, dz, 3, wh, 5); }
 }
 
+/** distance between two houses on the town street, and the seats of the plane */
+export const STREET = 820;
+export const CABIN = { wall: 450, rows: [-20, -330, -660, -990], seats: [-272, -126, 126, 272] };
 export const LIVE_WORLDS = ['nightclub', 'town', 'sea', 'beach', 'runway', 'planecabin', 'volcano'];
 
 export function buildLive(name, k) {
@@ -67,25 +70,31 @@ export function buildLive(name, k) {
   const palm = (x, z, s) => { for (let i = 0; i < 6; i++) cyl(i % 2 ? '#8a5a33' : '#9c6a3c', x + i * i * 1.4 * s, (25 + i * 50) * s, z, (22 - i) * s, 52 * s); const tx = x + 36 * s, ty = 310 * s; for (let a = 0; a < 7; a++) { const u = a * 0.9; box('#2f9a3c', tx + cos(u) * 75 * s, ty - 14 * s, z + sin(u) * 75 * s, 160 * s, 10 * s, 40 * s, [0, -u, -0.28]); } ball('#8a5a33', tx, ty - 24 * s, z, 20 * s); };
 
   if (name === 'town') {
-    ground('#62b847'); box('#4a4f5c', 0, -27, -430, 14000, 60, 210, null, flat); box('#d5d8de', 0, -25, -300, 14000, 60, 60, null, flat); box('#d5d8de', 0, -25, -560, 14000, 60, 60, null, flat);
-    for (let x = -2600; x < 2600; x += 150) box('#ffd84d', x, 4, -430, 76, 3, 12, null, flat);
-    for (let gx = -10; gx <= 10; gx++) for (let gz = 0; gz < 4; gz++) cyl('#6cc451', gx * 120 + gz * 40, 3, -660 - gz * 210, 17, 5);      // studs
+    const S = STREET, end = S * 5, mid = end / 2;                              // houses 1..6 stand STREET apart; the camera walks along them
+    box('#62b847', mid, -30, -1900, 14000, 60, 4600, null, flat);
+    box('#4fa83e', mid, -28, 900, 14000, 60, 950, null, flat);
+    box('#d5d8de', mid, -25, 10, 14000, 60, 320, null, flat); box('#4a4f5c', mid, -24, 300, 14000, 60, 260, null, flat);
+    for (let x = -1800; x < end + 1800; x += 150) box('#ffd84d', x, 7, 300, 76, 3, 14, null, flat);
+    for (let x = -1800; x < end + 1800; x += 128) box('#c3c7cf', x, 6, 10, 5, 2, 320, null, flat);
     const cols = [['#f4e3bd', '#c1463f'], ['#a9cbe8', '#3f5f9a'], ['#f2a48c', '#7a3f2a'], ['#c8e6a0', '#5a6275'], ['#e9d8ff', '#8a4fc0'], ['#ffd97a', '#b9483a']];
-    let n = 0; const who = () => (R() > 0.3 ? look(R, pick) : null);
-    const hs = (f, z, w, h, turn) => { const [wall, roof] = cols[n++ % cols.length]; robloxHouse(box, { x: X(f, z), z, w, h, turn, wall, roof, people: [who(), who()] }); };
-    hs(-0.82, -820, 310, 230, 0.5); hs(0.84, -800, 300, 250, -0.5); hs(0.0, -1280, 330, 290, 0.14);
-    for (const [f, t] of [[-0.95, 0.4], [-0.47, 0.25], [0.48, -0.25], [0.95, -0.4]]) hs(f, -1750, 340, R(250, 380), t);
-    for (const f of [-1.2, -0.6, 0, 0.6, 1.2]) hs(f, -2500, 380, R(280, 480), 0);
-    fence(-600); for (const f of [-0.45, 0.47]) tree(X(f, -690), -690, 0.75); tree(X(-1.1, -1100), -1100, 1.3); tree(X(1.1, -1150), -1150, 1.3);
-    // neighbours standing outside, waving
-    [[-0.55, -640, true], [-0.34, -700, false], [0.3, -660, false], [0.62, -620, true], [-0.12, -880, true]].forEach(([f, z, wave], i) => {
-      if (!wave) { person(undefined, X(f, z), 0, z, 0.95, {}); return; }
-      const g = anim((m, t) => { m.position.y = abs(sin(t * 3.2 + i)) * 7; m.position.x = sin(t * 1.3 + i) * 8; }); person(g, X(f, z), 0, z, 0.95, { wave: true });
-    });
-    // walkers on the pavement and a car going past
-    for (const [z, dir, phase] of [[-560, 1, 0], [-295, -1, 0.55]]) { const g = anim((m, t) => { const span = half(z) * 2.8; m.position.x = dir * (((t * 70 + phase * span) % span) - span / 2); m.position.y = abs(sin(t * 8)) * 5; }); person(g, 0, 0, z, z > -400 ? 0.8 : 0.9, {}); }
-    const car = anim((m, t) => { const span = half(-430) * 3.4; m.position.x = ((t * 230) % span) - span / 2; }, { casts: true });
-    box('#e5484d', 0, 50, -430, 220, 56, 100, null, car); box('#e5484d', -10, 100, -430, 120, 52, 96, null, car); box('#bfe4f7', -10, 104, -378, 100, 34, 6, null, car); for (const s of [-1, 1]) for (const zz of [-484, -376]) ball('#22262f', s * 74, 24, zz, 28, 28, car);
+    const who = () => (R() > 0.4 ? look(R, pick) : null);
+    for (let n = -1; n <= 6; n++) {
+      const x = n * S + (n < 0 || n > 5 ? 0 : 0), [wall, roof] = cols[(n + 6) % 6];
+      robloxHouse(box, { x, z: -520, w: 430, h: 280, d: 300, turn: 0.1 * (n % 2 ? -1 : 1), wall, roof, people: [who(), who()] });
+      box('#c9c4b4', x, 1, -240, 130, 5, 260, null, flat);                     // garden path from the door to the pavement
+      for (let q = -4; q <= 4; q++) if (abs(q) > 1) box('#ffffff', x + q * 48, 36, -205, 16, 72, 12);
+      for (const sd of [-1, 1]) box('#ffffff', x + sd * 144, 50, -205, 196, 11, 8);
+      cyl('#5b6275', x + 120, 38, -190, 6, 76); box(pick(BRIGHT), x + 120, 86, -190, 46, 30, 30);       // mailbox
+      tree(x + S / 2, -470, 0.95);
+      for (const sd of [-1, 1]) ball(pick(['#47b23f', '#36993a']), x + sd * 185, 24, -320, 40, 34);
+      for (let f = 0; f < 6; f++) ball(pick(['#ffffff', '#ffd23f', '#ff7ab0', '#ff5a5a']), x + (f < 3 ? -170 : 120) + (f % 3) * 24, 14, -255, 9);
+    }
+    for (let n = -2; n <= 13; n++) { const [wall, roof] = cols[(n + 9) % 6]; robloxHouse(box, { x: n * 420, z: -1500, w: 340, h: R(260, 420), turn: 0.2 * (n % 3 - 1), wall, roof, people: [who(), who()], porch: false }); }
+    for (let n = -4; n <= 22; n++) { const [wall, roof] = cols[(n + 8) % 6]; robloxHouse(box, { x: n * 300, z: -2500, w: 320, h: R(280, 500), wall, roof, porch: false }); }
+    // neighbours at home, walkers on the pavement behind and a car going past
+    for (let i = 0; i < few(6); i++) { const g = anim((m, t) => { m.position.x = ((t * (60 + i * 9) + i * 900) % (end + 1400)) - 700; m.position.y = abs(sin(t * 8 + i)) * 5; }); person(g, 0, 0, -880 - (i % 3) * 70, 0.85, {}); }
+    const car = anim((m, t) => { m.position.x = end + 900 - ((t * 260) % (end + 1800)); }, { casts: true });
+    box('#e5484d', 0, 48, -1050, 220, 56, 100, null, car); box('#e5484d', -10, 98, -1050, 120, 52, 96, null, car); box('#bfe4f7', -10, 102, -998, 100, 34, 6, null, car); for (const sd of [-1, 1]) ball('#22262f', sd * 74, 24, -994, 28, 28, car);
   } else if (name === 'nightclub') {
     ground('#17122b'); box('#24173f', 0, 900, -860, 7000, 1800, 40, null, flat);
     for (let x = -1400; x <= 1400; x += 200) box('#33205a', x, 500, -838, 60, 1000, 8, null, flat);
@@ -199,40 +208,53 @@ export function buildLive(name, k) {
     for (const s of [-1, 1]) { pb('#8b93a3', 20, 62, s * 125, 96, 52, 52); pb('#2b2f3a', 72, 62, s * 125, 12, 40, 40); }
     for (const [x, z] of [[190, 0], [-60, 70], [-60, -70]]) { pb('#8b93a3', x, 52, z, 12, 56, 12); ball('#22262f', x, 24, z, 24, 24, plane); }
   } else if (name === 'planecabin') {
-    // cabin floor and aisle
-    box('#4a5578', 0, -30, (-560 + D * 0.8) / 2, 14000, 60, D * 0.8 + 560, null, flat); box('#b0303f', 0, 2, 40, 14000, 4, 190, null, flat);
-    for (let x = -1500; x < 1500; x += 90) ball('#ffe9a0', x, 5, 150, 7, 4);
-    // cabin wall with real window holes, so the sky outside is really outside
-    const wz = -520, lo = 250, hi = 520, step = 270;
-    box('#e8ecf4', 0, lo / 2, wz, 6000, lo, 30, null, flat); box('#e8ecf4', 0, hi + 130, wz, 6000, 260, 30, null, flat);
-    for (let i = -6; i <= 6; i++) {
-      const x = i * step + step / 2;
-      box('#e8ecf4', x, (lo + hi) / 2, wz, 96, hi - lo, 30, null, flat);
-      for (const s of [-1, 1]) for (const [yy, a] of [[lo, 1], [hi, -1]]) box('#e8ecf4', x + s * 56, yy + a * 16, wz + 1, 56, 56, 30, [0, 0, 0.785], flat);
-      for (const s of [-1, 1]) box('#aab3c8', x + s * 52, (lo + hi) / 2, wz + 17, 8, hi - lo - 40, 6, null, flat);
-      box('#aab3c8', i * step, lo - 6, wz + 17, step - 130, 8, 6, null, flat); box('#aab3c8', i * step, hi + 6, wz + 17, step - 130, 8, 6, null, flat);
+    const zEnd = -2700, zFront = D * 0.7, W2 = CABIN.wall, len = zFront - zEnd, zm = (zFront + zEnd) / 2;
+    box('#4a5578', 0, -30, zm, W2 * 2, 60, len, null, flat); box('#b0303f', 0, 2, zm, 150, 4, len, null, flat);
+    for (let z = zEnd + 60; z < 500; z += 110) for (const sd of [-1, 1]) ball('#ffe9a0', sd * 84, 5, z, 6, 4);
+    // side walls with real window holes, so the sky outside is really outside
+    const lo = 150, hi = 330, step = 220;
+    for (const sd of [-1, 1]) {
+      const x = sd * W2;
+      box('#e8ecf4', x, lo / 2, zm, 26, lo, len, null, flat); box('#dfe4ef', x, hi + 120, zm, 26, 240, len, null, flat);
+      for (let z = zEnd; z <= zFront; z += step) {
+        box('#e8ecf4', x, (lo + hi) / 2, z, 26, hi - lo, 90, null, flat);
+        for (const e of [-1, 1]) box('#aab3c8', x - sd * 15, (lo + hi) / 2, z + e * 48, 6, hi - lo - 30, 8, null, flat);
+        box('#aab3c8', x - sd * 15, lo - 5, z + step / 2, 6, 9, step - 130, null, flat); box('#aab3c8', x - sd * 15, hi + 5, z + step / 2, 6, 9, step - 130, null, flat);
+      }
+      // overhead bins running the length of the cabin
+      box('#cfd6e6', sd * (W2 - 85), 540, zm, 180, 110, len, null, flat);
+      for (let z = zEnd; z < 400; z += 260) { box('#8b93ab', sd * (W2 - 178), 540, z, 6, 100, 6); box('#5f6885', sd * (W2 - 178), 505, z + 130, 8, 14, 70); box('#fff3c4', sd * (W2 - 150), 482, z + 130, 26, 6, 40); }
     }
-    // overhead bins, lights and signs
-    box('#cfd6e6', 0, 700, -440, 6000, 130, 150); for (let x = -1500; x < 1500; x += 220) { box('#9aa3ba', x, 700, -362, 4, 118, 6); box('#6b7490', x + 110, 660, -362, 60, 12, 8); ball('#fff3c4', x + 110, 626, -380, 13, 7); }
-    box('#2f6fd1', 0, 800, -500, 6000, 30, 40); box('#35b36b', X(0.55, -420), 612, -400, 110, 40, 10);
-    // passenger seats along the windows
-    for (let i = -4; i <= 4; i++) {
-      const x = i * 200;
-      box('#2f5fb0', x - 52, 150, -440, 46, 250, 130); box('#ffffff', x - 52, 262, -374, 40, 50, 6); box('#3a70c8', x + 22, 76, -420, 130, 40, 150); box('#22262f', x + 22, 28, -420, 24, 56, 90); box('#8b93a3', x + 22, 112, -340, 116, 14, 26);
-      if (R() > 0.25) person(undefined, x + 4, 50, -430, 0.82, { noLegs: false });
-    }
-    // what the windows show: clouds streaming past, and the airport during take-off and landing
-    for (let i = 0; i < few(26); i++) {
-      const z = R(-2400, -900), y = R(120, 900), ph = R(0, 1), sp = R(220, 420), s = R(50, 110);
-      const g = anim((m, t, info) => { const span = half(z) * 3.2, moving = info.flight === 'fly' ? 1 : info.flight === 'land' ? max(0.12, 1 - t / 7) : min(1, 0.15 + t / 4); const u = (ph + (info.flight === 'fly' ? t * sp : t * sp * moving) / span) % 1; m.position.set(span / 2 - u * span, 0, 0); });
-      for (let q = 0; q < 4; q++) ball('#ffffff', (q - 1.5) * s * 0.8, y + R(-0.2, 0.4) * s, z, s * R(0.6, 1), s * R(0.4, 0.65), g);
+    // curved ceiling and its ribs
+    const arc = [[-W2 * 0.78, 640, 0.5], [-W2 * 0.45, 716, 0.3], [-W2 * 0.15, 752, 0.09], [W2 * 0.15, 752, -0.09], [W2 * 0.45, 716, -0.3], [W2 * 0.78, 640, -0.5]];
+    for (const [x, y, rz] of arc) box('#f4f6fb', x, y, zm, W2 * 0.37, 22, len, [0, 0, rz], flat);
+    for (let z = zEnd; z < 300; z += 440) for (const [x, y, rz] of arc) box('#bcc4d8', x, y - 14, z, W2 * 0.37, 10, 26, [0, 0, rz]);
+    box('#9fd4ff', 0, 748, zm, 50, 8, len, null, flat);
+    // the far end: door, curtain and exit sign
+    box('#d5dbe8', 0, 380, zEnd, W2 * 2, 800, 30, null, flat); box('#8b93ab', 0, 230, zEnd + 20, 220, 460, 8); box('#3f5f9a', -76, 230, zEnd + 30, 70, 450, 10); box('#3f5f9a', 76, 230, zEnd + 30, 70, 450, 10); box('#35b36b', 0, 500, zEnd + 30, 150, 50, 10);
+    // rows of seats: two each side of the aisle, with passengers behind the first rows
+    CABIN.rows.concat([-1320, -1650, -1980, -2310]).forEach((rz, row) => {
+      for (const sx of CABIN.seats) {
+        box('#2f5fb0', sx, 140, rz - 62, 128, 190, 34); box('#3a70c8', sx, 240, rz - 58, 92, 46, 30); box('#ffffff', sx, 232, rz - 41, 70, 30, 4);
+        box('#3a70c8', sx, 62, rz - 8, 128, 30, 100); box('#22262f', sx, 24, rz - 20, 60, 48, 50);
+        for (const e of [-1, 1]) box('#8b93a3', sx + e * 68, 92, rz - 12, 13, 18, 96);
+        if (row >= CABIN.rows.length && R() > 0.2) person(undefined, sx, 36, rz - 14, 0.9, { noLegs: true });
+      }
+    });
+    // what the windows show: clouds streaming back past both sides, and the ground during take-off and landing
+    for (let i = 0; i < few(34); i++) {
+      const sd = i % 2 ? 1 : -1, x = sd * R(W2 + 160, W2 + 900), y = R(-80, 520), ph = R(0, 1), sp = R(500, 900), sz = R(50, 110);
+      const g = anim((m, t, info) => { const go = info.flight === 'fly' ? 1 : info.flight === 'land' ? max(0.15, 1 - t / 7) : min(1, 0.2 + t / 4); m.position.z = -2800 + ((ph * 3600 + t * sp * go) % 3600); });
+      for (let q = 0; q < 3; q++) ball('#ffffff', x, y + R(-0.2, 0.4) * sz, (q - 1) * sz * 0.9, sz * R(0.6, 0.9), sz * R(0.4, 0.65), g);
     }
     const land = anim((m, t, info) => {
       const up = info.flight === 'fly' ? 1 : info.flight === 'land' ? 1 - sm((t - 0.8) / 5) : sm((t - 2.6) / 4);
-      m.position.y = -up * 900; const roll = info.flight === 'land' ? max(0, t - 4) * 260 - max(0, t - 6) * 200 : t * t * 90;
-      m.position.x = -(roll % 600);
+      m.position.y = -up * 2200;
+      const roll = info.flight === 'land' ? max(0, t - 4) * 500 - max(0, t - 6) * 380 : t * t * 110; m.position.z = roll % 500;
     });
-    box('#62b847', 0, -100, -900, 9000, 780, 20, null, land); box('#4a4f5c', 0, 250, -884, 9000, 80, 10, null, land); for (let x = -3000; x < 3600; x += 150) box('#ffffff', x, 250, -876, 70, 9, 4, null, land);
-    for (let x = -3000, i = 0; x < 3600; x += 300, i++) { if (i % 2) { box('#e9e4da', x, 340, -890, 150, 100, 10, null, land); box('#e5484d', x, 396, -888, 170, 22, 10, null, land); for (const q of [-40, 10]) box('#4a78c9', x + q, 340, -880, 30, 40, 4, null, land); } else { box('#7a4a26', x, 320, -890, 18, 60, 10, null, land); ball('#2f9a3c', x, 372, -884, 44, 44, land); } }
+    for (const sd of [-1, 1]) {
+      box('#62b847', sd * (W2 + 1500), -40, zm, 2900, 60, len + 1200, null, land); box('#4a4f5c', sd * (W2 + 260), -8, zm, 320, 4, len + 1200, null, land);
+      for (let z = zEnd - 500; z < 600; z += 500) { box('#ffffff', sd * (W2 + 260), -4, z, 16, 4, 180, null, land); box('#e9e4da', sd * (W2 + 620), 60, z + 250, 150, 130, 170, null, land); box('#e5484d', sd * (W2 + 620), 134, z + 250, 170, 22, 190, null, land); ball('#2f9a3c', sd * (W2 + 480), 50, z, 55, 55, land); }
+    }
   }
 }

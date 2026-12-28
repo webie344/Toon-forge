@@ -159,7 +159,7 @@ class SkinMesh {
     for (let k = 0; k < Pp.length; k += 3) { const a = hash.get(key(k)), l = hypot(a[0], a[1], a[2]) || 1; this.S0[k] = a[0] / l; this.S0[k + 1] = a[1] / l; this.S0[k + 2] = a[2] / l; }
     const gi = new THREE.BufferGeometry(); gi.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(Pp.length), 3)); gi.setAttribute('normal', g.attributes.normal); gi.setIndex(g.index);
     this.K = gi.attributes.position.array;
-    this.ink = new THREE.Mesh(gi, inkMat); this.ink.frustumCulled = false; this.geoInk = gi;
+    this.ink = new THREE.Mesh(gi, inkMat); this.ink.frustumCulled = false; this.ink.visible = !!inkMat;   this.geoInk = gi;   // no outline material: no outline
   }
   update(SM) {
     const { n, P0, N0, S0, wi, ww, P, N, K, inkW } = this;
@@ -284,20 +284,22 @@ export function buildRigged(env) {
     for (const x of bk2.p) hacc.p.push(x); for (const x of bk2.n) hacc.n.push(x); for (const x of bk2.c) hacc.c.push(x); for (const t of bk2.i) hacc.i.push(t + v0);
   };
   const sk = L.skin, skD = shade(sk, 0.82), skL = shade(sk, 1.08);
-  addHead(faceBase(hex2lin(sk)), false);
+  const skull = faceBase(hex2lin(sk)); if (B.head.faceTone) B.head.faceTone(skull, 1);
+  addHead(skull, false);
   const ex = new PB(THREE);
-  ex.E(skD, 0, -0.02, -0.098, 0.017, 0.032, 0.026); ex.E(skL, 0, -0.046, -0.114, 0.019, 0.016, 0.018);
-  for (const s of [-1, 1]) ex.E(skD, s * 0.104, -0.005, 0.0, 0.016, 0.036, 0.025);
+  if (B.head.features) B.head.features(ex, L, sk);
+  else { ex.E(skD, 0, -0.02, -0.098, 0.017, 0.032, 0.026); ex.E(skL, 0, -0.046, -0.114, 0.019, 0.016, 0.018); for (const s of [-1, 1]) ex.E(skD, s * 0.104, -0.005, 0.0, 0.016, 0.036, 0.025); }
   const hxx = (c) => [1, 3, 5].map((i2) => parseInt(c.slice(i2, i2 + 2), 16)), mixc = (c, d, k) => '#' + hxx(c).map((v, i2) => Math.round(v + (hxx(d)[i2] - v) * k).toString(16).padStart(2, '0')).join('');
   const hexOk = /^#[0-9a-f]{6}$/i.test(sk || '');
   const cheekCol = hexOk ? mixc(sk, '#ff4f78', 0.38) : '#ff8fa3';
-  if (!(L.face || []).includes('blush')) for (const s of [-1, 1]) ex.E(cheekCol, s * 0.074, -0.03, surfZ(0.074, -0.03) - 0.004, 0.027, 0.02, 0.012);
+  if (!B.head.features && !(L.face || []).includes('blush')) for (const s of [-1, 1]) ex.E(cheekCol, s * 0.074, -0.03, surfZ(0.074, -0.03) - 0.004, 0.027, 0.02, 0.012);
   const exg = { p: ex.p, n: ex.n, c: ex.c, i: ex.i }; addHead(exg, false);
   const bd = new PB(THREE); B.head.beardOf(bd, L); if (bd.p.length) addHead({ p: bd.p, n: bd.n, c: bd.c, i: bd.i }, false);
   const gr = new PB(THREE);
   B.head.hairBack(gr, L); B.head.hairFront(gr, L);
   if (B.head.HATS[L.hat]) B.head.HATS[L.hat](gr, L.hatC, L.hat2);
   for (const f of L.face || []) if (B.head.FACEWEAR[f]) B.head.FACEWEAR[f](gr);
+  if (B.head.paint) B.head.paint(gr, 0.1);
   if (gr.p.length) addHead({ p: gr.p, n: gr.n, c: gr.c, i: gr.i }, true);
   const headSkin = new SkinMesh(THREE, hacc, Uint16Array.from(HI), Float32Array.from(HW), toonMat, inkMat, 0.0085);
   pivot.add(headSkin.mesh); pivot.add(headSkin.ink);
@@ -308,13 +310,13 @@ export function buildRigged(env) {
   const E = { L: {}, R: {} };
   for (const [s, sg] of [['L', -1], ['R', 1]]) {
     const eb = j['eye' + s], e = E[s];
-    e.w = new THREE.Mesh(SPH, basic('#fbfaf7')); e.w.scale.set(0.04, 0.05, 0.02); eb.add(e.w);
-    e.pu = new THREE.Mesh(SPH, basic(eyeC)); e.pu.scale.set(0.024, 0.032, 0.012); e.pu.position.set(0, 0, -0.012); eb.add(e.pu);
-    e.h1 = new THREE.Mesh(SPH, basic('#ffffff')); e.h1.scale.set(0.0085, 0.0095, 0.004); eb.add(e.h1);
-    e.h2 = new THREE.Mesh(SPH, basic('#ffffff')); e.h2.scale.setScalar(0.0038); eb.add(e.h2);
-    e.seam = new THREE.Mesh(boxGeo, basic('#2a1a10')); e.seam.scale.set(0.056, 0.007, 0.01); e.seam.position.z = -0.022; e.seam.visible = false; eb.add(e.seam);
-    e.up = new THREE.Mesh(lidGeo, toonMat); e.up.scale.set(0.048, 0.03, 0.026); e.up.frustumCulled = false; j['lidU' + s].add(e.up);
-    e.lo = new THREE.Mesh(lidGeo, toonMat); e.lo.scale.set(0.048, 0.026, 0.026); e.lo.frustumCulled = false; j['lidL' + s].add(e.lo);
+    e.w = new THREE.Mesh(SPH, basic('#fbfaf7')); e.w.scale.set(0.025, 0.022, 0.012); eb.add(e.w);
+    e.pu = new THREE.Mesh(SPH, basic(eyeC)); e.pu.scale.set(0.0145, 0.016, 0.008); e.pu.position.set(0, 0, -0.012); eb.add(e.pu);
+    e.h1 = new THREE.Mesh(SPH, basic('#ffffff')); e.h1.scale.set(0.0045, 0.005, 0.003); eb.add(e.h1);
+    e.h2 = new THREE.Mesh(SPH, basic('#ffffff')); e.h2.scale.setScalar(0.002); eb.add(e.h2);
+    e.seam = new THREE.Mesh(boxGeo, basic('#2a1a10')); e.seam.scale.set(0.034, 0.005, 0.008); e.seam.position.z = -0.022; e.seam.visible = false; eb.add(e.seam);
+    e.up = new THREE.Mesh(lidGeo, toonMat); e.up.scale.set(0.029, 0.017, 0.016); e.up.frustumCulled = false; j['lidU' + s].add(e.up);
+    e.lo = new THREE.Mesh(lidGeo, toonMat); e.lo.scale.set(0.029, 0.015, 0.016); e.lo.frustumCulled = false; j['lidL' + s].add(e.lo);
   }
   const browC = shade(L.hairC && L.hair !== 'none' ? L.hairC : '#3a2a20', 1);
   const brows = { L: dynTube(THREE, 9, 5, basic(browC)), R: dynTube(THREE, 9, 5, basic(browC)) }; headS.add(brows.L); headS.add(brows.R);
@@ -423,18 +425,18 @@ export function buildRigged(env) {
       lipUp.userData.set(upT, 0.0036, 0.0036); lipLo.userData.set(loT, 0.0036, 0.0036);
       const sr = 0.0022 * (1 - sstep(0.002, 0.006, gap)); seam.visible = sr > 0.0003; if (seam.visible) seam.userData.set(seamP, sr, sr);
       teeth.visible = th > 0.002; if (teeth.visible) teeth.userData.set(teethA, teethB);
-      tongue.visible = gap > 0.016; if (tongue.visible) { tongue.position.set(0, yLo + gap * 0.3, zAt(0, yU) + 0.0035 + zRec * 0.6); tongue.scale.set(cxw * 0.5, Math.max(0.004, gap * 0.3), 0.006); }
+      tongue.visible = gap > 0.016; if (tongue.visible) { tongue.position.set(0, yLo + gap * 0.3, zAt(0, yU) + 0.0035 + zRec * 0.6); tongue.scale.set(cxw * 0.34, Math.max(0.003, gap * 0.18), 0.005); }
       lipUp.visible = lipLo.visible = true;
       // eyes + lids
       for (const [s, sg] of [['L', -1], ['R', 1]]) {
         const e = E[s], eb = j['eye' + s], ez = eb.position.z, ey = P.eye[1], exx = sg * P.eye[0];
-        e.w.scale.set(0.04 * (this.mode === 'angry' ? 1.05 : 1), 0.05 * a.wide, 0.02);
-        const ps = a.wide > 1.2 ? 0.7 : this.mode === 'angry' ? 0.9 : 1; e.pu.scale.set(0.024 * ps, 0.032 * ps, 0.012);
+        const wd = 1 + (a.wide - 1) * 0.6; e.w.scale.set(0.025, 0.022 * wd, 0.012);
+        const ps = a.wide > 1.2 ? 0.7 : this.mode === 'angry' ? 0.9 : 1; e.pu.scale.set(0.0145 * ps, 0.016 * ps, 0.008);
         e.pu.position.set(a.gx * 0.012, a.gy * 0.012, -0.012); e.h1.position.set(e.pu.position.x + 0.007, e.pu.position.y + 0.011, -0.0235); e.h2.position.set(e.pu.position.x - 0.007, e.pu.position.y - 0.009, -0.0235);
         const cu = clamp(a.lidU), cl = clamp(Math.max(a.lidL, a.squint * 0.45 + a.lidU * 0.5));
         const up = j['lidU' + s], lo = j['lidL' + s];
-        up.position.set(exx, ey + lerp(0.045 + (a.wide - 1) * 0.02, 0.03, cu), ez + lerp(0.13, -0.004, pow(cu, 0.6))); up.rotation.z = sg * a.slant * 0.42;
-        lo.position.set(exx, ey + lerp(-0.05, -0.026, cl), ez + lerp(0.12, -0.004, pow(cl, 0.6)));
+        up.position.set(exx, ey + lerp(0.027 + (a.wide - 1) * 0.008, 0.012, cu), ez + lerp(0.13, -0.004, pow(cu, 0.6))); up.rotation.z = sg * a.slant * 0.42;
+        lo.position.set(exx, ey + lerp(-0.028, -0.011, cl), ez + lerp(0.12, -0.004, pow(cl, 0.6)));
         e.up.visible = cu > 0.04; e.lo.visible = cl > 0.04; e.seam.visible = cu > 0.85; e.seam.position.y = this.mode === 'happy' ? 0.008 : 0; e.seam.rotation.z = sg * a.slant * 0.3;
         e.w.visible = e.pu.visible = e.h1.visible = e.h2.visible = cu < 0.95 || this.mode === 'happy' ? cu < 0.95 : true;
         if (cu >= 0.95) e.w.visible = e.pu.visible = e.h1.visible = e.h2.visible = false;

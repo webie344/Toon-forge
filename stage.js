@@ -11,6 +11,7 @@ import { prepareCards, drawCard } from './cards.js';
 import { drawIcon } from './icons.js';
 import { Fx } from './fx.js';
 import { drawBoard, boardRect, boardItemCount } from './board.js';
+import { interactions, OBJECT_ACTIONS } from './interact.js';
 import { drawBreath, drawSpeed, drawSmash, drawAura } from './powers.js';
 import { RIDES, clipPoints, drawDoor } from './vehicles.js';
 import { SKIES } from './set3d.js';
@@ -147,6 +148,7 @@ export class Stage {
     list.forEach((a) => { const o = this.nearestOther(a); a.flip = this.presenter ? false : o ? o.x < a.x : !!boardLeft; a.gaze = this.presenter ? 0 : null; a.aim = 0; });
     this.style = sc.style || this.scriptStyle || 'puppet';
     this.setupRides(sc);
+    this.setupLiving(sc);
     this.extras = [];
     if (!this.presenter && Array.isArray(sc.extras)) {
       const ex = sc.extras.filter((e) => CHARACTERS.some((k) => k.id === e.id)).slice(0, 14);
@@ -338,6 +340,8 @@ export class Stage {
     }
     this.avoidOverlap(dt);
     this.updatePowers(dt);
+    this.updateLiving(dt);
+    for (const a of this.actors.values()) if (a.pushing) this.placeProp(a.pushing.p, a.x + a.pushing.off);
     if (this.speaker && !this.presenter) for (const o of this.actors.values()) if (o.present && o !== this.speaker && !o.move && (o.action === 'idle' || o.emotion === 'listen')) { const dxs = this.speaker.x - o.x; if (Math.abs(dxs) > 28) o.flip = dxs < 0; }
     this.level += (this.getLevel() - this.level) * 0.55;
     this.shake = max(0, this.shake - dt * 2.6);
@@ -490,7 +494,7 @@ export class Stage {
       const z = v.z, sk = this._shk || [0, 0];
       const cx = clamp(v.cx, W / (2 * z), W - W / (2 * z)) - sk[0], cy = clamp(v.cy, H / (2 * z), H - H / (2 * z)) - sk[1];
       ctx.save(); this.sky(bg);
-      const ok = this.c3.renderSet(bg, { cx, cy, z }, this.groundY, this.orbit * 40, { t: this.time - (this.sceneT0 || 0), flight: sc?.flight || 'fly' });
+      const ok = this.c3.renderSet(bg, { cx, cy, z }, this.groundY, this.orbit * 40, { t: this.time - (this.sceneT0 || 0), flight: sc?.flight || 'fly', scroll: this.scroll || 0 });
       if (ok) ctx.drawImage(this.c3.canvas, 0, 0, W, H);
       ctx.restore(); if (ok) return;
     }
@@ -631,7 +635,7 @@ export class Stage {
   }
 
   itemFor(a, q, i, yawO) {
-    return { id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: this.heldOf(a), hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO ?? 0.8, z: this.zFor(a, (a.z || 0) * 25 + i * 0.1) };
+    return { seat: a.seated ? 'sit' : undefined, seatK: a.seated ? 1 : undefined, facing: a.seated ? 'front' : undefined, carry: !!a.carrying, id: a.id, x: q.x, y: q.y, scale: this.charScale * q.s, flip: a.flip, action: a.action, t: this.time - a.t0, motion: a.motion ? { keys: a.motion.keys, loop: a.motion.loop, t: this.time - a.motion.t0 } : null, mouth: this.mouthOf(a), emotion: a.emotion, energy: a.speaking ? this.level : 0, gaze: this.gazeOf(a), viseme: this.visemeOf(a), aim: a.aim, held: this.heldOf(a), hat: a.hat && a.hat !== 'none' ? a.hat : null, facing: this.presenter ? 'front' : null, yaw: yawO ?? 0.8, z: this.zFor(a, (a.z || 0) * 25 + i * 0.1) };
   }
 
   /* ================= vehicles people can get into ================= */
@@ -843,9 +847,9 @@ export class Stage {
     const out = [];
     for (const p of this.props || []) {
       if (!p.object || p._veh || this.isSkyProp(p)) continue;
-      const { q, moving, dir } = this.propState(p), lift = p.lift || 0, front = this.propFront(p);
+      const st = this.propState(p), { moving, dir } = st, q = this.street ? { ...st.q, x: st.q.x - this.scroll * st.q.s } : st.q, lift = p.lift || 0, front = this.propFront(p);
       const md = MODELS.get(p.object);
-      out.push({ slot: String(out.length), front, k: 'prop', id: p.object, x: q.x, y: q.y + 4, z: this.propDepth(p) * 100 - 50 + (front ? 90 : 0), scale: 1.5 * (p.scale || 1) * q.s * sizeOfProp(p.object), dir, yaw: 0.3, lift, t: this.time, moving, half: md ? md.w : (objectInfo(p.object)?.w || 100) / 2, shadow: lift < 30 });
+      out.push(this.heldProp(p, { slot: String(out.length), front, k: 'prop', id: p.object, x: q.x, y: q.y + 4, z: this.propDepth(p) * 100 - 50 + (front ? 90 : 0), scale: 1.5 * (p.scale || 1) * q.s * sizeOfProp(p.object), dir, yaw: 0.3, lift, t: this.time, moving, half: md ? md.w : (objectInfo(p.object)?.w || 100) / 2, shadow: lift < 30 }));
     }
     return out;
   }
@@ -853,7 +857,7 @@ export class Stage {
   liftProps() {
     const out = [];
     for (const a of this.actors.values()) {
-      if (!a.present || a.ride || a.action !== 'lift') continue;
+      if (!a.present || a.ride || a.action !== 'lift' || a.carrying) continue;
       const q = this.proj(a.x, a.z || 0), h = this.hcOf(a, q), id = a.liftObj || 'rock', sc2 = 1.5 * q.s * sizeOfProp(id) * 1.2, k = Math.min(1, (this.time - a.t0) / 0.45);
       out.push({ slot: 'lift' + a.id, k: 'prop', id, x: q.x, y: q.y - (a.fy || 0) - h * (0.45 + 0.67 * k), z: 0, scale: sc2, dir: a.flip ? -1 : 1, yaw: 0.3, lift: 0, t: this.time, moving: false, half: 60, shadow: false });
     }
@@ -978,6 +982,7 @@ export class Stage {
     const here = this.here ? this.here() : [...this.actors.values()].filter((a) => a.present);
     const k = 1 - Math.exp(-dt * 4.5), gap = 70 * this.charScale, touch = 34 * this.charScale;
     for (const a of here) {
+      if (a.seated || a.home) continue;
       if (a.zb == null) a.zb = a.z || 0;
       let zt = a.zb;
       if (!this.presenter) for (const o of here) {
@@ -999,7 +1004,7 @@ export class Stage {
   /** people standing still never end up inside each other: they ease apart to at least shoulder width */
   keepApart(here, dt) {
     if (this.presenter || !this.range) return;
-    const [lo, hi] = this.range, still = here.filter((a) => !a.move && !a.ride && !a.stair).sort((a, b) => a.x - b.x || (a.id > b.id ? 1 : -1));
+    const [lo, hi] = this.range, still = here.filter((a) => !a.move && !a.ride && !a.stair && !a.seated && !a.home).sort((a, b) => a.x - b.x || (a.id > b.id ? 1 : -1));
     if (still.length < 2) return;
     const gap = Math.min(105 * this.charScale, (hi - lo + 80) / (still.length - 1)), want = still.map((a) => a.x);
     for (let pass = 0; pass < 4; pass++) for (let i = 1; i < want.length; i++) {
@@ -1088,8 +1093,27 @@ export class Stage {
     if (action === 'lift') a.liftObj = beat.object || 'rock';
     if (action === 'firebreath') { a.aimAt = target ? target.id : null; this.later(0.45, () => this.sfx('fire')); }
     if ((action === 'skyfly' || action === 'superspeed') && !beat.move) beat = { ...beat, move: a.x < this.W / 2 ? 'far_right' : 'far_left' };
+    // the town street, the plane seats and handling objects
+    if (this.street) {
+      const hm = /^house([1-6])$/.exec(beat.move || '');
+      if (hm) { if (!a.home) { await this.walkStreet(+hm[1]); this.directShot(beat, a, Number.isFinite(bi) ? bi : -1); } beat = { ...beat, move: null }; if (action === 'walk' || action === 'run') action = beat.line ? 'talk' : 'idle'; }
+    }
+    if (this.cabin) {
+      if (['stand', 'walk', 'run'].includes(action) || beat.move) { this.standUp(a); if (action === 'stand') action = beat.line ? 'talk' : 'idle'; }
+      else if (action === 'sit') { this.sitDown(a); action = beat.line ? 'talk' : 'idle'; }
+    }
+    if (this.cabin) this.cabinShot(a);
+    if (OBJECT_ACTIONS.includes(action) && !a.ride) {
+      action = await this.useObject(a, action, beat.object);
+      beat = { ...beat, move: null };
+      this.watch(a, 1.4);
+      if (action === 'idle' && beat.line) action = 'talk';
+    } else if (a.carrying) {
+      if (action === 'walk' || action === 'run') action = 'carry';
+    }
+    if (action === 'knock') [0.25, 0.55, 0.85].forEach((d) => this.later(d, () => this.sfx('thud')));
     // stand still to talk/explain: a walk/run with nowhere to go becomes talk/idle
-    if (ACTION_INFO[action]?.move && !beat.move && !['dribble', 'bounce', 'sprint'].includes(action)) action = beat.line ? 'talk' : 'idle';
+    if (ACTION_INFO[action]?.move && !beat.move && !['dribble', 'bounce', 'sprint', 'carry'].includes(action)) action = beat.line ? 'talk' : 'idle';
 
     let moveTime = 0;
     const faceBoard = !!this.boardRect && action === 'point';
@@ -1147,7 +1171,7 @@ export class Stage {
     }
 
     this.beatSfx(beat, a, speech);
-    if (beat.line && this.cine.on && !this.presenter && !beat.camera && !isStunt(beat) && speech > 1.7) this.later(speech * 0.52, () => { if (a.seq === seq) this.recut(a); });
+    if (beat.line && this.cine.on && !this.presenter && !this.cabin && !OBJECT_ACTIONS.includes(beat.action) && !beat.camera && !isStunt(beat) && speech > 1.7) this.later(speech * 0.52, () => { if (a.seq === seq) this.recut(a); });
     if (beat.line && /!\s*$/.test(beat.line) && !beat.reaction) {
       this.shake = 0.55;
       const l = listeners[0];
@@ -1188,7 +1212,7 @@ export class Stage {
       }
     }
     this.overlay.line = null; a.speaking = false; a.line = null; if (this.speaker === a) this.speaker = null; a.emotion = null; if (this.presenter && a.seq === seq) { a.gaze = 0; a.aim = 0; } listeners.forEach((o) => { if (o.emotion === 'listen') o.emotion = null; });
-    if (!this.aborted && info.move) this.setAction(a, a.air ? 'hover' : 'idle');
+    if (!this.aborted && info.move) this.setAction(a, a.air ? 'hover' : a.carrying ? 'carry' : 'idle');
   }
 
   async run(script, voice, onProgress) {
@@ -1253,3 +1277,5 @@ function spoken(buf, played) {
   while (a < n - 1 && Math.abs(d[a]) < 0.02) a += 16; while (b > a && Math.abs(d[b]) < 0.02) b -= 16;
   const k = played / n; return b > a ? [a * k, b * k] : [0, played];
 }
+
+Object.assign(Stage.prototype, interactions);

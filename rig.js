@@ -21,6 +21,7 @@ export const ACTION_INFO = {
   dribble: { loop: 1, move: 1, speed: 220 }, sprint: { loop: 1, move: 1, speed: 520 }, bounce: { loop: 1, move: 1, speed: 200 }, shoot: { dur: 1.2, hold: 1 }, header: { dur: 1.2, hold: 1 }, keeper: { dur: 1.2, hold: 1 }, hoop: { dur: 1.3, hold: 1 }, dunk: { dur: 1.2, hold: 1 }, celebrate: { loop: 1 },
   eat: { loop: 1 }, show: { loop: 1 }, give: { dur: 1.3, hold: 1 },
   firebreath: { dur: 2.4 }, hover: { loop: 1 }, skyfly: { loop: 1, move: 1, speed: 330 }, land: { dur: 1.0 }, superspeed: { loop: 1, move: 1, speed: 1100 }, smash: { dur: 1.5 }, lift: { loop: 1 },
+  stand: { loop: 1 }, knock: { dur: 1.3 }, pickup: { dur: 1.0, hold: 1 }, carry: { loop: 1, move: 1, speed: 110 }, putdown: { dur: 0.9 }, push: { loop: 1, move: 1, speed: 90 }, touch: { dur: 1.1 },
   jump: { dur: 1.0 }, punch: { dur: 0.8 }, kick: { dur: 0.95 }, hit: { dur: 0.55 }, fall: { dur: 1.0, hold: 1 },
 };
 export const ACTION_NAMES = Object.keys(ACTION_INFO);
@@ -65,6 +66,12 @@ export function getPose(action, t, fx = {}) {
     case 'superspeed': { const ph = t * 26, s = sin(ph), c = cos(ph); p.lR = [s * 1.2, 0.4 + max(0, c) * 1.6]; p.lL = [-s * 1.2, 0.4 + max(0, -c) * 1.6]; p.aR = [-s * 1.3, 1.5]; p.aL = [s * 1.3, 1.5]; p.lean = 0.62; p.tilt = -0.35; p.speed = 3; p.mood = 'smile'; break; }
     case 'smash': { if (t < 0.45) { const k = smooth(t / 0.45); p.aL = [3.6 * k, 0.3]; p.aR = [3.6 * k, 0.3]; p.lift = 60 * sin(k * PI / 2); p.lean = -0.25 * k; p.lL = [0.7 * k, 1.3 * k]; p.lR = [0.1, 1.1 * k]; p.mood = 'angry'; p.mouth = 0.5; } else { const k = t < 1.1 ? 1 : 1 - smooth((t - 1.1) / 0.4); p.aL = [0.9 * k, 0.1]; p.aR = [0.9 * k, 0.1]; p.lean = 0.85 * k; p.lL = [1.15 * k, 1.9 * k]; p.lR = [-0.3 * k, 1.6 * k]; p.mood = 'angry'; p.mouth = 0.7 * k; } p.eyes = 'wide'; break; }
     case 'lift': { const j = sin(t * 22); p.aL = [3.05, 0.12]; p.aR = [3.05, 0.12]; p.lL = [0.25, 0.4]; p.lR = [-0.25, 0.4]; p.dx = j * 0.7; p.mood = 'smile'; p.mouth = 0.3; break; }
+    case 'knock': { const k = smooth(min(1, t / 0.2)), tap = abs(sin(t * 11)); p.aR = [1.55 * k, 1.1 * k - tap * 0.55]; p.aL = [0.1, 0.2]; p.lean = 0.06; p.mood = 'smile'; break; }
+    case 'pickup': { const k = t < 0.55 ? smooth(t / 0.5) : 1 - smooth((t - 0.55) / 0.45); p.lean = 0.85 * k; p.lL = [0.75 * k, 1.35 * k]; p.lR = [0.55 * k, 1.2 * k]; p.aL = [1.2, 0.35]; p.aR = [1.2, 0.35]; p.mood = 'smile'; break; }
+    case 'carry': { const ph = t * 6, s = sin(ph), c = cos(ph); p.lR = [s * 0.55, 0.2 + max(0, c) * 0.9]; p.lL = [-s * 0.55, 0.2 + max(0, -c) * 0.9]; p.aL = [1.25, 0.35]; p.aR = [1.25, 0.35]; p.lean = -0.06; p.lift = abs(c) * 3; p.mood = 'smile'; break; }
+    case 'putdown': { const k = t < 0.45 ? smooth(t / 0.4) : 1 - smooth((t - 0.45) / 0.4); p.lean = 0.85 * k; p.lL = [0.75 * k, 1.35 * k]; p.lR = [0.55 * k, 1.2 * k]; p.aL = [1.2, 0.3]; p.aR = [1.2, 0.3]; break; }
+    case 'push': { const ph = t * 6.5, s = sin(ph), c = cos(ph); p.lR = [s * 0.6 - 0.2, 0.25 + max(0, c) * 0.9]; p.lL = [-s * 0.6 - 0.2, 0.25 + max(0, -c) * 0.9]; p.aL = [1.55, 0.1]; p.aR = [1.55, 0.1]; p.lean = 0.55; p.tilt = -0.3; p.mood = 'angry'; p.mouth = 0.3; break; }
+    case 'touch': { const k = smooth(min(1, t / 0.3)); p.aR = [1.45 * k, 0.12]; p.aL = [0.1, 0.2]; p.lean = 0.22 * k; p.mood = 'o'; p.eyes = 'wide'; break; }
     case 'bow': { const k = smooth(min(1, t / 0.5)); p.lean = 0.95 * k; p.tilt = 0.25 * k; p.aL = [0.5 * k, 0.3]; p.aR = [0.9 * k, 1.5 * k]; p.mood = 'smile'; p.eyes = 'closed'; break; }
     case 'eat': { const u = (t * 1.4) % 1, up = u < 0.55 ? smooth(min(1, u / 0.3)) : 1 - smooth((u - 0.55) / 0.45), munch = abs(sin(t * 13)); p.aR = [0.5 + 0.75 * up, 1.0 + 1.35 * up]; p.aL = [0.45, 1.2]; p.tilt = 0.06 * up + 0.04 * sin(t * 6); p.lift = munch * 2; p.mood = 'smile'; p.mouth = up > 0.85 ? 0.75 : munch * 0.3; p.eyes = up > 0.85 ? 'closed' : 'happy'; break; }
     case 'show': { const k = smooth(min(1, t / 0.25)); p.aR = [1.25 * k, 0.35]; p.aL = [0.6 * k, 1.3 * k]; p.lean = 0.12 * k; p.tilt = -0.05; p.lift = max(0, sin(t * 6)) * 5; p.mood = 'smile'; p.eyes = 'wide'; break; }

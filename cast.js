@@ -17,6 +17,7 @@ C('girl', 'Amara', 'Everyday', 'Bright little girl', 'hannah', { skin: SK.brown,
 C('dad', 'Dad', 'Family', 'Warm, tired but funny father', 'austin', { skin: SK.mid, hair: 'short', hairC: '#2a1a10', beard: 'stubble', top: 'shirt', topC: '#5f7a3c', botC: '#3a3f4a', build: 'big' }, { pitch: 0.9 });
 C('mom', 'Mum', 'Family', 'Caring, sharp-witted mother', 'diana', { skin: SK.mid, hair: 'long', hairC: '#3a2416', top: 'dress', topC: '#d05a8a', bottom: 'skirt', botC: '#d05a8a', shoeC: '#7a2f5a' });
 C('granny', 'Grandma', 'Family', 'Wise, sweet old grandmother', 'hannah', { skin: SK.dark, hair: 'none', top: 'dress', topC: '#8a63c9', bottom: 'skirt', botC: '#6e4aa8', hat: 'gele', hatC: '#e5484d', hat2: '#ffb02e', face: ['glasses'], build: 'elder' }, { held: 'cane', pitch: 0.95 });
+C('baba', 'Baba the Elder', 'Village', 'Wise village elder with a long white beard, beads and a red sash', 'troy', { skin: '#8d4c2c', hair: 'short', hairC: '#e9e2d4', beard: 'long', top: 'robe', topC: '#8a6d3b', top2: '#5a4424', bottom: 'skirt', botC: '#8a6d3b', extra: ['beads', 'sash', 'bushybrows'], shoeC: '#5c371d', build: 'elder' }, { pitch: 0.76, rate: 0.9 });
 C('grandpa', 'Grandpa', 'Family', 'Grumpy, wise old grandfather with a cane', 'troy', { skin: SK.mid, hair: 'buzz', hairC: '#d8d0c0', beard: 'moustache', top: 'shirt', topC: '#8f9aa8', botC: '#4a4f3c', face: ['glasses'], build: 'elder' }, { held: 'cane', pitch: 0.8, rate: 0.92 });
 
 /* ---------- school ---------- */

@@ -144,11 +144,12 @@ const castById = (id) => CAST_MAP.get(id);
 const MAX_PINNED = 6, MAX_CAST = 30, MAX_SCENE_CAST = 8;
 const DEFAULT_PREVIEW = ['tom', 'girl'];
 
-const MOVES = ['far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
+const MOVES = ['house1', 'house2', 'house3', 'house4', 'house5', 'house6', 'far_left', 'left', 'center', 'right', 'far_right', 'toward', 'away'];
 const CAMERAS = ['wide', 'medium', 'close'];
 const BEAT_CAMERAS = [...CAMERAS, 'talk', 'punch'];  // plus every cinema shot size (see normSize)
 const PROP_POS = ['off_left', 'far_left', 'left', 'center', 'right', 'far_right', 'off_right'];
 const ACTION_DESC = {
+  knock: 'knocks on a door', pickup: 'walks to "object" and picks it up (keeps holding it)', carry: 'walks holding it (add move)', putdown: 'puts down what is held', push: 'pushes "object" along', touch: 'reaches out and touches "object"', stand: 'stands up (planecabin)',
   firebreath: 'breathes a huge jet of real fire (dragons; ice_dragon breathes frost). "target" gets the blast', hover: 'takes off and stays floating in the air', skyfly: 'flies across the sky like a superhero (add move); stays airborne until "land"', land: 'flies down and lands', superspeed: 'super-speed dash with streaks (add move)', smash: 'super-strength ground punch with a shockwave', lift: 'holds something huge over the head; add "object":"car" (or bus, rock, house...)',
   eat: 'eats or drinks the held item', show: 'holds the held item up for everyone to see', give: 'hands the held item to "target"',
   dribble: 'runs with a football at the feet (add move)', shoot: 'shoots the football at goal', header: 'jumps and heads the football', keeper: 'goalkeeper dive and save', celebrate: 'goal celebration', bounce: 'dribbles a basketball (add move)', hoop: 'basketball jump shot', dunk: 'slam dunk', sprint: 'sprints at full speed (add move)',
@@ -160,9 +161,9 @@ const ACTION_DESC = {
   hit: 'flinch from being hit', fall: "fall down and stay down (a character's very last beat only)",
 };
 const ACTION_ALIASES = {
-  walking: 'walk', running: 'run', sprint: 'run', dash: 'run', jog: 'run', fight: 'punch', punching: 'punch', kicking: 'kick',
+  walking: 'walk', running: 'run', sprint: 'run', dash: 'run', jog: 'run', grab: 'pickup', hold: 'pickup', takeobject: 'pickup', drop: 'putdown', setdown: 'putdown', shove: 'push', poke: 'touch', pat: 'touch', knockdoor: 'knock', standup: 'stand', sitdown: 'sit', fight: 'punch', punching: 'punch', kicking: 'kick',
   die: 'fall', death: 'fall', dead: 'fall', collapse: 'fall', roll: 'jump', aim: 'point', pointing: 'point', present: 'point', presenting: 'point',
-  explain: 'talk', speak: 'talk', talking: 'talk', gesture: 'talk', stand: 'idle', greet: 'wave', hurt: 'hit', react: 'hit', 
+  explain: 'talk', speak: 'talk', talking: 'talk', gesture: 'talk', greet: 'wave', hurt: 'hit', react: 'hit', 
   fire: 'firebreath', breathefire: 'firebreath', breathesfire: 'firebreath', flame: 'firebreath', frostbreath: 'firebreath', takeoff: 'hover', float: 'hover', levitate: 'hover', soar: 'skyfly', flyacross: 'skyfly', superfly: 'skyfly', landing: 'land', speed: 'superspeed', superrun: 'superspeed', zoom: 'superspeed', groundpound: 'smash', superpunch: 'smash', superstrength: 'smash', liftheavy: 'lift', carry: 'lift',
   laughing: 'laugh', shocked: 'surprised', mad: 'angry', dancing: 'dance', celebrate: 'dance', shoot: 'point',
 };
@@ -209,7 +210,7 @@ EXACTLY ${scenes} scenes, 3 beats each. Every beat has an action and an emotion.
 characters: ${[...new Set([...pinned, ...ids])].join(' ')}
 backgrounds: ${BACKGROUND_NAMES.join(' ')}${images.length ? ' ' + images.map((i) => i.id).join(' ') : ''}
 actions: ${ACTION_NAMES.join(' ')}
-special: sky_zuri/nova_girl fly (hover, skyfly+move, land); volt_kid superspeed+move; titan_tobi smash, lift (add "object":"car"); dragons firebreath+target; giants are huge. Places: nightclub (dance), town, sea, beach, volcano (erupts), runway and planecabin (scene "flight":"takeoff|fly|land").
+town: visitor "move":"house2".."house6" walks down the street, scene "homes":{"id":2}; "knock" at doors. planecabin: cast sit in rows, "stand"/"sit". objects: pickup, carry, push, touch (add "object"), putdown. sky_zuri/nova_girl fly (hover, skyfly+move, land); volt_kid superspeed+move; titan_tobi smash, lift (add "object":"car"); dragons firebreath+target; giants are huge. Places: nightclub (dance), town, sea, beach, volcano (erupts), runway and planecabin (scene "flight":"takeoff|fly|land").
 emotions: excited cheerful calm sad angry worried surprised smug curious sarcastic deadpan whisper dramatic proud laugh
 props: house village_hut school shop castle tree palm_tree bush rock haystack car bus truck motorbike table chair bed sofa tv fridge gift_box cake balloon fireworks trophy_podium market_stall fountain crown potion
 held items: ${HELD3D.join(' ')}
@@ -255,6 +256,9 @@ ${actions}
 
 BACKGROUNDS: ${BACKGROUND_NAMES.join(', ')}
 LIVING PLACES (they move by themselves): nightclub (dance floor, DJ, dancers), town (deep Roblox houses, neighbours outside and in the windows), sea (pier, waves, whale, boat), beach, volcano (really erupts), runway (a big plane behind the actors), planecabin (inside a flying plane). For runway and planecabin set scene "flight":"takeoff", "fly" or "land"; tell a trip in that order.
+TOWN STREET (background "town"): houses house1..house6 stand in a row. The visitor walks from house to house with "move":"house2" and so on, then uses "knock", "wave", "talk" with the neighbour. Say who lives where with scene "homes":{"granny":2,"dad":3}.
+PLANE (background "planecabin"): everyone starts seated in rows; "stand" gets up, "sit" sits back down.
+OBJECTS: "pickup", "push", "touch" need "object" (a prop id such as gift_box, chair, ball); "putdown" sets it down.
 SUPER POWERS: heroes sky_zuri and nova_girl use "hover", "skyfly" (add move) and "land"; volt_kid uses "superspeed" (add move); titan_tobi uses "smash" and "lift" (add "object":"car"). Dragons (dragon, baby_dragon, ice_dragon) use "firebreath" with "target". Giants (giant_bako, giant_mimi, giant_stone) are twice as tall: put at most one or two in a scene.
 CAMERAS: ${CAMERAS.join(', ')}
 VEHICLES (people can really get in): give the scene a prop {"object":"<vehicle>","at":"left|center|right","park":true,"scale":1.3}. Beat "enter":"<vehicle>" (character walks to it, door opens, sits inside), "drive":"off_right" (the vehicle drives/flies/sails away with passengers), "exit":true (gets out). Rideable: ${RIDE_IDS.join(', ')}. Good places: dock, airport, garage, station, highway.
@@ -460,7 +464,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       if (move && ATTACKS.includes(action)) move = null;
       if (move && !ACTION_INFO[action].move) action = 'walk';
       // speaking: stand and talk, never punch/jump/fall while speaking
-      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint', 'eat', 'show', 'give', 'firebreath', 'smash', 'land'].includes(action)) action = 'talk';   // narrated beats keep their action
+      if (line && !b?.vo && !move && !ACTION_INFO[action].loop && !['punch', 'kick', 'jumpkick', 'spinkick', 'uppercut', 'slash', 'stab', 'throw', 'dodge', 'backflip', 'charge', 'knockout', 'dribble', 'shoot', 'header', 'keeper', 'hoop', 'dunk', 'celebrate', 'bounce', 'sprint', 'eat', 'show', 'give', 'firebreath', 'smash', 'land', 'knock', 'pickup', 'carry', 'putdown', 'push', 'touch', 'lift', 'stand', 'sit'].includes(action)) action = 'talk';   // narrated beats keep their action
       if (line && !move && ['idle', 'walk', 'run'].includes(action)) action = 'talk';
       const t = pickChar(b?.target);
       const target = t && t !== character ? t : '';
@@ -483,7 +487,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
         const rc = pickChar(b.reaction.character), ra = resolveAction(b.reaction.action);
         if (rc && rc !== character && (ra === 'hit' || ra === 'fall' || ra === 'knockout')) reaction = { character: rc, action: ra };
       }
-      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(prop ? { prop } : {}), ...(action === 'lift' ? { object: OBJECT_IDS.includes(String(b?.object || b?.prop || '').toLowerCase()) ? String(b.object || b.prop).toLowerCase() : 'rock' } : {}), ...(made_up || b?.stunt ? { stunt: true } : {}), ...(b?.vo && line ? { vo: true } : {}) };
+      return { character, action, line, move, target, camera, angle, cam_move, focus, pause, ...(enter ? { enter } : {}), ...(drive ? { drive } : {}), ...(exitV ? { exit: true } : {}), ...(seatN !== undefined ? { seat: seatN } : {}), duration, reaction, emotion, fx, motion, sfx, card: !!b?.card, ...(prop ? { prop } : {}), ...(['lift', 'pickup', 'carry', 'push', 'touch'].includes(action) ? { object: [b?.object, b?.prop].map((v) => String(v || '').toLowerCase().replace(/[\s-]+/g, '_')).find((v) => OBJECT_IDS.includes(v) || modelId(v)) || '' } : {}), ...(made_up || b?.stunt ? { stunt: true } : {}), ...(b?.vo && line ? { vo: true } : {}) };
     });
 
     // attackers step up to their target first
@@ -538,6 +542,22 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
       }
       return ICON_NAMES.includes(obj) ? { icon: obj, at: propPos(p?.at, 'far_right') } : null;
     }).filter(Boolean);
+    // whatever gets picked up, pushed or touched must be in the scene
+    beats.forEach((b) => {
+      if (!('object' in b) || b.action === 'carry') return;
+      if (!b.object) b.object = props.find((p) => p.object)?.object || 'rock';
+      if (!props.some((p) => p.object === b.object)) props.push({ object: b.object, at: 'center', scale: 1 });
+    });
+    // town street: who lives in which house (given by the script, or worked out from who the walkers visit)
+    let homes;
+    if (bgOk === 'town' && beats.some((b) => /^house/.test(b.move || ''))) {
+      homes = {};
+      for (const [k, v] of Object.entries(sc?.homes || {})) { const id = cid(k), n = Number(String(v).replace(/\D/g, '')); if (id && n >= 1 && n <= 6) homes[id] = n; }
+      const walkers = new Set(beats.filter((b) => /^house/.test(b.move || '')).map((b) => b.character));
+      if (beats[0]) walkers.add(beats[0].character);
+      let cur = 1;
+      beats.forEach((b) => { const m = /^house(\d)/.exec(b.move || ''); if (m) cur = +m[1]; for (const c of [b.character, b.target]) if (c && !walkers.has(c)) homes[c] ??= cur; });
+    }
     // who is on screen: listed cast + everyone who acts in the scene
     const onScreen = [...sCast];
     const note = (id) => { if (id && cast.includes(id) && !onScreen.includes(id)) onScreen.push(id); };
@@ -545,7 +565,7 @@ function normalizeScript(raw, pinnedIds, idea = '', imageIds = []) {
     const sceneCastIds = onScreen.slice(0, MAX_SCENE_CAST);
     const extras = (Array.isArray(sc?.extras) ? sc.extras : []).map((e) => ({ id: cid(typeof e === 'string' ? e : e?.id), action: e?.action === 'cheer' ? 'cheer' : 'idle' })).filter((e) => e.id).slice(0, 14);
     return {
-      background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', house: normHouse(sc?.house) || undefined, look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48), flight: ['takeoff', 'fly', 'land'].includes(sc?.flight) ? sc.flight : undefined,
+      homes, background: bgOk, camera: CAMERAS.includes(cam) ? cam : 'wide', house: normHouse(sc?.house) || undefined, look: normLook(sc?.look) || '', transition: normTransition(sc?.transition) || '', caption: String(sc?.caption || '').slice(0, 48), flight: ['takeoff', 'fly', 'land'].includes(sc?.flight) ? sc.flight : undefined,
       style: STYLE_NAMES.includes(sc?.style) ? sc.style : '', targetDur: clamp(Number(sc?.targetDur) || 0, 0, 40), art: sanitizeSvg(sc?.art, 90000), sprites: cleanSprites(sc?.sprites), props, cast: sceneCastIds, extras, board: normBoard(sc?.board, imageIds), cards, beats,
       layout: cards.length || sc?.layout === 'presenter' || GRADIENT_BG_NAMES.includes(bgOk) ? 'presenter' : 'scene',
     };
@@ -1502,6 +1522,9 @@ function initComposer() {
     state[seg.dataset.seg] = b.dataset.value; savePrefs();
   }));
   $('#lookSel').addEventListener('change', (e) => { state.look = e.target.value; });
+  try { globalThis.__TF_DETAILED = localStorage.getItem('tf_chars') !== 'blocky'; } catch { /* storage off */ }
+  $('#charSel').value = globalThis.__TF_DETAILED === false ? 'blocky' : 'detailed';
+  $('#charSel').addEventListener('change', (e) => { if (state.busy) return; globalThis.__TF_DETAILED = e.target.value !== 'blocky'; try { localStorage.setItem('tf_chars', e.target.value); } catch { /* storage off */ } stage?.c3?.restyle?.(); });
   $('#fmtSel').value = FORMATS[state.format] ? state.format : 'youtube'; $('#endCard').checked = !!state.endCard; $('#endHandle').value = state.endHandle || '';
   try { $('#talkSel').value = localStorage.getItem('tf_talk') || 'auto'; } catch { /* storage off */ }
   $('#talkSel').addEventListener('change', (e) => { try { localStorage.setItem('tf_talk', e.target.value); } catch { /* storage off */ } if (state.script) { applyTalk(state.script); toast('Voices updated'); } });

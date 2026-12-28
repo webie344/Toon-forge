@@ -27,9 +27,10 @@ export class Cast3D {
     this.renderer.setPixelRatio?.(1); this.renderer.setSize(W, H, false); this.renderer.setClearColor?.(0x000000, 0);
     this.canvas = this.renderer.domElement;
     this.scene = new THREE.Scene();
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x9aa0bd, 1.3));
-    const d = new THREE.DirectionalLight(0xffffff, 2.2); d.position.set(-420, 640, 900); this.scene.add(d);
-    const r = new THREE.DirectionalLight(0xbfd6ff, 0.8); r.position.set(500, 200, -300); this.scene.add(r);
+    const soft = globalThis.__TF_DETAILED !== false;
+    this.scene.add(new THREE.HemisphereLight(soft ? 0xcfd4ff : 0xffffff, soft ? 0xa87450 : 0x9aa0bd, soft ? 1.55 : 1.3));
+    const d = new THREE.DirectionalLight(soft ? 0xffe3bd : 0xffffff, soft ? 2.5 : 2.2); d.position.set(-520, 640, 800); this.scene.add(d);
+    const r = new THREE.DirectionalLight(soft ? 0xffa24a : 0xbfd6ff, soft ? 1.8 : 0.8); r.position.set(600, 260, -300); this.scene.add(r);
     this.camera = new THREE.OrthographicCamera(0, W, 0, -H, -9000, 9000); this.camera.position.set(0, 0, 1000);
     this.puppets = new Map();
     try { this.world = createWorld(THREE); } catch (e) { console.warn('[toonforge] 3D world kit failed', e); this.world = null; }
@@ -73,6 +74,7 @@ export class Cast3D {
 
   /** draws a real 3D background into this.canvas; false = no set for this name. view = the stage camera {cx, cy, z} */
   renderSet(name, view, groundY, drift = 0, info = {}) {
+    drift += info.scroll || 0;
     if (!SET_NAMES.includes(name)) return false;
     const T = this.T, { W, H } = this, D = Math.round(H * 1.55), h = Math.round(H * 0.27);
     try {
@@ -80,8 +82,10 @@ export class Cast3D {
       if (!s) {
         const scene = new T.Scene(), sky = SKIES[name];
         if (sky && T.Fog) scene.fog = new T.Fog(sky[1], D + 1300, D + 7000);
-        scene.add(new T.HemisphereLight(0xffffff, 0x8d8468, 1.5));
-        const sun = new T.DirectionalLight(0xfff1d6, 1.9); sun.position.set(-700, 1300, 900); scene.add(sun);
+        const soft = globalThis.__TF_DETAILED !== false;
+        scene.add(new T.HemisphereLight(soft ? 0xc4ccff : 0xffffff, soft ? 0x9a6c48 : 0x8d8468, soft ? 1.45 : 1.5));
+        const sun = new T.DirectionalLight(soft ? 0xffdcae : 0xfff1d6, soft ? 2.2 : 1.9); sun.position.set(soft ? -900 : -700, soft ? 1000 : 1300, 900); scene.add(sun);
+        if (soft) { const back = new T.DirectionalLight(0xff9a4a, 0.7); back.position.set(800, 500, -700); scene.add(back); }
         const mat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), built = buildSet(name, W, D);
         for (const [pb, casts] of [[built.flat, false], [built.cast, true]]) {
           if (!pb.v) continue; pb.three = T; const m = new T.Mesh(pb.geometry(), mat); m.frustumCulled = false; m.castShadow = casts; m.receiveShadow = true; scene.add(m);
@@ -109,13 +113,15 @@ export class Cast3D {
 
   /** forget cached puppets (after custom characters change) */
   reset() { for (const p of this.puppets.values()) this.scene.remove(p.root); this.puppets.clear(); }
+  /** after the character style changes: rebuild actors and places */
+  restyle() { this.reset(); this.sets = null; }
 
   puppetFor(id, hat, slot = '') {
     const key = `${id}|${hat || ''}|${slot}`; let p = this.puppets.get(key); if (p) return p;
     const c = CAST_BY_ID.get(id); if (!c) return null;
     const look = { ...c.look };
     if (hat && hat !== look.hat) { const d = HAT_DEFAULTS[hat] || ['#3b82f6', '#ffc933']; look.hat = hat; look.hatC = d[0]; look.hat2 = d[1]; }
-    p = new this.kit.Puppet(look); p.root.visible = false; this.scene.add(p.root); this.puppets.set(key, p); return p;
+    p = new this.kit.Puppet(look, { rig: globalThis.__TF_DETAILED !== false }); p.root.visible = false; this.scene.add(p.root); this.puppets.set(key, p); return p;
   }
 
   /** No two bodies may ever share space: whenever two overlap on screen, the nearer one is moved wholly in front of
@@ -152,7 +158,7 @@ export class Cast3D {
       const k = PX * (it.scale || 1) * p.sc, front = it.facing === 'front', yaw = front ? 0.42 : (it.yaw ?? 0.8);
       const headYaw = front ? (it.flip ? 1 : -1) * yaw * 0.9 : (it.flip ? 1 : -1) * 0.22;
       p.root.visible = true; p.root.scale.setScalar(k);
-      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, seat: it.seat, seatK: it.seatK, front, motion: it.motion, viseme: it.viseme, listen: it.emotion === 'listen' });
+      const pose = p.pose(it.action, it.t, { emotion: it.emotion, energy: it.energy, aim: it.aim }, { flip: !!it.flip, mouth: it.mouth, yaw, headYaw, gaze: it.gaze, held: it.held, seat: it.seat, seatK: it.seatK, carry: it.carry, front, motion: it.motion, viseme: it.viseme, listen: it.emotion === 'listen' });
       p.root.position.set(it.x + (it.flip ? -1 : 1) * pose.dx * (it.scale || 1), -it.y, (it.z ?? i) * 4);
       p.smooth(dt, p._last !== this.frame - 1); p._last = this.frame;
       heads.push({ id: it.id, slot: it.slot, pose, p, flip: !!it.flip, z: p.root.position.z, seated: !!it.seat, key: it.id + (it.slot || '') });
