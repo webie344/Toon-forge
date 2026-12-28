@@ -1524,7 +1524,7 @@ function initComposer() {
   $('#lookSel').addEventListener('change', (e) => { state.look = e.target.value; });
   try { globalThis.__TF_DETAILED = localStorage.getItem('tf_chars') !== 'blocky'; } catch { /* storage off */ }
   $('#charSel').value = globalThis.__TF_DETAILED === false ? 'blocky' : 'detailed';
-  $('#charSel').addEventListener('change', (e) => { if (state.busy) return; globalThis.__TF_DETAILED = e.target.value !== 'blocky'; try { localStorage.setItem('tf_chars', e.target.value); } catch { /* storage off */ } stage?.c3?.restyle?.(); });
+  $('#charSel').addEventListener('change', (e) => { if (state.busy) return; globalThis.__TF_DETAILED = e.target.value !== 'blocky'; try { localStorage.setItem('tf_chars', e.target.value); } catch { /* storage off */ } stage?.c3?.restyle?.(); fillThumbs(document); });
   $('#fmtSel').value = FORMATS[state.format] ? state.format : 'youtube'; $('#endCard').checked = !!state.endCard; $('#endHandle').value = state.endHandle || '';
   try { $('#talkSel').value = localStorage.getItem('tf_talk') || 'auto'; } catch { /* storage off */ }
   $('#talkSel').addEventListener('change', (e) => { try { localStorage.setItem('tf_talk', e.target.value); } catch { /* storage off */ } if (state.script) { applyTalk(state.script); toast('Voices updated'); } });

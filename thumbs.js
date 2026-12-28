@@ -23,7 +23,7 @@ async function getStudio() {
 }
 
 function shoot(s, id) {
-  const c = CAST_BY_ID.get(id), L = c.look, p = new s.kit.Puppet({ ...L });
+  const c = CAST_BY_ID.get(id), L = c.look, p = new s.kit.Puppet({ ...L }, { rig: globalThis.__TF_DETAILED !== false });
   s.scene.add(p.root);
   p.pose('idle', 0.6, {}, { yaw: 0.32 }); p.smooth(0.016, true);
   const whole = L.beast || L.serpent || L.body || L.animal === 'long', k = p.sc || 1;
@@ -48,8 +48,8 @@ async function pump() {
   const s = await getStudio();
   while (queue.length) {
     const el = queue.shift(); if (!el.isConnected) continue;
-    const id = el.dataset.thumb;
-    try { if (!cache.has(id)) cache.set(id, s ? shoot(s, id) : flat(id)); show(el, cache.get(id)); } catch (e) { console.warn('[toonforge] portrait failed: ' + id, e); }
+    const id = el.dataset.thumb, key = (globalThis.__TF_DETAILED === false ? 'b:' : 'd:') + id;
+    try { if (!cache.has(key)) cache.set(key, s ? shoot(s, id) : flat(id)); show(el, cache.get(key)); } catch (e) { console.warn('[toonforge] portrait failed: ' + id, e); }
     await new Promise((r) => setTimeout(r, 0));
   }
   busy = false;
@@ -60,5 +60,5 @@ let io;
 export function fillThumbs(root) {
   io?.disconnect();
   io = new IntersectionObserver((seen) => { for (const e of seen) if (e.isIntersecting) { io.unobserve(e.target); queue.push(e.target); } pump(); });
-  for (const el of root.querySelectorAll('[data-thumb]')) { const url = cache.get(el.dataset.thumb); if (url) show(el, url); else io.observe(el); }
+  for (const el of root.querySelectorAll('[data-thumb]')) { const url = cache.get((globalThis.__TF_DETAILED === false ? 'b:' : 'd:') + el.dataset.thumb); if (url) show(el, url); else io.observe(el); }
 }

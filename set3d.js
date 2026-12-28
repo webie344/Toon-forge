@@ -20,6 +20,19 @@ const CUBE = (() => {
   }
   return { p, n, i };
 })();
+/** the same block with softly rounded edges, for the detailed look */
+const SOFTCUBE = (() => {
+  const p = [], n = [], i = [], r = 0.09, K = [-0.5, -0.5 + r, 0.5 - r, 0.5], lo = -0.5 + r, hi = 0.5 - r;
+  for (const [nn, u, v] of [[[1, 0, 0], [0, 1, 0], [0, 0, 1]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]], [[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [0, 1, 0], [1, 0, 0]]]) {
+    const b = p.length / 3;
+    for (let a = 0; a < 4; a++) for (let c = 0; c < 4; c++) {
+      const q = [0, 1, 2].map((k) => nn[k] * 0.5 + u[k] * K[a] + v[k] * K[c]), inn = q.map((x) => Math.min(hi, Math.max(lo, x))), d = q.map((x, k) => x - inn[k]), l = Math.hypot(...d) || 1;
+      p.push(...inn.map((x, k) => x + (d[k] / l) * r)); n.push(...d.map((x) => x / l));
+    }
+    for (let a = 0; a < 3; a++) for (let c = 0; c < 3; c++) { const i0 = b + a * 4 + c, i1 = i0 + 1, i2 = i0 + 4, i3 = i2 + 1; i.push(i0, i2, i1, i1, i2, i3); }
+  }
+  return { p, n, i };
+})();
 /* smooth dome / hill, radius 1, base at y = 0 */
 const DOME = (() => {
   const p = [], n = [], i = [], A = 28, B = 9;
@@ -33,13 +46,13 @@ const DOME = (() => {
 
 export function buildSet(name, W, D) {
   const anims = [];
-  const anim = (update, o = {}) => { const g = new PB(null); anims.push({ pb: g, update, casts: !!o.casts, glow: !!o.glow, opacity: o.opacity }); return g; };
-  const pb = new PB(null), flat = new PB(null);           // pb casts shadows, flat (ground, clouds) does not
+  const anim = (update, o = {}) => { const g = new PB(null); g.soft = globalThis.__TF_DETAILED !== false; anims.push({ pb: g, update, casts: !!o.casts, glow: !!o.glow, opacity: o.opacity }); return g; };
+  const pb = new PB(null), flat = new PB(null); pb.soft = globalThis.__TF_DETAILED !== false;           // pb casts shadows, flat (ground, clouds) does not
   let seed = [...name].reduce((s, c) => s * 31 + c.charCodeAt(0), 7) % 233280;
   const R = (a = 0, b = 1) => { seed = (seed * 9301 + 49297) % 233280; return a + (seed / 233280) * (b - a); };
   const pick = (a) => a[Math.floor(R(0, a.length - 0.001))];
   const half = (z) => (W / 2) * (D - z) / D, X = (f, z) => f * half(z);
-  const box = (col, x, y, z, sx, sy, sz, rot, t = pb) => t.add(CUBE, col, x, y, z, sx, sy, sz, rot);
+  const box = (col, x, y, z, sx, sy, sz, rot, t = pb) => t.add(globalThis.__TF_DETAILED !== false && !globalThis.__TF_LOW ? SOFTCUBE : CUBE, col, x, y, z, sx, sy, sz, rot);
   const ball = (col, x, y, z, r, ry = r, t = pb) => t.add(prim('s'), col, x, y, z, r, ry, r);
   const dome = (col, x, z, r, h, t = pb) => t.add(DOME, col, x, 0, z, r, h, r);
   const cyl = (col, x, y, z, r, h, t = pb) => t.add(prim('y'), col, x, y, z, r, h, r);
